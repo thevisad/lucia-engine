@@ -96,6 +96,15 @@ bool HasSpanOut(const ApiModule& module)
     return false;
 }
 
+bool HasSpanIn(const ApiModule& module)
+{
+    for (const ApiFunction& function : module.Functions)
+        for (const ApiParam& param : function.Params)
+            if (BindingRules::IsSpanIn(param))
+                return true;
+    return false;
+}
+
 // A C++ literal of a canonical integer default, with the suffix that keeps it in range.
 std::string IntegerLiteral(const std::string& literal)
 {
@@ -185,6 +194,9 @@ std::string Argument(const ApiParam& param, const BindingRules::Index& index)
     if (BindingRules::IsSpanOut(param))
         return "std::span<" + BindingRules::NativeValueType(param.Type.Element.front(), index) + ">(" + param.Name +
                ", static_cast<std::size_t>(" + BindingRules::Capacity(param.Name) + "))";
+    if (BindingRules::IsSpanIn(param))
+        return "std::span<const " + BindingRules::NativeValueType(param.Type.Element.front(), index) + ">(" + param.Name +
+               ", static_cast<std::size_t>(" + BindingRules::Length(param.Name) + "))";
     if (param.Out)
         return BindingRules::OutConverts(param.Type) ? param.Name + "Value" : "*" + param.Name;
     if (param.Type.Kind == ApiKind::Bool)
@@ -194,7 +206,7 @@ std::string Argument(const ApiParam& param, const BindingRules::Index& index)
     if (param.Type.Kind == ApiKind::RenderLayerMask)
         return "::GameEngine::Rendering::RenderLayerMask{" + param.Name + "}";
     if (param.Type.Kind == ApiKind::String)
-        return "::GameEngine::ScriptingAbi::TextIn(" + param.Name + ", " + BindingRules::TextLength(param.Name) + ")";
+        return "::GameEngine::ScriptingAbi::TextIn(" + param.Name + ", " + BindingRules::Length(param.Name) + ")";
     if (BindingRules::CrossesByPointer(param.Type))
         return "*" + param.Name;
     return param.Name;
@@ -220,10 +232,11 @@ void EmitCatch(std::string& out)
     out += "    catch (...)\n    {\n        return ::GameEngine::ScriptingAbi::CallFailed(kFunction, \"an exception that is not a std::exception\");\n    }\n";
 }
 
-// The refusals of a String parameter `name`: a null pointer with a length, and a negative length.
-void EmitTextInChecks(std::string& out, const std::string& name)
+// The refusals of a String or span in parameter `name`, a pointer and a length the caller owns: a null
+// pointer with a length, and a negative length.
+void EmitPointerAndLengthChecks(std::string& out, const std::string& name)
 {
-    const std::string length = BindingRules::TextLength(name);
+    const std::string length = BindingRules::Length(name);
     out += "    if (" + name + " == nullptr && " + length + " != 0)\n        return ::GameEngine::ScriptingAbi::RefuseNull(kFunction, \"" + name +
            "\");\n";
     out += "    if (" + length + " < 0)\n        return ::GameEngine::ScriptingAbi::RefuseNegativeLength(kFunction, \"" + length + "\");\n";
@@ -245,7 +258,7 @@ void EmitSpanOutChecks(std::string& out, const std::string& name)
 void EmitTextOutChecks(std::string& out, const std::string& name)
 {
     const std::string capacity = BindingRules::Capacity(name);
-    const std::string length = BindingRules::TextLength(name);
+    const std::string length = BindingRules::Length(name);
     out += "    if (" + length + " == nullptr)\n        return ::GameEngine::ScriptingAbi::RefuseNull(kFunction, \"" + length + "\");\n";
     out += "    if (" + capacity + " < 0)\n        return ::GameEngine::ScriptingAbi::RefuseNegativeLength(kFunction, \"" + capacity +
            "\");\n";
@@ -261,6 +274,8 @@ void EmitThunk(std::string& out, const ApiModule& module, const ApiFunction& fun
     {
         if (BindingRules::IsSpanOut(param))
             EmitSpanOutChecks(out, param.Name);
+        else if (BindingRules::IsSpanIn(param))
+            EmitPointerAndLengthChecks(out, param.Name);
         else if (param.Out || BindingRules::CrossesByPointer(param.Type))
             out += "    if (" + param.Name + " == nullptr)\n        return ::GameEngine::ScriptingAbi::RefuseNull(kFunction, \"" + param.Name +
                    "\");\n";
@@ -268,7 +283,7 @@ void EmitThunk(std::string& out, const ApiModule& module, const ApiFunction& fun
             out += "    if (" + param.Name + " == 0)\n        return ::GameEngine::ScriptingAbi::RefuseZeroId(kFunction, \"" + param.Name +
                    "\");\n";
         else if (param.Type.Kind == ApiKind::String)
-            EmitTextInChecks(out, param.Name);
+            EmitPointerAndLengthChecks(out, param.Name);
     }
     const bool textResult = function.Returns.Kind == ApiKind::String;
     if (textResult)
@@ -279,7 +294,7 @@ void EmitThunk(std::string& out, const ApiModule& module, const ApiFunction& fun
         if (param.Out && !BindingRules::IsSpanOut(param))
             out += "    *" + param.Name + " = " + BindingRules::NativeOutDefault(param.Type) + ";\n";
     if (textResult)
-        out += "    *" + BindingRules::TextLength("outResult") + " = 0;\n";
+        out += "    *" + BindingRules::Length("outResult") + " = 0;\n";
     else if (HasResult(function))
         out += "    *outResult = " + BindingRules::NativeOutDefault(function.Returns) + ";\n";
     out += "    try\n    {\n";
@@ -310,7 +325,7 @@ void EmitThunk(std::string& out, const ApiModule& module, const ApiFunction& fun
             out += "        *" + param.Name + " = " + BindingRules::NativeToCrossing(param.Type, param.Name + "Value") + ";\n";
     if (textResult)
         out += "        return ::GameEngine::ScriptingAbi::CopyTextOut(resultText, outResult, " + BindingRules::Capacity("outResult") +
-               ", " + BindingRules::TextLength("outResult") + ");\n    }\n";
+               ", " + BindingRules::Length("outResult") + ");\n    }\n";
     else
         out += "        return GE_Result_Ok;\n    }\n";
     EmitCatch(out);
@@ -403,6 +418,8 @@ std::string EmitHeader(const ApiModule& module, const BindingRules::Index& index
     out += "};\n\n";
     if (HasText(module))
         out += std::string(BindingRules::kTextOwnership) + "\n";
+    if (HasSpanIn(module))
+        out += std::string(BindingRules::kSpanInOwnership) + "\n";
     if (HasSpanOut(module))
         out += std::string(BindingRules::kSpanOwnership) + "\n";
     out += "// The FNV-1a 64 of the " + module.Name + " description's canonical form: the one version of the table.\n";

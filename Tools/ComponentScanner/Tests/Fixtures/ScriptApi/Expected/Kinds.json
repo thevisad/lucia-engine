@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "Kinds",
-  "hash": "0x084d186060911e01",
+  "hash": "0xe7323dbdaa9b1646",
   "constants": [
     {
       "id": "Kinds.kAllLayers",
@@ -78,6 +78,28 @@
           "name": "maxDistance",
           "kind": "Float",
           "default": "1000"
+        }
+      ]
+    },
+    {
+      "id": "Kinds.GetDirections",
+      "name": "GetDirections",
+      "cpp": "GameEngine::Kinds::Script::GetDirections",
+      "header": "Kinds/KindsScriptApi.h",
+      "line": 126,
+      "doc": "The directions the voices are heard from; the number of directions there are.",
+      "thread": "main",
+      "returns": {
+        "kind": "Int32"
+      },
+      "params": [
+        {
+          "name": "directions",
+          "kind": "Span",
+          "element": {
+            "kind": "Vec3"
+          },
+          "out": true
         }
       ]
     },
@@ -556,7 +578,7 @@
       "name": "Listener",
       "cpp": "GameEngine::Kinds::Listener",
       "header": "Kinds/KindsScriptApi.h",
-      "line": 131,
+      "line": 135,
       "doc": "Who hears a voice.",
       "size": 4,
       "align": 4,
