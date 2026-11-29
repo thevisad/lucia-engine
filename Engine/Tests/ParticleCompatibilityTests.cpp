@@ -3,6 +3,7 @@
 #include "AssetCore/GUID.h"
 #include "Components/Rendering/ParticleRenderer.h"
 #include "Components/Rendering/Particles.h"
+#include "Engine/Rendering/Material.h"
 #include "Engine/Rendering/Pipeline/Nodes/TransmissivePassNode.h"
 #include "Engine/Rendering/PrimitiveGenerator.h"
 #include "GPUFogParticles/GPUFogParticlesMaterial.h"
@@ -10,6 +11,7 @@
 #include "Particles/Processors/ParticleEmitRateProcessor.h"
 #include "Particles/Processors/ParticlePropertyProcessor.h"
 #include "Particles/Rendering/ParticleDrawSort.h"
+#include "Particles/Rendering/ParticleExtraction.h"
 #include "Particles/Rendering/ParticleMaterials.h"
 #include "Particles/Rendering/ParticleRenderData.h"
 
@@ -377,4 +379,27 @@ TEST(ParticleCompatibility, TheContinuousPeakIsTheHighestRateTimesTheLongestLife
     property.Value[0] = ParticleValue(3.75f, 6.25f);
     ASSERT_TRUE(AddProcessor(document, document.EntryPhase, lifetime, id, error)) << error;
     EXPECT_FLOAT_EQ(ContinuousEmissionPeak(document), 500.0f) << "80 a second for up to 6.25 s";
+}
+
+// A map that is assigned but not resident samples its slot's 1x1 default, white for the sheet: an emitter whose
+// texture is still loading would draw white quads, so it draws nothing until every map it names has arrived.
+TEST(ParticleCompatibility, AnEmitterWaitsForEveryMapItSamplesToArrive)
+{
+    using Engine::Renderer::Material;
+    Material material = Material::TestFactory::Create(GUID::Generate(), "ParticleMapsAwaited", 32u);
+    // The particle surface's own texture list, at the ordinals it declares (Surfaces/particle_surface.glsl).
+    material.SetTextureSlotMap(
+        {{"albedoMap", 0}, {"positiveAxesMap", 1}, {"negativeAxesMap", 2}, {"emissionMap", 3}, {"wingMaskMap", 4}});
+    EXPECT_FALSE(Particles::ParticleMapsAwaited(material)) << "no map assigned: nothing to wait for";
+
+    for (const char* map : {"albedoMap", "positiveAxesMap", "negativeAxesMap", "emissionMap", "wingMaskMap"})
+    {
+        material.MarkTextureAwaited(HashStringId(map));
+        EXPECT_TRUE(Particles::ParticleMapsAwaited(material)) << map << " is loading";
+        material.SetTexture(HashStringId(map), Rendering::TextureHandle{});
+        EXPECT_FALSE(Particles::ParticleMapsAwaited(material)) << map << " arrived";
+    }
+
+    material.MarkTextureAwaited(HashStringId("detailMap"));
+    EXPECT_FALSE(Particles::ParticleMapsAwaited(material)) << "a map the particle surface does not sample";
 }

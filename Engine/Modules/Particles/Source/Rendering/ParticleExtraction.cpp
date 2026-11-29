@@ -448,6 +448,8 @@ struct ParticleExtraction::Impl
         }
         if (!material || !material->GetGraphicsPipelineId().IsValid() || material->GetGpuSceneMaterialIndex() == 0xFFFFFFFFu)
             return;
+        if (ParticleMapsAwaited(*material))
+            return;
 
         // Every assigned mesh draws; an emitter with none draws sprites.
         std::array<Rendering::MeshGPUHandle, Components::ParticleMaxMeshes> meshes{};
@@ -656,6 +658,20 @@ struct ParticleExtraction::Impl
         }
     }
 };
+
+bool ParticleMapsAwaited(const Engine::Renderer::Material& material)
+{
+    // The particle surface's texture list (Surfaces/particle_surface.glsl).
+    static constexpr StringId kMaps[] = {HashStringId("albedoMap"), HashStringId("positiveAxesMap"),
+                                         HashStringId("negativeAxesMap"), HashStringId("emissionMap"),
+                                         HashStringId("wingMaskMap")};
+    for (const StringId map : kMaps)
+    {
+        if (material.IsTextureAwaited(map))
+            return true;
+    }
+    return false;
+}
 
 ParticleExtraction::ParticleExtraction() : m_Impl(std::make_unique<Impl>()) {}
 void ParticleExtraction::SetSimulationState(std::shared_ptr<ParticleWorldState> state)
