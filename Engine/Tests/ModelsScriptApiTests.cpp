@@ -2,12 +2,15 @@
 // (Managed/Scripting.Bindings/Generated/Models.g.cs): a host with a renderer puts glTF models into the world through
 // the factory the editor uses, an animated model's root carries its Animator over skinned meshes, a model of several
 // meshes gets an entity for each, the call answers no entity until the model has loaded, and ids that are not models,
-// and a model that cannot load, are refused; a headless host answers no entity.
+// and a model that cannot load, are refused; a headless host answers no entity. SetMorphWeight sets a named morph
+// target on every mesh under an instance's root, and only there.
 #include "AssetCore/GUID.h"
 #include "Assets/AssetManager.h"
 #include "Assets/AssetRegistry.h"
 #include "Components/Animation/Animator.h"
 #include "Components/Animation/SkeletonRef.h"
+#include "Components/Hierarchy.h"
+#include "Components/Rendering/MorphTargetWeights.h"
 #include "Components/Rendering/MeshRenderer.h"
 #include "Components/Rendering/SkinnedMeshRenderer.h"
 #include "Core/Application.h"
@@ -20,6 +23,7 @@
 #include "Engine/Build/PackagedGameLayout.h"
 #include "Engine/Hosting/RuntimeHost.h"
 #include "Rendering/Common/Utils.h"
+#include "GltfTestFiles.h"
 #include "ScopedPlatformCacheRoot.h"
 #include "Scripting/ScriptingABI.h"
 #include "Scripting/ScriptsConfig.h"
@@ -27,6 +31,9 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <limits>
+#include <utility>
+#include <vector>
 #include <fstream>
 #include <memory>
 #include <optional>
@@ -85,6 +92,15 @@ Call ScriptInstantiate(std::string_view model)
     return call;
 }
 
+Call ScriptSetMorphWeight(uint32_t root, std::string_view target, float weight)
+{
+    Call call;
+    int32_t set = -1;
+    call.Result = Table().SetMorphWeight(root, target.data(), static_cast<int32_t>(target.size()), weight, &set);
+    call.Entity = static_cast<uint32_t>(set);
+    return call;
+}
+
 std::string LastScriptError()
 {
     char text[512] = {};
@@ -119,6 +135,7 @@ class ModelsScriptApiTest : public ::testing::Test
         fs::copy_file(models / "Lantern/Lantern.glb", m_Root / "Assets/Models/Lantern.glb");
         WriteFile(m_Root / "Assets/notes.txt", "not a model");
         WriteFile(m_Root / "Assets/Models/Broken.glb", "not a glTF binary");
+        WriteFile(m_Root / "Assets/Models/Face.glb", TestFiles::MorphWeightsGlb(false));
 
         ScriptsConfig scripts{};
         scripts.disableClr = true;
@@ -266,6 +283,71 @@ TEST_F(ModelsWithRenderer, AModelThatCannotLoadIsRefusedRatherThanAwaitedForever
     }
     ASSERT_NE(call.Result, GE_Result_Ok) << "still waiting after " << frame << " frames";
     EXPECT_NE(LastScriptError().find("could not be loaded"), std::string::npos) << LastScriptError();
+}
+
+namespace
+{
+// The morph weights of the meshes at or under `root`, by entity.
+std::vector<std::pair<uint32_t, Components::MorphTargetWeights>> MorphsUnder(uint32_t root)
+{
+    std::vector<std::pair<uint32_t, Components::MorphTargetWeights>> found;
+    ECS::World& world = *EngineCore::GetInstance().GetPrimaryWorld();
+    world.Query<ECS::Read<Components::MorphTargetWeights>>().Each(
+        [&](ECS::EntityHandle entity, const Components::MorphTargetWeights& weights)
+        {
+            for (ECS::EntityHandle at = entity; at.IsValid();)
+            {
+                if (at.id == root)
+                {
+                    found.emplace_back(entity.id, weights);
+                    return;
+                }
+                const auto* parent = world.GetComponent<Components::Parent>(at);
+                at = parent ? parent->Entity : ECS::EntityHandle{};
+            }
+        });
+    return found;
+}
+} // namespace
+
+TEST_F(ModelsWithRenderer, AMorphWeightIsSetByNameOnTheInstanceItWasAskedFor)
+{
+    const std::string face = Id("Models/Face.glb");
+    const std::optional<uint32_t> first = InstantiateWhenLoaded(face);
+    const std::optional<uint32_t> second = InstantiateWhenLoaded(face);
+    ASSERT_TRUE(first.has_value() && second.has_value());
+    ASSERT_EQ(MorphsUnder(*first).size(), 1u) << "the face mesh carries its morph weights";
+    const Components::MorphTargetWeights before = MorphsUnder(*second).at(0).second;
+    const uint32_t versionBefore = MorphsUnder(*first).at(0).second.version;
+
+    const Call smile = ScriptSetMorphWeight(*first, "Smile", 0.75f);
+    ASSERT_EQ(smile.Result, GE_Result_Ok) << LastScriptError();
+    EXPECT_EQ(smile.Entity, 1u) << "one target named Smile";
+    const Components::MorphTargetWeights after = MorphsUnder(*first).at(0).second;
+    EXPECT_FLOAT_EQ(after.weights[0], 0.75f);
+    EXPECT_GT(after.version, versionBefore) << "a changed weight bumps the version the renderer watches";
+    EXPECT_FLOAT_EQ(MorphsUnder(*second).at(0).second.weights[0], before.weights[0]) << "the other instance is untouched";
+
+    const Call blink = ScriptSetMorphWeight(*first, "Blink", 1.0f);
+    EXPECT_EQ(blink.Entity, 1u);
+    EXPECT_FLOAT_EQ(MorphsUnder(*first).at(0).second.weights[1], 1.0f);
+    EXPECT_FLOAT_EQ(MorphsUnder(*first).at(0).second.weights[0], 0.75f) << "another target is left as it was";
+
+    const Call none = ScriptSetMorphWeight(*first, "viseme_A", 1.0f);
+    EXPECT_EQ(none.Result, GE_Result_Ok);
+    EXPECT_EQ(none.Entity, 0u) << "no target of that name: nothing set";
+}
+
+TEST_F(ModelsWithRenderer, MorphWeightsRefuseAMissingEntityAnEmptyNameAndANonNumber)
+{
+    const std::optional<uint32_t> face = InstantiateWhenLoaded(Id("Models/Face.glb"));
+    ASSERT_TRUE(face.has_value());
+    EXPECT_NE(ScriptSetMorphWeight(ECS::kInvalidEntity, "Smile", 1.0f).Result, GE_Result_Ok);
+    EXPECT_NE(LastScriptError().find("does not exist"), std::string::npos) << LastScriptError();
+    EXPECT_NE(ScriptSetMorphWeight(*face, "", 1.0f).Result, GE_Result_Ok);
+    EXPECT_NE(LastScriptError().find("empty"), std::string::npos) << LastScriptError();
+    EXPECT_NE(ScriptSetMorphWeight(*face, "Smile", std::numeric_limits<float>::quiet_NaN()).Result, GE_Result_Ok);
+    EXPECT_NE(LastScriptError().find("finite"), std::string::npos) << LastScriptError();
 }
 
 TEST_F(ModelsHeadless, AHostWithoutARendererAnswersNoEntity)
