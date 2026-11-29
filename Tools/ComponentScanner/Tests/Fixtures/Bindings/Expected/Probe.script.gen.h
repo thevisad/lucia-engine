@@ -19,7 +19,9 @@ struct GE_Probe_Table_v1
     GE_Result(GE_CDECL* GetLastOptions)(GameEngine::Probe::SoundOptions*);
     GE_Result(GE_CDECL* GetPose)(GameEngine::Mathematics::Matrix4x4*);
     GE_Result(GE_CDECL* GetSpeed)(std::uint32_t, float*);
+    GE_Result(GE_CDECL* KeepSamples)(const float*, std::int32_t);
     GE_Result(GE_CDECL* ListHits)(const GameEngine::Mathematics::Vector3*, GameEngine::Probe::Hit*, std::int32_t, std::int32_t*);
+    GE_Result(GE_CDECL* ListSamples)(float*, std::int32_t, std::int32_t*);
     GE_Result(GE_CDECL* Play)(std::uint64_t, const GameEngine::Probe::SoundOptions*, float, GameEngine::Probe::Loudness, std::uint32_t, std::uint8_t*);
     GE_Result(GE_CDECL* Push)(std::uint32_t, const GameEngine::Mathematics::Vector3*);
     GE_Result(GE_CDECL* SetFlag)(std::uint8_t, std::int8_t, double);
@@ -38,13 +40,16 @@ struct GE_Probe_Table_v1
 // thunk copies what fits and always writes the full length, so a short buffer is a visible retry, never a
 // silent truncation (Scripting/AbiTextOut.h). The engine allocates nothing the caller frees.
 
+// A span in is the caller's elements and their number, owned by the caller for the call; the function copies
+// them before it keeps them. A null pointer with a length of 0 is the empty span.
+
 // A span of results is the caller's buffer and its capacity in elements, owned by the caller for the call.
 // The function copies the results that fit and always reports how many there are, so a short buffer is a
 // visible retry, never a silent truncation; a capacity of 0 asks the count. The engine allocates nothing the
 // caller frees.
 
 // The FNV-1a 64 of the Probe description's canonical form: the one version of the table.
-inline constexpr uint64_t GE_Probe_Hash = 0xb58e708290e36253ull;
+inline constexpr uint64_t GE_Probe_Hash = 0x0b38304d046c123aull;
 
 // Serves the table to a caller whose hash is GE_Probe_Hash. Any other hash is refused with
 // GE_Result_InvalidArg and a last error that names both hashes; the table is never served to a caller built

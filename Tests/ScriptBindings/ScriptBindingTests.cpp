@@ -16,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 using namespace GameEngine;
 using namespace GameEngine::Probe;
@@ -328,6 +329,67 @@ TEST_F(ScriptBindings, SpanOfResultsWithoutItsBufferIsRefusedBeforeTheCall)
     EXPECT_NE(LastError().find("Probe.ListHits: `outResult` is a null pointer"), std::string::npos) << LastError();
 
     EXPECT_EQ(ProbeSystem::Calls().load(), calls);
+}
+
+// Numbers cross as the caller's elements and their length: the body gets every sample, and the empty span
+// (a null pointer with a length of 0) arrives empty. A span of numbers out gets the samples that fit and
+// always the full count, nothing past the capacity is written, and a call that does not run answers 0.
+TEST_F(ScriptBindings, NumbersCrossInAsElementsAndOutAsResults)
+{
+    const GE_Probe_Table_v1& table = Table();
+    const float samples[] = {0.5f, -1.0f, 2.25f};
+    ASSERT_EQ(table.KeepSamples(samples, 3), GE_Result_Ok);
+    EXPECT_EQ(m_Probe.Samples, (std::vector<float>{0.5f, -1.0f, 2.25f}));
+
+    for (const std::int32_t capacity : {5, 3, 2})
+    {
+        float buffer[5] = {9.0f, 9.0f, 9.0f, 9.0f, 9.0f};
+        std::int32_t count = -1;
+        ASSERT_EQ(table.ListSamples(buffer, capacity, &count), GE_Result_Ok) << capacity;
+        EXPECT_EQ(count, 3) << "the full count, never a silent truncation; capacity " << capacity;
+        for (std::int32_t i = 0; i < 5; ++i)
+            EXPECT_EQ(buffer[i], i < std::min(capacity, 3) ? samples[i] : 9.0f) << "capacity " << capacity << ", element " << i;
+    }
+    std::int32_t count = -1;
+    ASSERT_EQ(table.ListSamples(nullptr, 0, &count), GE_Result_Ok);
+    EXPECT_EQ(count, 3) << "a buffer of 0 asks the count";
+
+    ASSERT_EQ(table.KeepSamples(nullptr, 0), GE_Result_Ok);
+    EXPECT_TRUE(m_Probe.Samples.empty()) << "a null pointer with a length of 0 is the empty span";
+    ASSERT_EQ(table.ListSamples(nullptr, 0, &count), GE_Result_Ok);
+    EXPECT_EQ(count, 0);
+
+    ProbeSystem::Current() = nullptr;
+    float buffer[1] = {9.0f};
+    count = 5;
+    EXPECT_EQ(table.KeepSamples(samples, 3), GE_Result_NotInitialized);
+    EXPECT_EQ(table.ListSamples(buffer, 1, &count), GE_Result_NotInitialized);
+    EXPECT_EQ(count, 0);
+    EXPECT_EQ(buffer[0], 9.0f);
+}
+
+TEST_F(ScriptBindings, NumbersWithoutTheirElementsAreRefusedBeforeTheCall)
+{
+    const GE_Probe_Table_v1& table = Table();
+    m_Probe.Samples = {7.0f};
+    const std::uint32_t calls = ProbeSystem::Calls().load();
+    const float samples[] = {1.0f, 2.0f};
+    float buffer[2] = {};
+    std::int32_t count = 0;
+
+    EXPECT_EQ(table.KeepSamples(nullptr, 2), GE_Result_InvalidArg);
+    EXPECT_NE(LastError().find("Probe.KeepSamples: `samples` is a null pointer"), std::string::npos) << LastError();
+    EXPECT_EQ(table.KeepSamples(samples, -1), GE_Result_InvalidArg);
+    EXPECT_NE(LastError().find("Probe.KeepSamples: `samplesLength` is negative"), std::string::npos) << LastError();
+    EXPECT_EQ(table.ListSamples(nullptr, 2, &count), GE_Result_InvalidArg);
+    EXPECT_NE(LastError().find("Probe.ListSamples: `samples` is a null pointer"), std::string::npos) << LastError();
+    EXPECT_EQ(table.ListSamples(buffer, -1, &count), GE_Result_InvalidArg);
+    EXPECT_NE(LastError().find("Probe.ListSamples: `samplesCapacity` is negative"), std::string::npos) << LastError();
+    EXPECT_EQ(table.ListSamples(buffer, 2, nullptr), GE_Result_InvalidArg);
+    EXPECT_NE(LastError().find("Probe.ListSamples: `outResult` is a null pointer"), std::string::npos) << LastError();
+
+    EXPECT_EQ(ProbeSystem::Calls().load(), calls);
+    EXPECT_EQ(m_Probe.Samples, std::vector<float>{7.0f}) << "a refused call keeps nothing";
 }
 
 // A mask crosses as its bits; a call that does not run answers no layer, never layer 0.

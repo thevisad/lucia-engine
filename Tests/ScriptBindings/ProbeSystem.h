@@ -49,6 +49,7 @@ class ProbeSystem
     Rendering::RenderLayerMask Layers{};
     ColorLinear Tint{};
     std::vector<Hit> Hits;
+    std::vector<float> Samples;
 
     // The one Touched subscription the probe holds; its id, or 0 for none.
     struct TouchSubscription

@@ -202,6 +202,36 @@ GE_Result GE_CDECL GetSpeedThunk(std::uint32_t entity, float* outResult)
     }
 }
 
+GE_Result GE_CDECL KeepSamplesThunk(const float* samples, std::int32_t samplesLength)
+{
+    constexpr const char* kFunction = "Probe.KeepSamples";
+    if (samples == nullptr && samplesLength != 0)
+        return ::GameEngine::ScriptingAbi::RefuseNull(kFunction, "samples");
+    if (samplesLength < 0)
+        return ::GameEngine::ScriptingAbi::RefuseNegativeLength(kFunction, "samplesLength");
+    try
+    {
+        ::GameEngine::EngineCore& scriptEngine = ::GameEngine::EngineCore::GetInstance();
+        if (::GameEngine::DllBootstrap::EnsureEngineInitializedFor(scriptEngine) != GE_Result_Ok)
+            return ::GameEngine::ScriptingAbi::EngineNotRunning();
+        if (!::GameEngine::ScriptingAbi::OnEngineMainThreadFor(scriptEngine))
+            return ::GameEngine::ScriptingAbi::RefuseThread(kFunction, ::GameEngine::ScriptingAbi::ThreadRule::Main);
+        ProbeSystem* scriptContext = ::GameEngine::ScriptingAbi::ScriptContext<ProbeSystem>(scriptEngine);
+        if (scriptContext == nullptr)
+            return ::GameEngine::ScriptingAbi::ContextMissing();
+        ::GameEngine::Probe::Script::KeepSamples(*scriptContext, std::span<const float>(samples, static_cast<std::size_t>(samplesLength)));
+        return GE_Result_Ok;
+    }
+    catch (const std::exception& error)
+    {
+        return ::GameEngine::ScriptingAbi::CallFailed(kFunction, error.what());
+    }
+    catch (...)
+    {
+        return ::GameEngine::ScriptingAbi::CallFailed(kFunction, "an exception that is not a std::exception");
+    }
+}
+
 GE_Result GE_CDECL ListHitsThunk(const GameEngine::Mathematics::Vector3* origin, GameEngine::Probe::Hit* hits, std::int32_t hitsCapacity, std::int32_t* outResult)
 {
     constexpr const char* kFunction = "Probe.ListHits";
@@ -225,6 +255,39 @@ GE_Result GE_CDECL ListHitsThunk(const GameEngine::Mathematics::Vector3* origin,
         if (scriptContext == nullptr)
             return ::GameEngine::ScriptingAbi::ContextMissing();
         *outResult = ::GameEngine::Probe::Script::ListHits(*scriptContext, *origin, std::span<GameEngine::Probe::Hit>(hits, static_cast<std::size_t>(hitsCapacity)));
+        return GE_Result_Ok;
+    }
+    catch (const std::exception& error)
+    {
+        return ::GameEngine::ScriptingAbi::CallFailed(kFunction, error.what());
+    }
+    catch (...)
+    {
+        return ::GameEngine::ScriptingAbi::CallFailed(kFunction, "an exception that is not a std::exception");
+    }
+}
+
+GE_Result GE_CDECL ListSamplesThunk(float* samples, std::int32_t samplesCapacity, std::int32_t* outResult)
+{
+    constexpr const char* kFunction = "Probe.ListSamples";
+    if (samplesCapacity < 0)
+        return ::GameEngine::ScriptingAbi::RefuseNegativeLength(kFunction, "samplesCapacity");
+    if (samples == nullptr && samplesCapacity != 0)
+        return ::GameEngine::ScriptingAbi::RefuseNull(kFunction, "samples");
+    if (outResult == nullptr)
+        return ::GameEngine::ScriptingAbi::RefuseNull(kFunction, "outResult");
+    *outResult = {};
+    try
+    {
+        ::GameEngine::EngineCore& scriptEngine = ::GameEngine::EngineCore::GetInstance();
+        if (::GameEngine::DllBootstrap::EnsureEngineInitializedFor(scriptEngine) != GE_Result_Ok)
+            return ::GameEngine::ScriptingAbi::EngineNotRunning();
+        if (!::GameEngine::ScriptingAbi::OnEngineMainThreadFor(scriptEngine))
+            return ::GameEngine::ScriptingAbi::RefuseThread(kFunction, ::GameEngine::ScriptingAbi::ThreadRule::Main);
+        ProbeSystem* scriptContext = ::GameEngine::ScriptingAbi::ScriptContext<ProbeSystem>(scriptEngine);
+        if (scriptContext == nullptr)
+            return ::GameEngine::ScriptingAbi::ContextMissing();
+        *outResult = ::GameEngine::Probe::Script::ListSamples(*scriptContext, std::span<float>(samples, static_cast<std::size_t>(samplesCapacity)));
         return GE_Result_Ok;
     }
     catch (const std::exception& error)
@@ -573,7 +636,9 @@ constexpr GE_Probe_Table_v1 kTable{
     &GameEngine::Probe::Script::GetLastOptionsThunk,
     &GameEngine::Probe::Script::GetPoseThunk,
     &GameEngine::Probe::Script::GetSpeedThunk,
+    &GameEngine::Probe::Script::KeepSamplesThunk,
     &GameEngine::Probe::Script::ListHitsThunk,
+    &GameEngine::Probe::Script::ListSamplesThunk,
     &GameEngine::Probe::Script::PlayThunk,
     &GameEngine::Probe::Script::PushThunk,
     &GameEngine::Probe::Script::SetFlagThunk,
@@ -617,9 +682,17 @@ EMSCRIPTEN_KEEPALIVE GE_Result ge_probe_get_speed(std::uint32_t entity, float* o
 {
     return GameEngine::Probe::Script::GetSpeedThunk(entity, outResult);
 }
+EMSCRIPTEN_KEEPALIVE GE_Result ge_probe_keep_samples(const float* samples, std::int32_t samplesLength)
+{
+    return GameEngine::Probe::Script::KeepSamplesThunk(samples, samplesLength);
+}
 EMSCRIPTEN_KEEPALIVE GE_Result ge_probe_list_hits(const GameEngine::Mathematics::Vector3* origin, GameEngine::Probe::Hit* hits, std::int32_t hitsCapacity, std::int32_t* outResult)
 {
     return GameEngine::Probe::Script::ListHitsThunk(origin, hits, hitsCapacity, outResult);
+}
+EMSCRIPTEN_KEEPALIVE GE_Result ge_probe_list_samples(float* samples, std::int32_t samplesCapacity, std::int32_t* outResult)
+{
+    return GameEngine::Probe::Script::ListSamplesThunk(samples, samplesCapacity, outResult);
 }
 EMSCRIPTEN_KEEPALIVE GE_Result ge_probe_play(std::uint64_t sound, const GameEngine::Probe::SoundOptions* options, float gain, GameEngine::Probe::Loudness loudness, std::uint32_t layers, std::uint8_t* outResult)
 {
