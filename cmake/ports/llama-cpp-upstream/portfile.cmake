@@ -1,0 +1,43 @@
+# llama.cpp pinned at build b8189: the commit the owner's PSDA fork and sovra build on, so a model that loads there
+# loads here. Only libllama and ggml's CPU backend are built (shared or static as the triplet links); no tools, server,
+# tests, CURL or OpenMP.
+# x86-64 builds target AVX2/FMA/F16C (GGML_NATIVE off, so the library does not depend on the build machine's CPU).
+vcpkg_from_github(
+    OUT_SOURCE_PATH SOURCE_PATH
+    REPO ggml-org/llama.cpp
+    REF 4d828bd1ab52773ba9570cc008cf209eb4a8b2f5
+    SHA512 c482e4967a830d327d6c2d8200325419aa026f29d08aa94c3cc087d5e7243ae944b2c24d589751549a7ea25f0e276b63b9aa962944a29ea42d35734ca76834a8
+    HEAD_REF master
+)
+
+vcpkg_cmake_configure(
+    SOURCE_PATH "${SOURCE_PATH}"
+    OPTIONS
+        -DLLAMA_BUILD_COMMON=OFF
+        -DLLAMA_BUILD_TESTS=OFF
+        -DLLAMA_BUILD_TOOLS=OFF
+        -DLLAMA_BUILD_EXAMPLES=OFF
+        -DLLAMA_BUILD_SERVER=OFF
+        -DLLAMA_CURL=OFF
+        -DLLAMA_OPENSSL=OFF
+        -DGGML_NATIVE=OFF
+        -DGGML_OPENMP=OFF
+        -DGGML_BACKEND_DL=OFF
+        -DGGML_CCACHE=OFF
+)
+vcpkg_cmake_install()
+vcpkg_cmake_config_fixup(PACKAGE_NAME llama CONFIG_PATH lib/cmake/llama DO_NOT_DELETE_PARENT_CONFIG_PATH)
+vcpkg_cmake_config_fixup(PACKAGE_NAME ggml CONFIG_PATH lib/cmake/ggml)
+vcpkg_fixup_pkgconfig()
+
+# llama-config.cmake checks that a bin directory exists, which a Linux or macOS install never has (its shared
+# libraries are in lib); the directory is not used for anything else.
+vcpkg_replace_string("${CURRENT_PACKAGES_DIR}/share/llama/llama-config.cmake"
+    [[set_and_check(LLAMA_BIN_DIR     "${PACKAGE_PREFIX_DIR}/bin")]]
+    [[set(LLAMA_BIN_DIR     "${PACKAGE_PREFIX_DIR}/bin")]])
+
+file(REMOVE_RECURSE "${CURRENT_PACKAGES_DIR}/debug/include" "${CURRENT_PACKAGES_DIR}/debug/share")
+if(VCPKG_LIBRARY_LINKAGE STREQUAL "static")
+    file(REMOVE_RECURSE "${CURRENT_PACKAGES_DIR}/bin" "${CURRENT_PACKAGES_DIR}/debug/bin")
+endif()
+vcpkg_install_copyright(FILE_LIST "${SOURCE_PATH}/LICENSE")
