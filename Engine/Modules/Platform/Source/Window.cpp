@@ -65,6 +65,9 @@ extern "C" {
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 #include <X11/cursorfont.h>
+#if defined(GE_HAVE_XSHAPE)
+#include <X11/extensions/shape.h>
+#endif
 #endif
 
 #if defined(__EMSCRIPTEN__)
@@ -490,6 +493,7 @@ bool Window::Create(const WindowDesc& desc)
     // Use GLFW user pointer to store this wrapper pointer
     glfwSetWindowUserPointer(m_Handle, this);
     m_AlwaysOnTop = desc.Floating;
+    m_MousePassthrough = desc.MousePassthrough;
     s_Windows.push_back(this);
 
     // Wire callbacks to thunks
@@ -748,6 +752,9 @@ void Window::Destroy()
     }
     glfwDestroyWindow(m_Handle);
     m_Handle = nullptr;
+    m_MousePassthrough = false;
+    m_InputMask = {};
+    m_InputMaskPassesPointer = false;
 #if defined(__EMSCRIPTEN__)
     emscripten_set_resize_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, false, nullptr);
     s_WebWindowCreated = false;
@@ -1059,7 +1066,8 @@ void Window::SetMousePassthrough(bool passthrough)
     if (!m_Handle)
         return;
 #if !defined(__EMSCRIPTEN__)
-    glfwSetWindowAttrib(m_Handle, GLFW_MOUSE_PASSTHROUGH, passthrough ? GLFW_TRUE : GLFW_FALSE);
+    m_MousePassthrough = passthrough;
+    ApplyInputRegion();
 #else
     (void)passthrough;
 #endif
@@ -1068,9 +1076,143 @@ void Window::SetMousePassthrough(bool passthrough)
 bool Window::IsMousePassthrough() const
 {
 #if !defined(__EMSCRIPTEN__)
-    return m_Handle && glfwGetWindowAttrib(m_Handle, GLFW_MOUSE_PASSTHROUGH) == GLFW_TRUE;
+    return m_Handle && m_MousePassthrough;
 #else
     return false;
+#endif
+}
+
+void Window::SetInputMask(WindowInputMask mask)
+{
+    if (!m_Handle || mask == m_InputMask)
+        return;
+    m_InputMask = std::move(mask);
+    ApplyInputRegion();
+}
+
+namespace
+{
+#if defined(__linux__) && defined(GE_HAVE_XSHAPE)
+// True when the X server carries input shapes (SHAPE 1.1). Asked once: one display per process.
+bool HasXInputShape(Display* display)
+{
+    static int s_HasInputShape = -1;
+    if (s_HasInputShape < 0 && display)
+    {
+        int eventBase = 0;
+        int errorBase = 0;
+        int major = 0;
+        int minor = 0;
+        s_HasInputShape = XShapeQueryExtension(display, &eventBase, &errorBase) &&
+                                  XShapeQueryVersion(display, &major, &minor) &&
+                                  (major > 1 || (major == 1 && minor >= 1))
+                              ? 1
+                              : 0;
+        if (s_HasInputShape == 0)
+            Logger::Log::Warning("Window: the X server has no input shapes (SHAPE 1.1); an input mask follows "
+                                 "the cursor instead");
+    }
+    return s_HasInputShape == 1;
+}
+#endif
+
+// True when the platform routes the pointer by the window's input shape; otherwise PollEvents
+// follows the cursor over each window's input mask.
+bool PlatformHasInputShape()
+{
+#if defined(__linux__) && defined(GE_HAVE_XSHAPE)
+    return HasXInputShape(glfwGetX11Display());
+#else
+    return false;
+#endif
+}
+
+#if !defined(__EMSCRIPTEN__)
+bool AnyMouseButtonHeld(GLFWwindow* window)
+{
+    for (int button = GLFW_MOUSE_BUTTON_1; button <= GLFW_MOUSE_BUTTON_LAST; ++button)
+    {
+        if (glfwGetMouseButton(window, button) == GLFW_PRESS)
+            return true;
+    }
+    return false;
+}
+#endif
+} // namespace
+
+void Window::ApplyInputRegion()
+{
+#if !defined(__EMSCRIPTEN__)
+    if (!m_Handle)
+        return;
+#if defined(__linux__) && defined(GE_HAVE_XSHAPE)
+    Display* display = glfwGetX11Display();
+    const ::Window window = glfwGetX11Window(m_Handle);
+    if (display && window && HasXInputShape(display))
+    {
+        // GLFW's passthrough lives in the same input shape: empty while it is on, the whole
+        // window again once it is turned off.
+        const int passthrough = m_MousePassthrough ? GLFW_TRUE : GLFW_FALSE;
+        if (glfwGetWindowAttrib(m_Handle, GLFW_MOUSE_PASSTHROUGH) != passthrough)
+            glfwSetWindowAttrib(m_Handle, GLFW_MOUSE_PASSTHROUGH, passthrough);
+        if (!m_MousePassthrough)
+        {
+            if (m_InputMask.IsEmpty())
+            {
+                XShapeCombineMask(display, window, ShapeInput, 0, 0, None, ShapeSet);
+            }
+            else
+            {
+                int width = 0;
+                int height = 0;
+                glfwGetWindowSize(m_Handle, &width, &height);
+                std::vector<XRectangle> shape;
+                for (const WindowInputRect& rect : BuildWindowInputRects(m_InputMask, width, height))
+                    shape.push_back({static_cast<short>(rect.X), static_cast<short>(rect.Y),
+                                     static_cast<unsigned short>(rect.Width),
+                                     static_cast<unsigned short>(rect.Height)});
+                // No set cell leaves the shape empty: the pointer passes everywhere.
+                XShapeCombineRectangles(display, window, ShapeInput, 0, 0, shape.data(),
+                                        static_cast<int>(shape.size()), ShapeSet, Unsorted);
+            }
+        }
+        XFlush(display);
+        return;
+    }
+#endif
+    // No input shape: the passthrough attribute follows the cursor over the mask (PollEvents). A
+    // new mask arrives every frame an animated window changes, so the attribute (a window style
+    // change on Windows) is set only when it changes.
+    if (m_InputMask.IsEmpty())
+        m_InputMaskPassesPointer = false;
+    const int passthrough = m_MousePassthrough || m_InputMaskPassesPointer ? GLFW_TRUE : GLFW_FALSE;
+    if (glfwGetWindowAttrib(m_Handle, GLFW_MOUSE_PASSTHROUGH) != passthrough)
+        glfwSetWindowAttrib(m_Handle, GLFW_MOUSE_PASSTHROUGH, passthrough);
+#endif
+}
+
+void Window::FollowCursorOverInputMask()
+{
+#if !defined(__EMSCRIPTEN__)
+    if (!m_Handle || m_MousePassthrough || m_InputMask.IsEmpty())
+        return;
+    // A press keeps the pointer until its release, so a drag that leaves the set cells goes on.
+    bool passes = false;
+    if (!AnyMouseButtonHeld(m_Handle))
+    {
+        double x = 0.0;
+        double y = 0.0;
+        glfwGetCursorPos(m_Handle, &x, &y);
+        int width = 0;
+        int height = 0;
+        glfwGetWindowSize(m_Handle, &width, &height);
+        passes = !m_InputMask.TakesPointerAt(x, y, width, height);
+    }
+    if (passes != m_InputMaskPassesPointer)
+    {
+        m_InputMaskPassesPointer = passes;
+        glfwSetWindowAttrib(m_Handle, GLFW_MOUSE_PASSTHROUGH, passes ? GLFW_TRUE : GLFW_FALSE);
+    }
 #endif
 }
 
@@ -1146,6 +1288,15 @@ void Window::PollEvents()
     {
         if (window)
             window->ApplyWebDragCursor();
+    }
+#else
+    if (!PlatformHasInputShape())
+    {
+        for (Window* window : s_Windows)
+        {
+            if (window)
+                window->FollowCursorOverInputMask();
+        }
     }
 #endif
 

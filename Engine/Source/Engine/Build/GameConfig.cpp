@@ -142,6 +142,8 @@ GameConfig LoadGameConfig(const std::filesystem::path& path)
             cfg.windowFloating = w["floating"].get<bool>();
         if (w.contains("mousePassthrough") && w["mousePassthrough"].is_boolean())
             cfg.windowMousePassthrough = w["mousePassthrough"].get<bool>();
+        if (w.contains("clickThroughTransparent") && w["clickThroughTransparent"].is_boolean())
+            cfg.windowClickThroughTransparent = w["clickThroughTransparent"].get<bool>();
         if (w.contains("x") && w["x"].is_number_integer() && w.contains("y") && w["y"].is_number_integer())
         {
             cfg.windowX = w["x"].get<int32_t>();
@@ -250,6 +252,8 @@ bool SaveGameConfig(const std::filesystem::path& path, const GameConfig& cfg)
         window["floating"] = true;
     if (cfg.windowMousePassthrough)
         window["mousePassthrough"] = true;
+    if (cfg.windowClickThroughTransparent)
+        window["clickThroughTransparent"] = true;
     if (cfg.windowX && cfg.windowY)
     {
         window["x"] = *cfg.windowX;

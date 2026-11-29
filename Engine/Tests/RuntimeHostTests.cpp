@@ -4,7 +4,9 @@
 // after Execute: a stamp taken before it carries the first frame's empty token, which never
 // reports completion, so the readback would not resolve. A framebuffer resize recreates the
 // swapchain at the new size as the resize arrives, not at the next out-of-date acquire. A world
-// with no camera gives one warning each time it loses its camera, not one each frame.
+// with no camera gives one warning each time it loses its camera, not one each frame. A transparent
+// click-through window that drew nothing hands its window an input mask with no cell set, a frame
+// after the frame that drew it, so the pointer passes through the whole window.
 //
 // The host opens a visible 64 x 64 window (RuntimeHostDesc has no hidden mode). It stays open
 // for the fixture's whole run, a frame or two plus the engine bring-up and shutdown: about 2 s
@@ -132,6 +134,9 @@ struct CompositeProbe
 class RuntimeHostFrame : public ::testing::Test
 {
 protected:
+    // A fixture's own host settings, applied over the defaults before the host is created.
+    virtual void ConfigureHost(RuntimeHostDesc& /*desc*/) {}
+
     void SetUp() override
     {
         m_PreviousCwd = fs::current_path();
@@ -175,6 +180,7 @@ protected:
         desc.WindowHeight = kWindowSize;
         desc.VSync = false;
         desc.RenderPipeline = "RenderPipelines/HostTest.rendergraph";
+        ConfigureHost(desc);
         RuntimeHostHooks hooks;
         hooks.OnDeviceFailed = [this] { ++m_DeviceFailures; };
         hooks.OnFrameComposited = [this](RuntimeFrameReadback& readback) { m_Probe.OnFrameComposited(readback); };
@@ -230,6 +236,17 @@ protected:
     CompositeProbe m_Probe;
     int m_DeviceFailures = 0;
 };
+
+// A transparent window that clicks pass through wherever it drew nothing.
+class RuntimeHostClickThrough : public RuntimeHostFrame
+{
+protected:
+    void ConfigureHost(RuntimeHostDesc& desc) override
+    {
+        desc.Transparent = true;
+        desc.ClickThroughTransparent = true;
+    }
+};
 } // namespace
 
 TEST_F(RuntimeHostFrame, DefaultHudFontComesFromStagedAssetsWithASeparateProject)
@@ -278,6 +295,35 @@ TEST_F(RuntimeHostFrame, OneFrameCallsTheCompositeHookOnceAndItsReadbackResolves
     m_Host->GetWindow()->GetFramebufferSize(framebufferWidth, framebufferHeight);
     EXPECT_EQ(result.width, static_cast<uint32_t>(framebufferWidth));
     EXPECT_EQ(result.height, static_cast<uint32_t>(framebufferHeight));
+}
+
+TEST_F(RuntimeHostClickThrough, AFrameThatDrewNothingLetsThePointerThroughTheWholeWindow)
+{
+    ASSERT_EQ(m_Host->LoadRenderPipeline(), Engine::Renderer::PipelineResolveFailure::None);
+    ASSERT_TRUE(PrepareWorld());
+    Rendering::IDevice* device = m_Host->GetRenderDeviceContext()->GetDevice();
+    if (!device->IsWindowTargetAlphaComposited())
+        GTEST_SKIP() << "the window target does not composite alpha, so the whole window keeps the pointer";
+    const Platform::Window& window = *m_Host->GetWindow();
+    EXPECT_TRUE(window.GetInputMask().IsEmpty()) << "no frame has finished yet";
+
+    // A frame's mask reaches the window on a later frame, once the GPU has finished the frame.
+    for (int frame = 0; frame < 4 && window.GetInputMask().IsEmpty(); ++frame)
+    {
+        m_Host->Render(1.0f / 60.0f);
+        device->WaitForIdle();
+    }
+
+    const Platform::WindowInputMask& mask = window.GetInputMask();
+    ASSERT_FALSE(mask.IsEmpty()) << "no input mask reached the window";
+    int framebufferWidth = 0;
+    int framebufferHeight = 0;
+    m_Host->GetWindow()->GetFramebufferSize(framebufferWidth, framebufferHeight);
+    EXPECT_EQ(mask.ImageWidth, static_cast<uint32_t>(framebufferWidth));
+    EXPECT_EQ(mask.ImageHeight, static_cast<uint32_t>(framebufferHeight));
+    EXPECT_TRUE(std::all_of(mask.Bits.begin(), mask.Bits.end(), [](uint32_t word) { return word == 0; }))
+        << "the frame cleared to transparent and drew nothing, so no cell takes the pointer";
+    EXPECT_EQ(m_DeviceFailures, 0);
 }
 
 TEST_F(RuntimeHostFrame, AWorldWithNoCameraWarnsOnceEachTimeItLosesItsCamera)

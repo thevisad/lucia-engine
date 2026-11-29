@@ -889,7 +889,8 @@ target_sources(Engine PRIVATE
 # a runtime (the Player) runs a game in.
 target_sources(Engine PRIVATE
     Source/Engine/Hosting/HudPointer.cpp
-    Source/Engine/Hosting/RuntimeHost.cpp)
+    Source/Engine/Hosting/RuntimeHost.cpp
+    Source/Engine/Hosting/WindowInputMaskReadback.cpp)
 target_sources(Engine PRIVATE
     Source/Engine/Loading/SceneLoader.cpp
     Source/Engine/Loading/SceneLoaderScriptApi.cpp
@@ -2445,6 +2446,10 @@ endif()
                 Tests/OceanContentDigestTests.cpp
                 # What a capture face draws: the emission, a directional light and a local light in reach, and the event after a skipped draw.
                 Tests/ProbeCaptureFaceDrawTests.cpp)
+
+            # A desktop overlay's input mask: window_input_mask.comp over images of known alpha.
+            ge_add_render_services_test(EngineWindowInputMaskTests
+                Tests/WindowInputMaskComputeTests.cpp)
 
             # The render services themselves and the lighting they carry:
             # the feature registry, device recovery, views and cameras, project settings,

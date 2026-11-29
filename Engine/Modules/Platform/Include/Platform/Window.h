@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Platform/WindowInputMask.h"
+
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -130,9 +132,17 @@ class Window
     void SetResizable(bool resizable); // wraps glfwSetWindowAttrib(GLFW_RESIZABLE,...)
 
     // Clicks and the cursor pass through the whole window while enabled
-    // (wraps glfwSetWindowAttrib(GLFW_MOUSE_PASSTHROUGH,...)).
+    // (wraps glfwSetWindowAttrib(GLFW_MOUSE_PASSTHROUGH,...)), whatever the input mask.
     void SetMousePassthrough(bool passthrough);
     bool IsMousePassthrough() const;
+
+    // The pointer reaches the window only over the mask's set cells; elsewhere clicks and the
+    // cursor pass to whatever is beneath it. X11 makes the mask the window's input shape. Windows
+    // and macOS have no input shape, so PollEvents lets the pointer through while the cursor is
+    // over a clear cell and no mouse button pressed on the window is still held. An empty mask
+    // gives the whole window back the pointer. Setting the mask it already has does nothing.
+    void SetInputMask(WindowInputMask mask);
+    const WindowInputMask& GetInputMask() const { return m_InputMask; }
 
     // True when the window was created Transparent and the platform composites its alpha.
     bool IsFramebufferTransparent() const;
@@ -302,6 +312,10 @@ class Window
     static void CloseThunk(GLFWwindow* win);
     static void DropThunk(GLFWwindow* win, int count, const char** paths);
     void CheckMonitorChanged();
+    // Gives the platform the window's input region: the whole window, the input mask or nothing.
+    void ApplyInputRegion();
+    // Without an input shape: lets the pointer through while the cursor is over a clear cell.
+    void FollowCursorOverInputMask();
 #if defined(__EMSCRIPTEN__)
     void ApplyWebDragCursor();
     static std::filesystem::path ResolveWebDroppedPath(std::filesystem::path path);
@@ -324,6 +338,12 @@ class Window
     // Fullscreen bookkeeping for SetFullscreen.
     bool m_IsFullscreen = false;
     bool m_AlwaysOnTop = false;
+
+    // Pointer input: the passthrough the owner asked for, the input mask, and, where the
+    // platform has no input shape, whether the mask lets the pointer through right now.
+    bool m_MousePassthrough = false;
+    WindowInputMask m_InputMask;
+    bool m_InputMaskPassesPointer = false;
 #if !defined(__EMSCRIPTEN__)
     // The windowed rectangle that leaving fullscreen restores; the browser's Fullscreen API keeps its own.
     int m_WindowedX = 0;

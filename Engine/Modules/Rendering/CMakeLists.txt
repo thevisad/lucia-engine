@@ -1620,6 +1620,8 @@ if (TARGET CompileShaders AND (TARGET ShaderReflect OR GE_SHADERREFLECT_EXECUTAB
     _ge_add_shaderpkg_compute(draw_command_scatter_stats draw_command_scatter_stats.comp)
     _ge_add_shaderpkg_compute(draw_command_scatter_compact_stats draw_command_scatter_compact_stats.comp)
     _ge_add_shaderpkg_compute(depth_reduce depth_reduce.comp)
+    # A desktop overlay's input mask from the composited window image (WindowInputMaskReadback).
+    _ge_add_shaderpkg_compute(window_input_mask window_input_mask.comp)
     _ge_add_shaderpkg_compute(virtual_shadow_mark virtual_shadow_mark.comp)
     _ge_add_shaderpkg_compute(virtual_shadow_sun_mask virtual_shadow_sun_mask.comp)
     if(BUILD_TESTING)

@@ -1,0 +1,46 @@
+#version 450
+
+// A desktop overlay's input mask (WindowInputMaskReadback): one bit per CellSize x CellSize cell
+// of the composited window image, set when any pixel of the cell is at least AlphaThreshold
+// opaque, so the pointer reaches the window where it drew and passes through elsewhere.
+// Platform::WindowInputMask owns the layout: rows of WordsPerRow words, cell (x, y) at bit x % 32
+// of word y * WordsPerRow + x / 32. The pass clears the buffer before the dispatch.
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) uniform sampler2D ImageTex;
+
+layout(set = 0, binding = 1, std430) buffer InputMaskBuffer
+{
+    uint Words[];
+};
+
+layout(set = 0, binding = 2, std140) uniform InputMaskParams
+{
+    uvec2 ImageSize;
+    uvec2 Cells;
+    uint CellSize;
+    uint WordsPerRow;
+    float AlphaThreshold;
+    uint Unused;
+};
+
+void main()
+{
+    const uvec2 cell = gl_GlobalInvocationID.xy;
+    if (cell.x >= Cells.x || cell.y >= Cells.y)
+        return;
+    const uvec2 first = cell * CellSize;
+    const uvec2 end = min(first + uvec2(CellSize), ImageSize);
+    for (uint y = first.y; y < end.y; ++y)
+    {
+        for (uint x = first.x; x < end.x; ++x)
+        {
+            if (texelFetch(ImageTex, ivec2(x, y), 0).a >= AlphaThreshold)
+            {
+                atomicOr(Words[cell.y * WordsPerRow + cell.x / 32u], 1u << (cell.x % 32u));
+                return;
+            }
+        }
+    }
+}

@@ -77,6 +77,9 @@ struct GameConfig
     bool windowDecorated = true;
     bool windowFloating = false;
     bool windowMousePassthrough = false;
+    // With windowTransparent: clicks pass through where the frame is transparent, so they reach
+    // the window only where it drew.
+    bool windowClickThroughTransparent = false;
     // Client-area position at startup; read and written only as a pair, unset lets the platform place it.
     std::optional<int32_t> windowX;
     std::optional<int32_t> windowY;

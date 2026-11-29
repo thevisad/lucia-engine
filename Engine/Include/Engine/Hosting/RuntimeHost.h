@@ -30,6 +30,7 @@ enum class PipelineResolveFailure : uint8_t;
 class Application;
 class GameUIHost;
 class RuntimeFrameReadback;
+class WindowInputMaskReadback;
 
 /// The settings a RuntimeHost reads to bring up its window, its render device and its pipeline.
 struct RuntimeHostDesc
@@ -50,6 +51,11 @@ struct RuntimeHostDesc
     bool Decorated = true;
     bool Floating = false;
     bool MousePassthrough = false;
+    /// With Transparent: the pointer reaches the window only where its frame is at least
+    /// ClickThroughAlpha opaque and passes to the desktop elsewhere, following the frames a few
+    /// frames behind. Needs the platform to composite the window's alpha.
+    bool ClickThroughTransparent = false;
+    float ClickThroughAlpha = 0.5f;
     /// The window's client-area position at creation; both unset lets the platform place it.
     std::optional<int32_t> PositionX;
     std::optional<int32_t> PositionY;
@@ -183,6 +189,11 @@ private:
     bool m_WarnedNoOutput = false;
     // The missing-camera warning is logged once, and again only after a camera was found.
     bool m_WarnedNoCamera = false;
+
+    // ClickThroughTransparent: the window's input mask, reduced from each composited frame.
+    // The warning that the window's alpha does not composite is logged once.
+    std::unique_ptr<WindowInputMaskReadback> m_InputMask;
+    bool m_WarnedClickThroughOpaque = false;
 
     // Game UI host: composites UIDocument entities over FinalColor before the
     // terminal encode — the runtime HUD. Lazy-created on first render.

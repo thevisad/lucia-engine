@@ -24,6 +24,9 @@ endif()
 # Path-to-menu-tree construction: pure string work, every platform.
 list(APPEND PLATFORM_SOURCES Source/ContextMenu/ContextMenuBuilder.cpp)
 
+# A window's input mask and its rectangles: pure geometry, every platform.
+list(APPEND PLATFORM_SOURCES Source/WindowInputMask.cpp)
+
 # The request-header rule both HttpClient backends apply.
 list(APPEND PLATFORM_SOURCES Source/HttpHeaderRules.cpp)
 
@@ -214,6 +217,11 @@ if (UNIX AND NOT APPLE AND NOT EMSCRIPTEN AND NOT GE_MOBILE)
     find_package(X11 QUIET)
     if (X11_FOUND)
         target_link_libraries(Platform PRIVATE X11::X11)
+        # A window's input mask is its X11 input shape: the SHAPE extension, in libXext.
+        if (X11_Xext_FOUND AND X11_Xshape_FOUND)
+            target_link_libraries(Platform PRIVATE X11::Xext)
+            target_compile_definitions(Platform PRIVATE GE_HAVE_XSHAPE=1)
+        endif()
     endif()
 
     # The web view is WebKitGTK 4.1 (GTK 3) in its own module, PlatformWebViewGtk, which
@@ -434,6 +442,21 @@ if(BUILD_TESTING)
     ge_set_output_tests(PlatformSystemMetricsTests)
     ge_stage_runtime_dependencies(PlatformSystemMetricsTests)
     add_test(NAME PlatformSystemMetricsTests COMMAND PlatformSystemMetricsTests)
+
+    # A window's input mask: its cells, its rectangles and, on X11, the input shape it becomes
+    # (hidden GLFW windows; those tests skip without a display).
+    if (NOT EMSCRIPTEN AND NOT GE_MOBILE)
+        add_executable(PlatformWindowInputMaskTests Tests/WindowInputMaskTests.cpp)
+        target_link_libraries(PlatformWindowInputMaskTests PRIVATE Engine glfw GTest::gtest GTest::gtest_main)
+        if (UNIX AND NOT APPLE AND X11_FOUND AND X11_Xext_FOUND AND X11_Xshape_FOUND)
+            target_link_libraries(PlatformWindowInputMaskTests PRIVATE X11::X11 X11::Xext)
+            target_compile_definitions(PlatformWindowInputMaskTests PRIVATE GE_HAVE_XSHAPE=1)
+        endif()
+        ge_set_output_tests(PlatformWindowInputMaskTests)
+        ge_stage_runtime_dependencies(PlatformWindowInputMaskTests)
+        add_test(NAME PlatformWindowInputMaskTests COMMAND PlatformWindowInputMaskTests)
+        set_tests_properties(PlatformWindowInputMaskTests PROPERTIES RUN_SERIAL TRUE)
+    endif()
 
     add_executable(PlatformCapabilitiesTests
         Tests/CapabilitiesTests.cpp

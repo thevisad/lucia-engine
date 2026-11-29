@@ -1,6 +1,7 @@
 // Desktop-overlay window options in game.config: the window block's transparent, decorated,
-// floating, mousePassthrough and x/y, which the Player turns into a transparent, borderless,
-// always-on-top window (a desktop companion).
+// floating, mousePassthrough, clickThroughTransparent and x/y, which the Player turns into a
+// transparent, borderless, always-on-top window (a desktop companion) that clicks pass through
+// wherever it drew nothing.
 //
 // Fixtures are authored as raw JSON text, never by calling the writer under test: a fixture produced
 // by the code being tested cannot disprove it.
@@ -62,6 +63,7 @@ TEST_F(WindowOverlayProjectSettingsTest, AGameThatNeverChoseAnOverlayGetsAnOrdin
     EXPECT_TRUE(cfg.windowDecorated);
     EXPECT_FALSE(cfg.windowFloating);
     EXPECT_FALSE(cfg.windowMousePassthrough);
+    EXPECT_FALSE(cfg.windowClickThroughTransparent);
     EXPECT_FALSE(cfg.windowX.has_value());
     EXPECT_FALSE(cfg.windowY.has_value());
 }
@@ -69,13 +71,15 @@ TEST_F(WindowOverlayProjectSettingsTest, AGameThatNeverChoseAnOverlayGetsAnOrdin
 TEST_F(WindowOverlayProjectSettingsTest, EveryOverlayOptionIsRead)
 {
     AuthorGameConfig(",\n    \"transparent\": true,\n    \"decorated\": false,\n    \"floating\": true,\n"
-                     "    \"mousePassthrough\": true,\n    \"x\": 40,\n    \"y\": -60");
+                     "    \"mousePassthrough\": true,\n    \"clickThroughTransparent\": true,\n"
+                     "    \"x\": 40,\n    \"y\": -60");
     const GameConfig cfg = GameEngine::LoadGameConfig(GameConfigPath());
 
     EXPECT_TRUE(cfg.windowTransparent);
     EXPECT_FALSE(cfg.windowDecorated);
     EXPECT_TRUE(cfg.windowFloating);
     EXPECT_TRUE(cfg.windowMousePassthrough);
+    EXPECT_TRUE(cfg.windowClickThroughTransparent);
     ASSERT_TRUE(cfg.windowX.has_value());
     ASSERT_TRUE(cfg.windowY.has_value());
     EXPECT_EQ(*cfg.windowX, 40);
@@ -98,6 +102,7 @@ TEST_F(WindowOverlayProjectSettingsTest, AnOverlayRoundTripsAndAnOrdinaryWindowW
     overlay.windowDecorated = false;
     overlay.windowFloating = true;
     overlay.windowMousePassthrough = true;
+    overlay.windowClickThroughTransparent = true;
     overlay.windowX = 12;
     overlay.windowY = 34;
     ASSERT_TRUE(GameEngine::SaveGameConfig(GameConfigPath(), overlay));
@@ -106,12 +111,14 @@ TEST_F(WindowOverlayProjectSettingsTest, AnOverlayRoundTripsAndAnOrdinaryWindowW
     EXPECT_FALSE(shipped.windowDecorated);
     EXPECT_TRUE(shipped.windowFloating);
     EXPECT_TRUE(shipped.windowMousePassthrough);
+    EXPECT_TRUE(shipped.windowClickThroughTransparent);
     EXPECT_EQ(shipped.windowX, std::optional<int32_t>(12));
     EXPECT_EQ(shipped.windowY, std::optional<int32_t>(34));
 
     ASSERT_TRUE(GameEngine::SaveGameConfig(GameConfigPath(), GameConfig{}));
     const nlohmann::json window = ReadWindowBlock();
-    for (const char* key : {"transparent", "decorated", "floating", "mousePassthrough", "x", "y"})
+    for (const char* key : {"transparent", "decorated", "floating", "mousePassthrough", "clickThroughTransparent", "x",
+                            "y"})
         EXPECT_FALSE(window.contains(key)) << key;
 }
 

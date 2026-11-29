@@ -16,6 +16,7 @@
 #include "Engine/GameUI/GameplayUI.h"
 #include "Engine/Hosting/HudPointer.h"
 #include "Engine/Hosting/RuntimeFrameReadback.h"
+#include "Engine/Hosting/WindowInputMaskReadback.h"
 #include "Engine/Rendering/Camera.h"
 #include "Engine/Rendering/CameraAntiAliasing.h"
 #include "Engine/Rendering/CameraAspectRatio.h"
@@ -560,6 +561,28 @@ void RuntimeHost::RenderFrameRG(Engine::Renderer::RenderServices& rs,
     clear.clearDepthValue = Rendering::ReverseZ::kClearFar;
     rs.Views().SetViewClearConfig(m_ViewId, clear);
 
+    // Click-through: the pointer follows the window's alpha. The newest mask the GPU has finished
+    // becomes the window's input region; this frame's mask is declared after the composite.
+    const bool clickThrough = transparent && m_Desc.ClickThroughTransparent;
+    if (m_Desc.ClickThroughTransparent && !clickThrough && !m_WarnedClickThroughOpaque)
+    {
+        Logger::Log::Warning("Runtime: click-through needs a transparent window whose alpha the platform composites "
+                             "over the desktop, and this window has none; the whole window takes the pointer");
+        m_WarnedClickThroughOpaque = true;
+    }
+    if (clickThrough)
+    {
+        if (!m_InputMask)
+            m_InputMask = std::make_unique<WindowInputMaskReadback>();
+        Platform::WindowInputMask mask;
+        if (m_InputMask->TryRead(mask))
+            m_Window->SetInputMask(std::move(mask));
+    }
+    else if (!m_Window->GetInputMask().IsEmpty())
+    {
+        m_Window->SetInputMask({});
+    }
+
     // Forward+ directional/ambient lighting reads the per-view LightUBO —
     // populate it before the spine declares the passes that read it.
     rs.WriteViewLightBuffer(m_ViewId);
@@ -762,6 +785,9 @@ void RuntimeHost::RenderFrameRG(Engine::Renderer::RenderServices& rs,
     // encoded bytes on the SDR HUD chain and the pipeline's stamped space otherwise —
     // stated, never inferred from the RGBA16F format, so a PNG conversion does not
     // apply a second OETF.
+    if (clickThrough && presentSrc.IsValid())
+        m_InputMask->Declare(device, *m_RenderGraphStream.Frame, presentSrc, m_Desc.ClickThroughAlpha);
+
     RuntimeFrameReadback readback(
         *m_RenderGraphStream.Frame, device,
         {.PresentSrc = presentSrc,
@@ -813,6 +839,13 @@ void RuntimeHost::RenderFrameRG(Engine::Renderer::RenderServices& rs,
     const uint64_t submittedFramesBefore = m_RenderGraphStream.Frame->SubmittedFrameCount();
     m_RenderGraphStream.Frame->Execute();
     Engine::Renderer::NotifyRenderGraphExecution(*m_RenderGraphStream.Frame, submittedFramesBefore, &rs.Spine());
+    if (m_InputMask)
+    {
+        const bool submitted = m_RenderGraphStream.Frame->SubmittedFrameCount() != submittedFramesBefore;
+        m_InputMask->OnFrameExecuted(*m_RenderGraphStream.Frame, submitted,
+                                     submitted ? m_RenderGraphStream.Frame->SubmissionToken()
+                                               : IDevice::GpuSyncToken{});
+    }
 
     // GE_RG_DIAG=1: a pass dump and per-pass GPU timings.
     if (m_RenderGraphDiagnostics && m_RGFrameIndex == 2)
@@ -839,6 +872,10 @@ void RuntimeHost::Shutdown()
         if (auto* device = m_RenderCtx->GetDevice())
             device->WaitForIdle();
     }
+    // The input mask's ring and kernel go while the device is alive and idle.
+    if (m_InputMask)
+        m_InputMask->Shutdown();
+    m_InputMask.reset();
     // RenderGraph frame objects die BEFORE the device context: ~RGFrame drains its
     // own queue timelines, then the ring/pools free their physicals against
     // the still-live device. Reap the RenderServices stream slot first so no
