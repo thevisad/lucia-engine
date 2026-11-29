@@ -28,6 +28,7 @@ set(ENGINE_SOURCES
     Source/Assets/CubeLutColorSettings.cpp
     Source/Assets/CoreAssetRegistrations.cpp
     Source/Assets/AssetsScriptApi.cpp
+    Source/Audio/AudioScriptApi.cpp
     Source/Assets/TextureAsset.cpp
     Source/Assets/TextureLevelFile.cpp
     Source/Assets/TextureParser.cpp
@@ -3301,6 +3302,25 @@ endif()
 			    ge_stage_runtime_dependencies(AssetsScriptApiTests)
 			    add_test(NAME AssetsScriptApiTests COMMAND $<TARGET_FILE:AssetsScriptApiTests>)
 			    set_tests_properties(AssetsScriptApiTests PROPERTIES
+			        WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+			endif()
+
+			# Engine tests: the Audio script API (streamed voices, the microphone) through its generated table.
+			if(TARGET GameEngine.Native AND (GTest_FOUND OR TARGET GTest::gtest))
+			    add_executable(AudioScriptApiTests
+			        Tests/AudioScriptApiTests.cpp
+			        ${CMAKE_SOURCE_DIR}/Tests/EngineShutdownTestEnvironment.cpp
+			        )
+			    target_link_libraries(AudioScriptApiTests PRIVATE Engine GameEngine.Native GTest::gtest GTest::gtest_main)
+			    set_target_properties(AudioScriptApiTests PROPERTIES
+			        CXX_STANDARD 20
+			        CXX_STANDARD_REQUIRED ON
+			        FOLDER "Engine/Tests"
+			    )
+			    ge_set_output_tests(AudioScriptApiTests)
+			    ge_stage_runtime_dependencies(AudioScriptApiTests)
+			    add_test(NAME AudioScriptApiTests COMMAND $<TARGET_FILE:AudioScriptApiTests>)
+			    set_tests_properties(AudioScriptApiTests PROPERTIES
 			        WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 			endif()
 

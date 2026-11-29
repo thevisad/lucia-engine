@@ -34,6 +34,7 @@ public:
     std::uint32_t Push(AudioStreamHandle stream, const float* samples, std::uint32_t frames);
     std::uint64_t Played(AudioStreamHandle stream) const;
     std::uint32_t Queued(AudioStreamHandle stream) const;
+    std::uint32_t Channels(AudioStreamHandle stream) const;
     void Clear(AudioStreamHandle stream);
     void SetVolume(AudioStreamHandle stream, float linearVolume);
     void Destroy(AudioStreamHandle stream);

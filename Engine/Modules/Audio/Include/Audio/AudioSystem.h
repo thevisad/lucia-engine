@@ -166,6 +166,8 @@ public:
     std::uint64_t GetStreamPlayedFrames(AudioStreamHandle stream) const;
     // Frames queued and not yet played.
     std::uint32_t GetStreamQueuedFrames(AudioStreamHandle stream) const;
+    // The stream's channels (1 or 2); 0 for an invalid or stale handle.
+    std::uint32_t GetStreamChannels(AudioStreamHandle stream) const;
     // Drops everything queued (when the listener interrupts); playback goes on with what comes next.
     void ClearStream(AudioStreamHandle stream);
     void SetStreamVolume(AudioStreamHandle stream, float linearVolume);
@@ -185,6 +187,8 @@ public:
     // Copies up to maxFrames captured frames (interleaved, the channels asked for) and returns how many.
     std::uint32_t ReadCapture(std::int16_t* samples, std::uint32_t maxFrames);
     std::uint32_t GetCaptureAvailableFrames() const;
+    // The open device's channels as asked for (1 or 2); 0 when none is open.
+    std::uint32_t GetCaptureChannels() const;
     std::uint64_t GetCaptureDroppedFrames() const;
     // The names of the input devices (capture-capable), the default first; empty when there are none.
     std::vector<std::string> ListCaptureDevices() const;

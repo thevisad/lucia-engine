@@ -211,6 +211,12 @@ std::uint32_t AudioSystem::StreamTable::Queued(AudioStreamHandle stream) const
     return ma_pcm_rb_available_read(&voice->ring);
 }
 
+std::uint32_t AudioSystem::StreamTable::Channels(AudioStreamHandle stream) const
+{
+    const Voice* voice = Find(stream);
+    return voice ? voice->channels : 0;
+}
+
 void AudioSystem::StreamTable::Clear(AudioStreamHandle stream)
 {
     if (Voice* voice = Find(stream))

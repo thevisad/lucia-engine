@@ -32,6 +32,7 @@ public:
     bool IsOpen() const { return m_DeviceInit; }
     std::uint32_t Read(std::int16_t* samples, std::uint32_t maxFrames);
     std::uint32_t Available() const;
+    std::uint32_t Channels() const { return m_DeviceInit ? m_Channels : 0; }
     std::uint64_t Dropped() const { return m_Dropped.load(std::memory_order_relaxed); }
     std::vector<std::string> Devices() const;
 

@@ -1531,6 +1531,11 @@ std::uint32_t AudioSystem::GetStreamQueuedFrames(AudioStreamHandle stream) const
     return m_Streams ? m_Streams->Queued(stream) : 0;
 }
 
+std::uint32_t AudioSystem::GetStreamChannels(AudioStreamHandle stream) const
+{
+    return m_Streams ? m_Streams->Channels(stream) : 0;
+}
+
 void AudioSystem::ClearStream(AudioStreamHandle stream)
 {
     if (m_Streams)
@@ -1578,6 +1583,11 @@ std::uint32_t AudioSystem::ReadCapture(std::int16_t* samples, std::uint32_t maxF
 std::uint32_t AudioSystem::GetCaptureAvailableFrames() const
 {
     return m_Capture ? m_Capture->Available() : 0;
+}
+
+std::uint32_t AudioSystem::GetCaptureChannels() const
+{
+    return m_Capture ? m_Capture->Channels() : 0;
 }
 
 std::uint64_t AudioSystem::GetCaptureDroppedFrames() const

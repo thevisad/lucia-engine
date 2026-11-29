@@ -1,0 +1,279 @@
+{
+  "format": 1,
+  "name": "Audio",
+  "hash": "0xe94a2f9160d3192e",
+  "constants": [],
+  "enums": [],
+  "events": [],
+  "functions": [
+    {
+      "id": "Audio.ClearStream",
+      "name": "ClearStream",
+      "cpp": "GameEngine::Audio::Script::ClearStream",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 42,
+      "doc": "Drops everything queued on the stream, for when the listener interrupts. Playback goes on with what comes next.",
+      "thread": "main",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "stream",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Audio.CloseMicrophone",
+      "name": "CloseMicrophone",
+      "cpp": "GameEngine::Audio::Script::CloseMicrophone",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 84,
+      "doc": "Closes the microphone.",
+      "thread": "main",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": []
+    },
+    {
+      "id": "Audio.CloseStream",
+      "name": "CloseStream",
+      "cpp": "GameEngine::Audio::Script::CloseStream",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 51,
+      "doc": "Closes the stream; what is still queued is not played.",
+      "thread": "main",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "stream",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Audio.IsMicrophoneOpen",
+      "name": "IsMicrophoneOpen",
+      "cpp": "GameEngine::Audio::Script::IsMicrophoneOpen",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 80,
+      "doc": "Whether the microphone is open.",
+      "thread": "main",
+      "returns": {
+        "kind": "Bool"
+      },
+      "params": []
+    },
+    {
+      "id": "Audio.MicrophoneAvailableFrames",
+      "name": "MicrophoneAvailableFrames",
+      "cpp": "GameEngine::Audio::Script::MicrophoneAvailableFrames",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 72,
+      "doc": "How many frames are waiting to be read.",
+      "thread": "main",
+      "returns": {
+        "kind": "UInt32"
+      },
+      "params": []
+    },
+    {
+      "id": "Audio.MicrophoneDroppedFrames",
+      "name": "MicrophoneDroppedFrames",
+      "cpp": "GameEngine::Audio::Script::MicrophoneDroppedFrames",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 76,
+      "doc": "How many frames were dropped because they were not read in time, since the microphone opened.",
+      "thread": "main",
+      "returns": {
+        "kind": "UInt64"
+      },
+      "params": []
+    },
+    {
+      "id": "Audio.MicrophoneNames",
+      "name": "MicrophoneNames",
+      "cpp": "GameEngine::Audio::Script::MicrophoneNames",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 88,
+      "doc": "The names of the input devices, one per line, the default first; empty when there are none.",
+      "thread": "main",
+      "returns": {
+        "kind": "String"
+      },
+      "params": []
+    },
+    {
+      "id": "Audio.OpenMicrophone",
+      "name": "OpenMicrophone",
+      "cpp": "GameEngine::Audio::Script::OpenMicrophone",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 63,
+      "doc": "Opens the microphone for 16-bit samples at `sampleRate` (8000..192000 Hz) with `channels` (1 or 2): the input device whose name contains `device`, or the system's default when `device` is empty or matches none. Opening again closes the previous device first. Returns false, with the reason in the log, when no input device opens (none, or the app may not use it) or the values are out of range. Five seconds are kept for ReadMicrophone; what is not read in time is dropped and counted (MicrophoneDroppedFrames).",
+      "thread": "main",
+      "returns": {
+        "kind": "Bool"
+      },
+      "params": [
+        {
+          "name": "sampleRate",
+          "kind": "UInt32"
+        },
+        {
+          "name": "channels",
+          "kind": "UInt32"
+        },
+        {
+          "name": "device",
+          "kind": "String"
+        }
+      ]
+    },
+    {
+      "id": "Audio.OpenStream",
+      "name": "OpenStream",
+      "cpp": "GameEngine::Audio::Script::OpenStream",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 22,
+      "doc": "Opens a streamed voice for 16-bit samples at `sampleRate` (8000..192000 Hz) with `channels` (1 or 2), on the voice-over bus, and returns its id, or 0 when it cannot (no audio, values out of range, all 32 streams in use). It plays what is pushed and plays silence when nothing is queued, so pushing late never ends it. Up to 30 seconds can be queued ahead of playback.",
+      "thread": "main",
+      "returns": {
+        "kind": "UInt64"
+      },
+      "params": [
+        {
+          "name": "sampleRate",
+          "kind": "UInt32"
+        },
+        {
+          "name": "channels",
+          "kind": "UInt32"
+        }
+      ]
+    },
+    {
+      "id": "Audio.OutputLatencySeconds",
+      "name": "OutputLatencySeconds",
+      "cpp": "GameEngine::Audio::Script::OutputLatencySeconds",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 55,
+      "doc": "The output device's own buffering delay in seconds: sound goes into the mix this long before it is heard.",
+      "thread": "main",
+      "returns": {
+        "kind": "Float"
+      },
+      "params": []
+    },
+    {
+      "id": "Audio.PushStream",
+      "name": "PushStream",
+      "cpp": "GameEngine::Audio::Script::PushStream",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 28,
+      "doc": "Queues interleaved 16-bit samples on the stream and returns how many frames (samples per channel) it took: fewer than given when the queue is full, 0 for a closed or unknown stream. Leftover samples that do not make a whole frame are ignored.",
+      "thread": "main",
+      "returns": {
+        "kind": "Int32"
+      },
+      "params": [
+        {
+          "name": "stream",
+          "kind": "UInt64"
+        },
+        {
+          "name": "samples",
+          "kind": "Span",
+          "element": {
+            "kind": "Int16"
+          }
+        }
+      ]
+    },
+    {
+      "id": "Audio.ReadMicrophone",
+      "name": "ReadMicrophone",
+      "cpp": "GameEngine::Audio::Script::ReadMicrophone",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 68,
+      "doc": "Copies captured samples into `samples`, interleaved, whole frames only, and returns how many samples it wrote: at most its length, 0 when nothing is waiting or the microphone is closed.",
+      "thread": "main",
+      "returns": {
+        "kind": "Int32"
+      },
+      "params": [
+        {
+          "name": "samples",
+          "kind": "Span",
+          "element": {
+            "kind": "Int16"
+          },
+          "out": true
+        }
+      ]
+    },
+    {
+      "id": "Audio.SetStreamVolume",
+      "name": "SetStreamVolume",
+      "cpp": "GameEngine::Audio::Script::SetStreamVolume",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 47,
+      "doc": "Sets the stream's volume, linear (1 is as pushed); a negative volume plays silence, and one that is not a number is ignored.",
+      "thread": "main",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "stream",
+          "kind": "UInt64"
+        },
+        {
+          "name": "volume",
+          "kind": "Float"
+        }
+      ]
+    },
+    {
+      "id": "Audio.StreamPlayedFrames",
+      "name": "StreamPlayedFrames",
+      "cpp": "GameEngine::Audio::Script::StreamPlayedFrames",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 34,
+      "doc": "How many frames of the stream have gone into the mix since it opened: the clock to time anything to what is heard by, such as a mouth moving with speech. Add OutputLatencySeconds for the device's own delay. Cleared frames and the silence played while nothing is queued never count.",
+      "thread": "main",
+      "returns": {
+        "kind": "UInt64"
+      },
+      "params": [
+        {
+          "name": "stream",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Audio.StreamQueuedFrames",
+      "name": "StreamQueuedFrames",
+      "cpp": "GameEngine::Audio::Script::StreamQueuedFrames",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 38,
+      "doc": "How many frames are queued on the stream and not yet played.",
+      "thread": "main",
+      "returns": {
+        "kind": "UInt32"
+      },
+      "params": [
+        {
+          "name": "stream",
+          "kind": "UInt64"
+        }
+      ]
+    }
+  ],
+  "handles": [],
+  "records": []
+}
