@@ -786,3 +786,18 @@ TEST_F(DescriptorBufferFixture, UpdateDescriptorSet_EmptyUpdateIsSilent)
 
     sinkPtr->UnregisterCallback(callbackId);
 }
+
+// DescriptorBufferMode::Auto and the device's resource descriptor-buffer binding limit. Pure: no device.
+TEST(DescriptorBufferAuto, ADeviceThatBindsOneResourceDescriptorBufferUsesDescriptorPools)
+{
+    // Intel ANV reports maxResourceDescriptorBufferBindings = 1, the Vulkan floor: the first spill block
+    // would already need a second binding.
+    EXPECT_FALSE(GameEngine::Rendering::AutoUsesDescriptorBuffers(1));
+    EXPECT_FALSE(GameEngine::Rendering::AutoUsesDescriptorBuffers(2));
+}
+
+TEST(DescriptorBufferAuto, ADeviceWithRoomForSpillBlocksUsesDescriptorBuffers)
+{
+    EXPECT_TRUE(GameEngine::Rendering::AutoUsesDescriptorBuffers(GameEngine::Rendering::kMinResourceDescriptorBufferBindings));
+    EXPECT_TRUE(GameEngine::Rendering::AutoUsesDescriptorBuffers(8)); // typical desktop driver
+}

@@ -332,7 +332,8 @@ bool VulkanDescriptorBufferPool::PushSpillBlockLocked(FrameState& frame, VkDevic
     // allocation takes the spill path, so reporting at the allocation site is unbounded;
     // a new VkBuffer is the event that costs something. Each block is another descriptor
     // buffer the command list must bind and counts against the device's
-    // maxResourceDescriptorBufferBindings (spec floor 3) — the bind path refuses sets
+    // maxResourceDescriptorBufferBindings (spec floor 1; under kMinResourceDescriptorBufferBindings
+    // the device keeps descriptor buffers off) — the bind path refuses sets
     // once that limit is reached.
     Logger::Log::Warning(
         "VulkanDescriptorBufferPool: {} region full (capacity={}, request={}); spill block #{} "
