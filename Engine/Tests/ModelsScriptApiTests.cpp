@@ -1,0 +1,282 @@
+// The Models script API through its generated table, the calls a C# script makes
+// (Managed/Scripting.Bindings/Generated/Models.g.cs): a host with a renderer puts glTF models into the world through
+// the factory the editor uses, an animated model's root carries its Animator over skinned meshes, a model of several
+// meshes gets an entity for each, the call answers no entity until the model has loaded, and ids that are not models,
+// and a model that cannot load, are refused; a headless host answers no entity.
+#include "AssetCore/GUID.h"
+#include "Assets/AssetManager.h"
+#include "Assets/AssetRegistry.h"
+#include "Components/Animation/Animator.h"
+#include "Components/Animation/SkeletonRef.h"
+#include "Components/Rendering/MeshRenderer.h"
+#include "Components/Rendering/SkinnedMeshRenderer.h"
+#include "Core/Application.h"
+#include "Core/ApplicationPaths.h"
+#include "Core/Engine.h"
+#include "ECS/ECS.h"
+#include "ECS/ECSTemplates.h"
+#include "ECS/Query.h"
+#include "ECS/World.h"
+#include "Engine/Build/PackagedGameLayout.h"
+#include "Engine/Hosting/RuntimeHost.h"
+#include "Rendering/Common/Utils.h"
+#include "ScopedPlatformCacheRoot.h"
+#include "Scripting/ScriptingABI.h"
+#include "Scripting/ScriptsConfig.h"
+#include "scripting/Models.script.gen.h"
+
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include <gtest/gtest.h>
+
+using namespace GameEngine;
+namespace fs = std::filesystem;
+
+namespace
+{
+constexpr uint32_t kWindowSize = 64;
+constexpr int kFrameCap = 600;
+
+class ModelsApplication final : public Application
+{
+  public:
+    using Application::Application;
+};
+
+fs::path ResolveBuildShader(const fs::path& path)
+{
+    const fs::path candidate = fs::path(ENGINE_TEST_BUILD_DIR) / path;
+    std::error_code ec;
+    return fs::is_regular_file(candidate, ec) ? candidate : fs::path{};
+}
+
+void WriteFile(const fs::path& path, std::string_view content)
+{
+    fs::create_directories(path.parent_path());
+    std::ofstream(path, std::ios::binary | std::ios::trunc) << content;
+}
+
+const GE_Models_Table_v1& Table()
+{
+    const void* table = nullptr;
+    uint32_t size = 0;
+    EXPECT_EQ(GE_Models_GetInterface(GE_Models_Hash, &table, &size), GE_Result_Ok);
+    EXPECT_EQ(size, sizeof(GE_Models_Table_v1));
+    return *static_cast<const GE_Models_Table_v1*>(table);
+}
+
+// The call's result code and the entity it answered (ECS::kInvalidEntity for none, as Entity.None in C#).
+struct Call
+{
+    int32_t Result = 0;
+    uint32_t Entity = ECS::kInvalidEntity;
+};
+
+Call ScriptInstantiate(std::string_view model)
+{
+    Call call;
+    call.Result = Table().Instantiate(model.data(), static_cast<int32_t>(model.size()), &call.Entity);
+    return call;
+}
+
+std::string LastScriptError()
+{
+    char text[512] = {};
+    int32_t length = 0;
+    EXPECT_EQ(GE_GetLastScriptError(text, static_cast<int32_t>(sizeof(text)), &length), GE_Result_Ok);
+    return std::string(text, static_cast<std::size_t>(std::min<int32_t>(length, sizeof(text))));
+}
+
+template <typename... Components>
+int Count()
+{
+    int count = 0;
+    if (ECS::World* world = EngineCore::GetInstance().GetPrimaryWorld())
+        world->Query<ECS::Read<Components>...>().Each([&](const Components&...) { ++count; });
+    return count;
+}
+
+// A project with the Khronos Fox (one skinned, animated mesh) and Lantern (three static meshes), and a host over it.
+class ModelsScriptApiTest : public ::testing::Test
+{
+  protected:
+    void Start(bool headless)
+    {
+        m_PreviousCwd = fs::current_path();
+        m_Root = fs::temp_directory_path() / ("models-script-" + GUID::Generate().ToString());
+        m_CacheRoot.emplace(m_Root / "cache-root");
+        WriteFile(m_Root / "Assets/RenderPipelines/HostTest.rendergraph",
+                  R"({"schemaVersion":2,"pipelineName":"HostTest","passes":[],"outputs":{"FinalColor":"View.Color"}})");
+        const fs::path models = fs::path(GE_SOURCE_DIR) / "Tests/EditorHarness/rg2-gate1-content/Assets/Models";
+        fs::create_directories(m_Root / "Assets/Models");
+        fs::copy_file(models / "Fox/Fox.glb", m_Root / "Assets/Models/Fox.glb");
+        fs::copy_file(models / "Lantern/Lantern.glb", m_Root / "Assets/Models/Lantern.glb");
+        WriteFile(m_Root / "Assets/notes.txt", "not a model");
+        WriteFile(m_Root / "Assets/Models/Broken.glb", "not a glTF binary");
+
+        ScriptsConfig scripts{};
+        scripts.disableClr = true;
+        scripts.enableHotReload = false;
+        scripts.enableAsyncHotReload = false;
+        scripts.enableAutoProjectGeneration = false;
+        EngineCore::GetInstance().SetScriptsConfig(scripts);
+        ApplicationConfig config{};
+        config.Name = "ModelsScriptApiTest";
+        config.WindowWidth = kWindowSize;
+        config.WindowHeight = kWindowSize;
+        config.WorkspaceDirectory = m_Root.string();
+        config.AssetDirectory = "Assets";
+        config.Headless = headless;
+        m_Application = std::make_unique<ModelsApplication>(config);
+        ASSERT_TRUE(m_Application->Initialize());
+        Rendering::Utils::SetShaderFileLoader(nullptr);
+        Rendering::Utils::SetShaderPathResolver(&ResolveBuildShader);
+        auto& assetManager = EngineCore::GetInstance().GetAssetManager();
+        assetManager.WaitForStartupScan(kAssetSourceAliasProject);
+        const auto editorSource = BuildPlayerEditorSourceDesc(EngineCore::GetInstance().GetResolvedAssetRoot(),
+                                                              ApplicationPaths::GetInstallAssetsRoot());
+        ASSERT_TRUE(editorSource.has_value());
+        ASSERT_TRUE(assetManager.RegisterSource(*editorSource));
+
+        RuntimeHostDesc desc;
+        desc.Title = "ModelsScriptApiTest";
+        desc.WindowWidth = kWindowSize;
+        desc.WindowHeight = kWindowSize;
+        desc.VSync = false;
+        desc.RenderPipeline = "RenderPipelines/HostTest.rendergraph";
+        m_Host = std::make_unique<RuntimeHost>(*m_Application, desc, RuntimeHostHooks{});
+        if (!m_Host->InitWindow() || !m_Host->InitRendering())
+            GTEST_SKIP() << "no window or Vulkan device could be created";
+    }
+
+    void TearDown() override
+    {
+        if (m_Host)
+            m_Host->Shutdown();
+        m_Host.reset();
+        if (m_Application)
+            m_Application->Shutdown();
+        m_Application.reset();
+        m_CacheRoot.reset();
+        std::error_code ec;
+        fs::current_path(m_PreviousCwd, ec);
+        fs::remove_all(m_Root, ec);
+    }
+
+    std::string Id(std::string_view relative) const
+    {
+        const GUID id = EngineCore::GetInstance().GetAssetManager().GetRegistry().GetAssetGUID(
+            EngineCore::GetInstance().GetResolvedAssetRoot() / relative);
+        EXPECT_FALSE(id.IsNull()) << relative;
+        return id.ToString();
+    }
+
+    // Calls Instantiate each frame, as a script polls, until it answers an entity; nullopt at the frame cap.
+    std::optional<uint32_t> InstantiateWhenLoaded(std::string_view model)
+    {
+        for (int frame = 0; frame < kFrameCap; ++frame)
+        {
+            const Call call = ScriptInstantiate(model);
+            EXPECT_EQ(call.Result, GE_Result_Ok) << LastScriptError();
+            if (call.Entity != ECS::kInvalidEntity)
+                return call.Entity;
+            m_Application->Tick();
+        }
+        return std::nullopt;
+    }
+
+    fs::path m_PreviousCwd;
+    fs::path m_Root;
+    std::optional<TestUtils::ScopedPlatformCacheRoot> m_CacheRoot;
+    std::unique_ptr<ModelsApplication> m_Application;
+    std::unique_ptr<RuntimeHost> m_Host;
+};
+
+class ModelsWithRenderer : public ModelsScriptApiTest
+{
+  protected:
+    void SetUp() override { Start(/*headless=*/false); }
+};
+
+class ModelsHeadless : public ModelsScriptApiTest
+{
+  protected:
+    void SetUp() override { Start(/*headless=*/true); }
+};
+} // namespace
+
+TEST_F(ModelsWithRenderer, AnAnimatedModelsRootCarriesItsAnimatorOverSkinnedMeshes)
+{
+    const std::string fox = Id("Models/Fox.glb");
+    EXPECT_EQ(Count<Components::Animator>(), 0);
+    const std::optional<uint32_t> root = InstantiateWhenLoaded(fox);
+    ASSERT_TRUE(root.has_value()) << "the model never loaded";
+    EXPECT_EQ(Count<Components::Animator>(), 1) << "the root's Animator plays the clips";
+    EXPECT_GE((Count<Components::SkinnedMeshRenderer, Components::SkeletonRef>()), 1) << "skinned meshes under it";
+
+    const std::optional<uint32_t> second = InstantiateWhenLoaded(fox);
+    ASSERT_TRUE(second.has_value());
+    EXPECT_NE(*second, *root) << "each call puts another instance in the world";
+    EXPECT_EQ(Count<Components::Animator>(), 2);
+}
+
+TEST_F(ModelsWithRenderer, AModelOfSeveralMeshesGetsAnEntityForEach)
+{
+    const int before = Count<Components::MeshRenderer>();
+    ASSERT_TRUE(InstantiateWhenLoaded(Id("Models/Lantern.glb")).has_value());
+    EXPECT_GE(Count<Components::MeshRenderer>() - before, 2) << "one entity per mesh, not only the first";
+    EXPECT_EQ(Count<Components::Animator>(), 0) << "a static model has no Animator";
+}
+
+TEST_F(ModelsWithRenderer, IdsThatAreNotModelsAreRefused)
+{
+    const std::string notes = Id("notes.txt");
+    // A text file is an asset too; once it has loaded, it is refused as not a model.
+    Call call;
+    for (int frame = 0; frame < kFrameCap && call.Result == GE_Result_Ok; ++frame)
+    {
+        call = ScriptInstantiate(notes);
+        m_Application->Tick();
+    }
+    EXPECT_NE(call.Result, GE_Result_Ok);
+    EXPECT_NE(LastScriptError().find("is not a model"), std::string::npos) << LastScriptError();
+
+    EXPECT_NE(ScriptInstantiate(GUID::Generate().ToString()).Result, GE_Result_Ok);
+    EXPECT_NE(LastScriptError().find("no asset has the id"), std::string::npos) << LastScriptError();
+    EXPECT_NE(ScriptInstantiate("Models/Fox.glb").Result, GE_Result_Ok) << "a path is not an id";
+    EXPECT_NE(LastScriptError().find("is not an asset id"), std::string::npos) << LastScriptError();
+}
+
+TEST_F(ModelsWithRenderer, AModelThatCannotLoadIsRefusedRatherThanAwaitedForever)
+{
+    const std::string broken = Id("Models/Broken.glb");
+    Call call;
+    int frame = 0;
+    for (; frame < kFrameCap && call.Result == GE_Result_Ok; ++frame)
+    {
+        call = ScriptInstantiate(broken);
+        EXPECT_EQ(call.Entity, ECS::kInvalidEntity);
+        m_Application->Tick();
+    }
+    ASSERT_NE(call.Result, GE_Result_Ok) << "still waiting after " << frame << " frames";
+    EXPECT_NE(LastScriptError().find("could not be loaded"), std::string::npos) << LastScriptError();
+}
+
+TEST_F(ModelsHeadless, AHostWithoutARendererAnswersNoEntity)
+{
+    const std::string fox = Id("Models/Fox.glb");
+    for (int frame = 0; frame < 30; ++frame)
+    {
+        const Call call = ScriptInstantiate(fox);
+        EXPECT_EQ(call.Result, GE_Result_Ok) << LastScriptError();
+        EXPECT_EQ(call.Entity, ECS::kInvalidEntity);
+        m_Application->Tick();
+    }
+    EXPECT_EQ(Count<Components::Animator>(), 0);
+}
