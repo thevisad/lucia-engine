@@ -1389,6 +1389,10 @@ void Detail::FullscreenShaderNodeRenderer::Declare(
     const uint32_t outW = od.Width;
     const uint32_t outH = od.Height;
     const float shaderAnimationTime = services->GetShaderAnimationTimeSeconds();
+    // ViewClearConfig::keepAlpha, read at declaration like the animation time: the Tonemap draw passes the
+    // scene's alpha through for a view that keeps it.
+    const Rendering::ViewDesc* keepAlphaView = services->Views().FindViewDesc(viewId);
+    const bool keepViewAlpha = keepAlphaView && keepAlphaView->targets.keepAlpha;
 
     // CubeLUT GPU binding captured at declaration (identity fallbacks).
     CubeLutGpuBindingState cubeLut{};
@@ -1546,7 +1550,7 @@ void Detail::FullscreenShaderNodeRenderer::Declare(
                 }
             },
             [&node, segTexBinds, bufBinds, settings, cubeLut, bloomLensDirt,
-             shaderAnimationTime, floatPushConstants = customization.FloatPushConstants,
+             shaderAnimationTime, keepViewAlpha, floatPushConstants = customization.FloatPushConstants,
              outW, outH](
                 RenderGraph::RGContext& ctx)
             {
@@ -1603,6 +1607,10 @@ void Detail::FullscreenShaderNodeRenderer::Declare(
                             // the reflected write; no volume authors it.
                             if (settings.ViewOutput == PostProcessViewOutput::NoLook)
                                 pcw.Add("look", Passes::kTonemapNoLookArm);
+                            // A view that keeps its alpha (ViewClearConfig::keepAlpha) passes the scene's
+                            // alpha through instead of writing 1.
+                            if (keepViewAlpha)
+                                pcw.Add("preserveAlpha", int32_t{1});
                         }
                         for (const auto& [name, value] : floatPushConstants)
                         {

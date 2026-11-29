@@ -113,12 +113,21 @@ bool RuntimeHost::InitWindow()
     desc.Title = m_Desc.Title;
     desc.Width = static_cast<int>(m_Desc.WindowWidth);
     desc.Height = static_cast<int>(m_Desc.WindowHeight);
+    desc.Transparent = m_Desc.Transparent;
+    desc.Decorated = m_Desc.Decorated;
+    desc.Floating = m_Desc.Floating;
+    desc.MousePassthrough = m_Desc.MousePassthrough;
+    desc.PositionX = m_Desc.PositionX;
+    desc.PositionY = m_Desc.PositionY;
 
     if (!m_Window->Create(desc))
     {
         Logger::Log::Error("Runtime: Failed to create window");
         return false;
     }
+    if (m_Desc.Transparent && !m_Window->IsFramebufferTransparent())
+        Logger::Log::Warning("Runtime: a transparent window was requested, but the window system does not composite "
+                             "its alpha (no compositing window manager?); it renders opaque");
 
     // The game's InputSystem is the last stage of the chain here: with no chrome
     // layer above it (the host reserves that slot and binds nothing), whatever
@@ -211,6 +220,7 @@ bool RuntimeHost::InitRendering()
     desc.persistPipelineCache = true;
     desc.applicationName = m_Desc.Title;
     desc.vsync = m_Desc.VSync;
+    desc.transparentWindowTargets = m_Desc.Transparent;
     desc.hdrEnabled = m_Desc.HdrEnabled;
     desc.hdrMode = m_Desc.HdrMode;
     desc.hdrSwapchainBitDepth = m_Desc.HdrBitDepth;
@@ -539,7 +549,12 @@ void RuntimeHost::RenderFrameRG(Engine::Renderer::RenderServices& rs,
 
     Rendering::ViewClearConfig clear{};
     clear.clearColor = true;
-    clear.clearColorValue = useBlackClear ? ColorLinear(0, 0, 0, 1) : ColorLinear(0.02f, 0.02f, 0.02f, 1);
+    // A desktop-overlay window clears to transparent and keeps that alpha through tonemapping, but only
+    // when its swapchain composites alpha: otherwise the cleared background would present as black.
+    const bool transparent = m_Desc.Transparent && device.IsWindowTargetAlphaComposited();
+    clear.clearColorValue = transparent ? ColorLinear(0, 0, 0, 0)
+                                        : (useBlackClear ? ColorLinear(0, 0, 0, 1) : ColorLinear(0.02f, 0.02f, 0.02f, 1));
+    clear.keepAlpha = transparent;
     clear.clearDepth = true;
     clear.clearDepthValue = Rendering::ReverseZ::kClearFar;
     rs.Views().SetViewClearConfig(m_ViewId, clear);

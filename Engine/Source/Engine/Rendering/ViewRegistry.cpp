@@ -696,6 +696,7 @@ void ViewRegistry::SetViewTargets(ViewId id,
             view.targets.clearColorValue = clear.clearColorValue;
             view.targets.clearDepthValue = clear.clearDepthValue;
             view.targets.clearStencilValue = clear.clearStencilValue;
+            view.targets.keepAlpha = clear.keepAlpha;
 
 #if defined(_DEBUG) || defined(DEBUG)
             // In debug builds, emit a diagnostic if a camera-backed view ends
@@ -739,7 +740,8 @@ void ViewRegistry::SetViewClearConfig(ViewId id, ViewClearConfig clear)
             (view.targets.clearStencil != clear.clearStencil) ||
             (view.targets.clearDepthValue != clear.clearDepthValue) ||
             (view.targets.clearStencilValue != clear.clearStencilValue) ||
-            (view.targets.clearColorValue != clear.clearColorValue);
+            (view.targets.clearColorValue != clear.clearColorValue) ||
+            (view.targets.keepAlpha != clear.keepAlpha);
         if (!changed)
             return;
 
@@ -749,6 +751,7 @@ void ViewRegistry::SetViewClearConfig(ViewId id, ViewClearConfig clear)
         view.targets.clearColorValue = clear.clearColorValue;
         view.targets.clearDepthValue = clear.clearDepthValue;
         view.targets.clearStencilValue = clear.clearStencilValue;
+        view.targets.keepAlpha = clear.keepAlpha;
         return;
     }
 

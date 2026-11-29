@@ -103,6 +103,9 @@ struct ViewTargets
     ColorLinear clearColorValue{0.0f, 0.0f, 0.0f, 0.0f};
     float clearDepthValue = 0.0f;  // reverse-Z: clear to far
     uint8 clearStencilValue = 0;
+    // The view's final output keeps its alpha rather than being made opaque: a transparent clear
+    // stays transparent through tonemapping (a desktop-overlay window over the desktop).
+    bool keepAlpha = false;
 };
 
 // What a view exists FOR. Behavioral decisions key off this, never off
@@ -211,6 +214,7 @@ struct ViewClearConfig
     float clearDepthValue;
     bool clearStencil;
     uint8_t clearStencilValue;
+    bool keepAlpha;
 
     constexpr ViewClearConfig(
         bool clearColorIn = false,
@@ -218,13 +222,15 @@ struct ViewClearConfig
         bool clearDepthIn = false,
         float clearDepthValueIn = 0.0f,
         bool clearStencilIn = false,
-        uint8_t clearStencilValueIn = 0)
+        uint8_t clearStencilValueIn = 0,
+        bool keepAlphaIn = false)
         : clearColor(clearColorIn),
           clearColorValue(clearColorValueIn),
           clearDepth(clearDepthIn),
           clearDepthValue(clearDepthValueIn),
           clearStencil(clearStencilIn),
-          clearStencilValue(clearStencilValueIn)
+          clearStencilValue(clearStencilValueIn),
+          keepAlpha(keepAlphaIn)
     {
     }
 };

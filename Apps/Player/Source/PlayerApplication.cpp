@@ -525,6 +525,12 @@ RuntimeHostDesc PlayerApplication::MakeRuntimeHostDesc() const
     desc.WindowWidth = appConfig.WindowWidth;
     desc.WindowHeight = appConfig.WindowHeight;
     desc.VSync = m_GameConfig.vsync;
+    desc.Transparent = m_GameConfig.windowTransparent;
+    desc.Decorated = m_GameConfig.windowDecorated;
+    desc.Floating = m_GameConfig.windowFloating;
+    desc.MousePassthrough = m_GameConfig.windowMousePassthrough;
+    desc.PositionX = m_GameConfig.windowX;
+    desc.PositionY = m_GameConfig.windowY;
     desc.HdrEnabled = m_GameConfig.hdrEnabled;
     desc.HdrMode = m_GameConfig.hdrMode;
     desc.HdrBitDepth = m_GameConfig.hdrSwapchainBitDepth;

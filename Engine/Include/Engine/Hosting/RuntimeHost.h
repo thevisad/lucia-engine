@@ -11,6 +11,7 @@
 #include "Rendering/Core/RenderGraph/RGWindowFrame.h"
 #include "UI/UIScaleSettings.h"
 
+#include <optional>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -43,6 +44,15 @@ struct RuntimeHostDesc
     uint32_t WindowHeight = 1080;
     /// Presents in step with the display's refresh when true.
     bool VSync = true;
+    /// Desktop overlay: the window and its swapchain composite alpha over the desktop, and the view clears
+    /// to transparent and keeps its alpha once the platform grants it.
+    bool Transparent = false;
+    bool Decorated = true;
+    bool Floating = false;
+    bool MousePassthrough = false;
+    /// The window's client-area position at creation; both unset lets the platform place it.
+    std::optional<int32_t> PositionX;
+    std::optional<int32_t> PositionY;
     /// Requests an HDR swapchain; the device falls back to SDR when the display has none.
     bool HdrEnabled = false;
     /// The HDR output encoding requested when HdrEnabled is set.

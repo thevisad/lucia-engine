@@ -134,6 +134,19 @@ GameConfig LoadGameConfig(const std::filesystem::path& path)
         }
         if (w.contains("vsync") && w["vsync"].is_boolean())
             cfg.vsync = w["vsync"].get<bool>();
+        if (w.contains("transparent") && w["transparent"].is_boolean())
+            cfg.windowTransparent = w["transparent"].get<bool>();
+        if (w.contains("decorated") && w["decorated"].is_boolean())
+            cfg.windowDecorated = w["decorated"].get<bool>();
+        if (w.contains("floating") && w["floating"].is_boolean())
+            cfg.windowFloating = w["floating"].get<bool>();
+        if (w.contains("mousePassthrough") && w["mousePassthrough"].is_boolean())
+            cfg.windowMousePassthrough = w["mousePassthrough"].get<bool>();
+        if (w.contains("x") && w["x"].is_number_integer() && w.contains("y") && w["y"].is_number_integer())
+        {
+            cfg.windowX = w["x"].get<int32_t>();
+            cfg.windowY = w["y"].get<int32_t>();
+        }
     }
 
     if (doc.contains("hdr") && doc["hdr"].is_object())
@@ -228,6 +241,20 @@ bool SaveGameConfig(const std::filesystem::path& path, const GameConfig& cfg)
     window["height"] = cfg.windowHeight;
     window["mode"] = WindowModeToString(cfg.windowMode);
     window["vsync"] = cfg.vsync;
+    // Desktop-overlay options are written only when a project sets them: other game.config files stay unchanged.
+    if (cfg.windowTransparent)
+        window["transparent"] = true;
+    if (!cfg.windowDecorated)
+        window["decorated"] = false;
+    if (cfg.windowFloating)
+        window["floating"] = true;
+    if (cfg.windowMousePassthrough)
+        window["mousePassthrough"] = true;
+    if (cfg.windowX && cfg.windowY)
+    {
+        window["x"] = *cfg.windowX;
+        window["y"] = *cfg.windowY;
+    }
     doc["window"] = window;
 
     json hdr = json::object();

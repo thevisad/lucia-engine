@@ -9,6 +9,7 @@
 #include "UI/UIScaleSettings.h"
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -70,6 +71,15 @@ struct GameConfig
     uint32_t windowHeight = 1080;
     WindowMode windowMode = WindowMode::Windowed;
     bool vsync = true;
+    // Desktop overlay (a desktop companion): the window composites its alpha over the desktop. The
+    // Player clears to transparent only when the platform grants it, and logs when it does not.
+    bool windowTransparent = false;
+    bool windowDecorated = true;
+    bool windowFloating = false;
+    bool windowMousePassthrough = false;
+    // Client-area position at startup; read and written only as a pair, unset lets the platform place it.
+    std::optional<int32_t> windowX;
+    std::optional<int32_t> windowY;
     UI::UIScaleSettings uiScale;
 
     // HDR output for shipped builds. HDR10 PQ is the default mode when enabled.

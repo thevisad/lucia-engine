@@ -2456,6 +2456,7 @@ endif()
                 Tests/RenderLayerNamesTests.cpp
                 Tests/AntiAliasingProjectSettingsTests.cpp
                 Tests/UIScaleProjectSettingsTests.cpp
+                Tests/WindowOverlayProjectSettingsTests.cpp
                 Tests/RenderServicesDeviceRecoveryTests.cpp
                 Tests/RenderDeviceContextCreationTests.cpp
                 Tests/ViewLightBufferWriterTests.cpp
