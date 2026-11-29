@@ -4,6 +4,7 @@
  */
 
 #include "VulkanDevice.h"
+#include "PhysicalDeviceChoice.h"
 #include "Rendering/Core/BarrierMapping.h"
 #include "Rendering/Core/TextureFormatSupportGate.h"
 #include "Rendering/Common/Utils.h"
@@ -2428,23 +2429,52 @@ bool VulkanDevice::SelectPhysicalDevice()
     std::vector<VkPhysicalDevice> devices(deviceCount);
     vkEnumeratePhysicalDevices(m_Instance, &deviceCount, devices.data());
 
-    // Select the first discrete GPU, or fallback to any device
-    VkPhysicalDevice selectedDevice = VK_NULL_HANDLE;
-    for (const auto& device : devices)
+    // The first discrete GPU, else the first device; for a transparent window target, a GPU that can present
+    // the host's window with composited alpha (ChoosePhysicalDevice). The window is probed with a surface
+    // made for this question alone and destroyed before the window target makes its own.
+    const bool wantCompositedAlpha = m_InitDesc.transparentWindowTargets && m_InitDesc.compatibleWindow;
+    VkSurfaceKHR probe = VK_NULL_HANDLE;
+    if (wantCompositedAlpha &&
+        glfwCreateWindowSurface(m_Instance, static_cast<GLFWwindow*>(m_InitDesc.compatibleWindow), nullptr, &probe) != VK_SUCCESS)
+        probe = VK_NULL_HANDLE;
+    std::vector<PhysicalDeviceCandidate> candidates(devices.size());
+    std::vector<std::string> deviceNames(devices.size());
+    for (size_t i = 0; i < devices.size(); ++i)
     {
         VkPhysicalDeviceProperties properties;
-        vkGetPhysicalDeviceProperties(device, &properties);
-
-        if (properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)
+        vkGetPhysicalDeviceProperties(devices[i], &properties);
+        deviceNames[i] = properties.deviceName;
+        switch (properties.deviceType)
         {
-            selectedDevice = device;
-            break;
+            case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU: candidates[i].Kind = GpuKind::Discrete; break;
+            case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: candidates[i].Kind = GpuKind::Integrated; break;
+            case VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU: candidates[i].Kind = GpuKind::Virtual; break;
+            case VK_PHYSICAL_DEVICE_TYPE_CPU: candidates[i].Kind = GpuKind::Cpu; break;
+            default: candidates[i].Kind = GpuKind::Other; break;
+        }
+        VkSurfaceCapabilitiesKHR capabilities{};
+        if (probe != VK_NULL_HANDLE &&
+            vkGetPhysicalDeviceSurfaceCapabilitiesKHR(devices[i], probe, &capabilities) == VK_SUCCESS)
+        {
+            candidates[i].PresentsCompositedAlpha =
+                (capabilities.supportedCompositeAlpha &
+                 (VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR | VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR)) != 0;
         }
     }
-
-    if (selectedDevice == VK_NULL_HANDLE)
+    if (probe != VK_NULL_HANDLE)
+        vkDestroySurfaceKHR(m_Instance, probe, nullptr);
+    const size_t chosen = ChoosePhysicalDevice(candidates, wantCompositedAlpha);
+    VkPhysicalDevice selectedDevice = devices[chosen];
+    if (wantCompositedAlpha)
     {
-        selectedDevice = devices[0]; // Fallback to first device
+        Logger::Log::Info("VulkanDevice: transparent window target: chose '{}' (presents composited alpha: {})",
+                          deviceNames[chosen], candidates[chosen].PresentsCompositedAlpha);
+        for (size_t i = 0; i < devices.size(); ++i)
+        {
+            if (i != chosen)
+                Logger::Log::Info("VulkanDevice:   also available '{}' (presents composited alpha: {})",
+                                  deviceNames[i], candidates[i].PresentsCompositedAlpha);
+        }
     }
 
     m_PhysicalDevice = selectedDevice;

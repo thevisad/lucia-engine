@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "Rendering/Core/Device.h"
+#include "Source/Vulkan/VulkanDevice/PhysicalDeviceChoice.h"
 
 #if defined(HAVE_GLFW)
 #include <GLFW/glfw3.h>
@@ -183,4 +184,43 @@ TEST(WindowTargetTransparency, TransparentDeviceCompositesTheWindowsAlphaWithEig
     glfwDestroyWindow(window);
     glfwTerminate();
 #endif
+}
+
+// Device choice for a transparent window target (PhysicalDeviceChoice.h). Pure: no GPU or display.
+namespace
+{
+using GameEngine::Rendering::ChoosePhysicalDevice;
+using GameEngine::Rendering::GpuKind;
+using GameEngine::Rendering::PhysicalDeviceCandidate;
+} // namespace
+
+TEST(WindowTargetTransparency, AHybridLaptopPresentsATransparentWindowFromItsIntegratedGpu)
+{
+    // blastoise under X11: NVIDIA's surface offers only OPAQUE, Mesa's Intel surface PRE_MULTIPLIED, and the
+    // loader also lists Mesa's software rasterizer.
+    const PhysicalDeviceCandidate devices[] = {{GpuKind::Discrete, false}, {GpuKind::Integrated, true}, {GpuKind::Cpu, true}};
+    EXPECT_EQ(ChoosePhysicalDevice(devices, true), 1u);
+    EXPECT_EQ(ChoosePhysicalDevice(devices, false), 0u); // without the wish, the discrete GPU as before
+}
+
+TEST(WindowTargetTransparency, ADiscreteGpuThatPresentsCompositedAlphaWins)
+{
+    const PhysicalDeviceCandidate devices[] = {{GpuKind::Integrated, true}, {GpuKind::Discrete, true}};
+    EXPECT_EQ(ChoosePhysicalDevice(devices, true), 1u);
+}
+
+TEST(WindowTargetTransparency, ASoftwareRasterizerIsNeverChosenForTransparency)
+{
+    // An NVIDIA-only machine with Mesa installed: only the CPU device presents alpha. Rendering a desktop
+    // companion in software is not worth it: the discrete GPU is kept and the window presents opaque.
+    const PhysicalDeviceCandidate devices[] = {{GpuKind::Cpu, true}, {GpuKind::Discrete, false}};
+    EXPECT_EQ(ChoosePhysicalDevice(devices, true), 1u);
+}
+
+TEST(WindowTargetTransparency, WithoutACapableGpuTheUsualChoiceStands)
+{
+    const PhysicalDeviceCandidate integratedFirst[] = {{GpuKind::Integrated, false}, {GpuKind::Discrete, false}};
+    EXPECT_EQ(ChoosePhysicalDevice(integratedFirst, true), 1u);
+    const PhysicalDeviceCandidate noDiscrete[] = {{GpuKind::Cpu, false}, {GpuKind::Integrated, false}};
+    EXPECT_EQ(ChoosePhysicalDevice(noDiscrete, true), 0u); // the first device, as before
 }

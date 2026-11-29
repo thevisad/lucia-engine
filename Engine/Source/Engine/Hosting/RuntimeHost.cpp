@@ -221,6 +221,7 @@ bool RuntimeHost::InitRendering()
     desc.applicationName = m_Desc.Title;
     desc.vsync = m_Desc.VSync;
     desc.transparentWindowTargets = m_Desc.Transparent;
+    desc.compatibleWindow = m_Window ? m_Window->GetNativeHandle() : nullptr;
     desc.hdrEnabled = m_Desc.HdrEnabled;
     desc.hdrMode = m_Desc.HdrMode;
     desc.hdrSwapchainBitDepth = m_Desc.HdrBitDepth;

@@ -404,6 +404,10 @@ struct DeviceDesc
     // The window itself must be created transparent. IsWindowTargetAlphaComposited() reports
     // what the platform granted.
     bool transparentWindowTargets = false;
+    // The native window (the host's GLFWwindow*) the device presents first, when the host already has it.
+    // With transparentWindowTargets, device selection prefers a GPU that can present this window with
+    // composited alpha. Optional; a backend that selects without a window ignores it.
+    void* compatibleWindow = nullptr;
 };
 
 // Buffer usage flags
