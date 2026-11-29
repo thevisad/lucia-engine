@@ -1,0 +1,47 @@
+---
+title: Assets from scripts
+description: Find an asset's id by its path, and mount a folder of files the game gets while it runs, such as downloads, so they become assets that components can use.
+---
+
+A component names an asset by its id: a `MeshRenderer`'s mesh, a `ParticleRenderer`'s texture, an `AudioEmitter`'s clip. A scene file names assets by path, and the engine resolves the paths when it loads the scene. The `Assets` script API does the same for a script, and it adds folders the game fills while it runs.
+
+| Call | What it does |
+|---|---|
+| `Assets.Find(path)` | The id of the asset at `path` as text, or the empty string when there is none. |
+| `Assets.Mount(alias, folder)` | Adds `folder`, an absolute path, as the asset source `alias`. Returns false when it cannot. |
+
+## Find an asset by its path
+
+`Find` takes a path relative to the project's asset root, such as `Textures/spark.png`, or a mounted source's alias and a path in its folder, such as `downloads:job_1/hearts.png`. It returns the asset's id in the 8-4-4-4-12 form that `AssetGuid.Parse` reads. A path that leaves its source's folder (`../`) or is absolute finds nothing, and so does an alias nothing is mounted under.
+
+```csharp title="Point a particle renderer at another texture"
+string id = Assets.Find("Textures/hearts.png");
+if (id.Length > 0)
+{
+    ParticleRenderer renderer = ComponentType<ParticleRenderer>.Get(World, emitter);
+    renderer.Texture = AssetGuid.Parse(id);
+    ComponentType<ParticleRenderer>.Set(World, emitter, renderer);
+}
+```
+
+## Use files the game gets while it runs
+
+A game that downloads content, or makes it while it runs, keeps it in a folder of its own, outside the installed game. `Mount` adds that folder as an asset source:
+
+- Its files become assets, and `Find` names them as `alias:path`.
+- A file added to the folder later is found too. `Find` adds a file that arrived a moment ago on the spot, before the folder's watcher reports it.
+- A file's id comes from the alias and its path in the folder, so it is the same in every run, and a saved reference to it stays valid.
+- The source keeps its asset database and its cooked textures in the workspace's caches (`.Cache/MountedSources/<alias>`), not in the folder. The folder holds only the game's files.
+
+```csharp title="Show an effect the game downloaded"
+string folder = Path.Combine(dataDirectory, "Downloads");
+Directory.CreateDirectory(folder);
+Assets.Mount("downloads", folder);
+
+// Later, once a download has finished:
+string sheet = Assets.Find("downloads:job_1/hearts_8x8.png");
+```
+
+The alias is letters, digits, `-` and `_`, and it is not case-sensitive. Mounting the same folder under the same alias again returns true. `Mount` returns false, and logs the reason, when the folder is not an absolute path to a folder that exists, when the alias already names another folder, and when the folder is inside a mounted source or holds one. A mounted source resolves after the project and the editor's content: a project asset of the same name wins.
+
+Both calls run on the main thread.
