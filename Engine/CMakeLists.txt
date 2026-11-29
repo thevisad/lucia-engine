@@ -27,6 +27,7 @@ set(ENGINE_SOURCES
     Source/Assets/CubeLutAsset.cpp
     Source/Assets/CubeLutColorSettings.cpp
     Source/Assets/CoreAssetRegistrations.cpp
+    Source/Assets/AssetsScriptApi.cpp
     Source/Assets/TextureAsset.cpp
     Source/Assets/TextureLevelFile.cpp
     Source/Assets/TextureParser.cpp
@@ -3263,6 +3264,25 @@ endif()
 			    ge_stage_runtime_dependencies(SceneLoaderScriptApiTests)
 			    add_test(NAME SceneLoaderScriptApiTests COMMAND $<TARGET_FILE:SceneLoaderScriptApiTests>)
 			    set_tests_properties(SceneLoaderScriptApiTests PROPERTIES
+			        WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+			endif()
+
+			# Engine tests: the Assets script API through its generated table, on a headless engine.
+			if(TARGET GameEngine.Native AND (GTest_FOUND OR TARGET GTest::gtest))
+			    add_executable(AssetsScriptApiTests
+			        Tests/AssetsScriptApiTests.cpp
+			        ${CMAKE_SOURCE_DIR}/Tests/EngineShutdownTestEnvironment.cpp
+			        )
+			    target_link_libraries(AssetsScriptApiTests PRIVATE Engine GameEngine.Native GTest::gtest GTest::gtest_main)
+			    set_target_properties(AssetsScriptApiTests PROPERTIES
+			        CXX_STANDARD 20
+			        CXX_STANDARD_REQUIRED ON
+			        FOLDER "Engine/Tests"
+			    )
+			    ge_set_output_tests(AssetsScriptApiTests)
+			    ge_stage_runtime_dependencies(AssetsScriptApiTests)
+			    add_test(NAME AssetsScriptApiTests COMMAND $<TARGET_FILE:AssetsScriptApiTests>)
+			    set_tests_properties(AssetsScriptApiTests PROPERTIES
 			        WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 			endif()
 

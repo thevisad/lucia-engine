@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "name": "Assets",
+  "hash": "0x6b56453ca7f2c883",
+  "constants": [],
+  "enums": [],
+  "events": [],
+  "functions": [
+    {
+      "id": "Assets.Find",
+      "name": "Find",
+      "cpp": "GameEngine::AssetCore::Script::Find",
+      "header": "AssetCore/AssetsScriptApi.h",
+      "line": 28,
+      "doc": "The id of the asset at `path`, as text (32 hex digits in groups of 8-4-4-4-12), or empty when there is none. `path` is relative to the project's asset root (\"Textures/spark.png\"), or names a mounted source and a path in its folder (\"downloads:hearts/sheet.png\"). A file that is in a mounted folder but not yet known, because it arrived a moment ago, is added on the spot. A path that leaves its source's folder finds nothing.",
+      "thread": "main",
+      "returns": {
+        "kind": "String"
+      },
+      "params": [
+        {
+          "name": "path",
+          "kind": "String"
+        }
+      ]
+    },
+    {
+      "id": "Assets.Mount",
+      "name": "Mount",
+      "cpp": "GameEngine::AssetCore::Script::Mount",
+      "header": "AssetCore/AssetsScriptApi.h",
+      "line": 21,
+      "doc": "Adds `folder`, an absolute path, as the asset source `alias`: its files become assets that Find names as \"alias:path\", and files added to the folder later are found too. A file's id comes from the alias and its path in the folder, so it keeps its id from run to run. For content a game gets while it runs, such as files it downloads. The alias is letters, digits, '-' and '_', and is not case-sensitive. Mounting the same folder under the same alias again returns true. Returns false, with the reason in the log, when the folder does not exist, the alias names another folder, or the folder is inside a source already mounted or holds one.",
+      "thread": "main",
+      "returns": {
+        "kind": "Bool"
+      },
+      "params": [
+        {
+          "name": "alias",
+          "kind": "String"
+        },
+        {
+          "name": "folder",
+          "kind": "String"
+        }
+      ]
+    }
+  ],
+  "handles": [],
+  "records": []
+}
