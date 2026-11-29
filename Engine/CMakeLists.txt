@@ -1245,7 +1245,7 @@ endif()
 # other ECS-ish modules; Editor.exe drops its direct Graph link to avoid
 # duplicate-state across the DLL boundary.
 set(GE_ENGINE_MODULES
-    Logger AssetCore AssetDatabase JobSystem ECS FileWatcher AssetRuntime Audio Scripting NativeScripting
+    Logger AssetCore AssetDatabase JobSystem ECS FileWatcher AssetRuntime Audio LanguageModel Scripting NativeScripting
     Platform FileSystem FileSystemCore Memory GameEngineRendering RenderServices VolumetricFog HeightFog GPUFogParticles Particles ParticlesAuthoring ParticlesAssets ParticlesSystems ParticlesRendering Animation NumericExpression UI Physics PhysicsECS
     Pathfinding PathfindingECS AI AIECS SpatialGrid SpatialGridECS Terrain PageStreaming TerrainECS TerrainGrass CBTTerrain CBTTerrainECS Ocean Spline SplineGeometry SplineLayout SplineECS SplineRecipes MarkupECS Graph
     GenerationalVector Scheduler SceneLoadTracker Scene SceneBvh MeshPicking Text Input PluginAPI Image
@@ -3327,6 +3327,26 @@ endif()
 			    ge_stage_runtime_dependencies(AudioScriptApiTests)
 			    add_test(NAME AudioScriptApiTests COMMAND $<TARGET_FILE:AudioScriptApiTests>)
 			    set_tests_properties(AudioScriptApiTests PROPERTIES
+			        WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+			endif()
+
+			# Engine tests: the LanguageModels script API (on-device language models) through its generated table. The
+			# model tests run with LUCIA_TEST_LANGUAGE_MODEL set to a GGUF chat model, and are skipped without it.
+			if(TARGET GameEngine.Native AND (GTest_FOUND OR TARGET GTest::gtest))
+			    add_executable(LanguageModelsScriptApiTests
+			        Tests/LanguageModelsScriptApiTests.cpp
+			        ${CMAKE_SOURCE_DIR}/Tests/EngineShutdownTestEnvironment.cpp
+			        )
+			    target_link_libraries(LanguageModelsScriptApiTests PRIVATE Engine GameEngine.Native GTest::gtest GTest::gtest_main)
+			    set_target_properties(LanguageModelsScriptApiTests PROPERTIES
+			        CXX_STANDARD 20
+			        CXX_STANDARD_REQUIRED ON
+			        FOLDER "Engine/Tests"
+			    )
+			    ge_set_output_tests(LanguageModelsScriptApiTests)
+			    ge_stage_runtime_dependencies(LanguageModelsScriptApiTests)
+			    add_test(NAME LanguageModelsScriptApiTests COMMAND $<TARGET_FILE:LanguageModelsScriptApiTests>)
+			    set_tests_properties(LanguageModelsScriptApiTests PROPERTIES
 			        WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 			endif()
 
