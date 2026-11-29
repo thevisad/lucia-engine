@@ -6,6 +6,8 @@
 #include "AssetCore/AssetTypes.h"
 #include "Logger/Logger.h"
 
+#include "AudioCapture.h"
+#include "AudioStreams.h"
 #include "MiniaudioBackend.h"
 
 #include <algorithm>
@@ -307,6 +309,8 @@ bool AudioSystem::Initialize(const AudioSystemConfig& config)
 
     m_Initialized = true;
     m_Backend->SetOutputMuted(m_MasterMuted);
+    m_Streams = std::make_unique<StreamTable>(m_Backend->GetEngine());
+    m_Capture = std::make_unique<Capture>(config.output);
     if (m_Impl)
     {
         m_Impl->clips.reserve(256);
@@ -348,6 +352,9 @@ void AudioSystem::Shutdown()
         return;
     }
 
+    // Streams and the microphone first: their sounds and device belong to the engine's graph and context.
+    m_Capture.reset();
+    m_Streams.reset();
     if (m_Backend)
     {
         // Stop and free all voices before tearing down engine.
@@ -1495,6 +1502,102 @@ void AudioSystem::SetOutputCaptureCallback(OutputCaptureCallback callback)
     if (!m_Backend || !m_Initialized)
         return;
     m_Backend->SetOutputCaptureCallback(std::move(callback));
+}
+
+AudioStreamHandle AudioSystem::CreateStream(const StreamOptions& options)
+{
+    if (!m_Initialized || !m_Streams)
+        return {};
+    return m_Streams->Create(options, m_Backend->GetBusGroup(options.bus));
+}
+
+std::uint32_t AudioSystem::PushStream(AudioStreamHandle stream, const std::int16_t* samples, std::uint32_t frames)
+{
+    return m_Streams ? m_Streams->Push(stream, samples, frames) : 0;
+}
+
+std::uint32_t AudioSystem::PushStream(AudioStreamHandle stream, const float* samples, std::uint32_t frames)
+{
+    return m_Streams ? m_Streams->Push(stream, samples, frames) : 0;
+}
+
+std::uint64_t AudioSystem::GetStreamPlayedFrames(AudioStreamHandle stream) const
+{
+    return m_Streams ? m_Streams->Played(stream) : 0;
+}
+
+std::uint32_t AudioSystem::GetStreamQueuedFrames(AudioStreamHandle stream) const
+{
+    return m_Streams ? m_Streams->Queued(stream) : 0;
+}
+
+std::uint32_t AudioSystem::GetStreamChannels(AudioStreamHandle stream) const
+{
+    return m_Streams ? m_Streams->Channels(stream) : 0;
+}
+
+void AudioSystem::ClearStream(AudioStreamHandle stream)
+{
+    if (m_Streams)
+        m_Streams->Clear(stream);
+}
+
+void AudioSystem::SetStreamVolume(AudioStreamHandle stream, float linearVolume)
+{
+    if (m_Streams)
+        m_Streams->SetVolume(stream, linearVolume);
+}
+
+void AudioSystem::DestroyStream(AudioStreamHandle stream)
+{
+    if (m_Streams)
+        m_Streams->Destroy(stream);
+}
+
+std::size_t AudioSystem::GetStreamCount() const
+{
+    return m_Streams ? m_Streams->Count() : 0;
+}
+
+bool AudioSystem::OpenCapture(const CaptureOptions& options)
+{
+    return m_Initialized && m_Capture && m_Capture->Open(options);
+}
+
+void AudioSystem::CloseCapture()
+{
+    if (m_Capture)
+        m_Capture->Close();
+}
+
+bool AudioSystem::IsCaptureOpen() const
+{
+    return m_Capture && m_Capture->IsOpen();
+}
+
+std::uint32_t AudioSystem::ReadCapture(std::int16_t* samples, std::uint32_t maxFrames)
+{
+    return m_Capture ? m_Capture->Read(samples, maxFrames) : 0;
+}
+
+std::uint32_t AudioSystem::GetCaptureAvailableFrames() const
+{
+    return m_Capture ? m_Capture->Available() : 0;
+}
+
+std::uint32_t AudioSystem::GetCaptureChannels() const
+{
+    return m_Capture ? m_Capture->Channels() : 0;
+}
+
+std::uint64_t AudioSystem::GetCaptureDroppedFrames() const
+{
+    return m_Capture ? m_Capture->Dropped() : 0;
+}
+
+std::vector<std::string> AudioSystem::ListCaptureDevices() const
+{
+    return m_Capture ? m_Capture->Devices() : std::vector<std::string>{};
 }
 
 } // namespace GameEngine::Audio

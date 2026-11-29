@@ -109,6 +109,27 @@ struct AudioFalloff
     bool operator==(const AudioFalloff&) const = default;
 };
 
+/// A streamed voice: sound the game pushes as it arrives (speech from a network stream, a synthesizer),
+/// resampled into the mix. See AudioSystem::CreateStream.
+struct StreamOptions
+{
+    std::uint32_t sampleRate = 24000; // the pushed samples' rate, 8000..192000
+    std::uint32_t channels = 1;       // 1 or 2, interleaved
+    AudioBusId bus = 4;               // the voice-over bus
+    float volume = 1.0f;
+    float capacitySeconds = 30.0f;    // how much may be queued ahead of playback, 0.5..120
+};
+
+/// The microphone: sound captured from an input device, converted to 16-bit samples at the rate and
+/// channel count asked for. See AudioSystem::OpenCapture.
+struct CaptureOptions
+{
+    std::uint32_t sampleRate = 16000; // 8000..192000
+    std::uint32_t channels = 1;       // 1 or 2, interleaved
+    float bufferSeconds = 5.0f;       // how much is kept for the game to read, 0.5..60
+    std::string device;               // part of the input device's name; empty for the system default
+};
+
 struct PlayOptions
 {
     float volume = 1.0f;

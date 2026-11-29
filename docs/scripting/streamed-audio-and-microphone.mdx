@@ -1,0 +1,76 @@
+---
+title: Streamed audio and the microphone
+description: Play sound a script receives a piece at a time, such as speech synthesized as it streams, time things to what is heard, and read the microphone.
+---
+
+A clip is a sound the engine loads whole. Some sound arrives a piece at a time: speech from a text-to-speech service that streams as it synthesizes, or audio over a network. And some games listen to the player. The `Audio` script API does both.
+
+| Call | What it does |
+|---|---|
+| `Audio.OpenStream(sampleRate, channels)` | Opens a streamed voice for 16-bit samples, and returns its id (0 when it cannot). |
+| `Audio.PushStream(stream, samples)` | Queues samples and returns how many frames it took. |
+| `Audio.StreamPlayedFrames(stream)` | How many frames have gone into the mix: the clock to time things to. |
+| `Audio.StreamQueuedFrames(stream)` | How many frames are queued and not yet played. |
+| `Audio.ClearStream(stream)` | Drops everything queued. |
+| `Audio.SetStreamVolume(stream, volume)` | Sets the stream's linear volume. |
+| `Audio.CloseStream(stream)` | Closes the stream. |
+| `Audio.OutputLatencySeconds()` | The output device's own buffering delay. |
+| `Audio.OpenMicrophone(sampleRate, channels, device)` | Opens an input device for 16-bit samples. |
+| `Audio.ReadMicrophone(samples)` | Copies captured samples into a span and returns how many. |
+| `Audio.MicrophoneAvailableFrames()`, `MicrophoneDroppedFrames()` | What is waiting, and what was dropped for not being read in time. |
+| `Audio.IsMicrophoneOpen()`, `CloseMicrophone()`, `MicrophoneNames()` | Its state, closing it, and the input devices' names. |
+
+A frame is one sample per channel. Samples are interleaved: left, right, left, right for stereo.
+
+## Play sound as it arrives
+
+A stream plays on the voice-over bus at the sample rate you open it with (8000 to 192000 Hz, mono or stereo); the engine resamples it into the mix. It plays what you push and plays silence while nothing is queued, so it never ends on its own: push late and it just plays on. Up to 30 seconds can be queued ahead of playback; `PushStream` returns how many frames it took, fewer when the queue is full.
+
+```csharp title="Speak what a speech service streams back"
+ulong voice = Audio.OpenStream(24000, 1);
+
+// Each time a chunk of 24 kHz mono 16-bit audio arrives:
+Audio.PushStream(voice, chunk);
+```
+
+`PushStream` takes a `ReadOnlySpan<short>`, so an array, a slice of one, or a `stackalloc` buffer all work, and the call allocates nothing.
+
+## Time things to what is heard
+
+`StreamPlayedFrames` counts the frames that have gone into the mix since the stream opened, at the stream's own rate. The silence played while nothing is queued, and frames you clear, never count. Divide by the sample rate for seconds, and add `OutputLatencySeconds` for the time the device takes to play what is mixed. That is the clock for anything that must move with the sound, such as a mouth with speech:
+
+```csharp title="Show the mouth shape that is being heard"
+double heard = Audio.StreamPlayedFrames(voice) / 24000.0 - Audio.OutputLatencySeconds();
+if (visemes.TryFind(heard, out string shape))
+    pet.Models.SetMorphWeight(shape, 1.0f);
+```
+
+## Stop when interrupted
+
+`ClearStream` drops everything queued, for when the listener speaks over the voice. The stream stays open and plays what you push next.
+
+## Read the microphone
+
+`OpenMicrophone` opens an input device for 16-bit samples at the rate and channel count you ask for, converted from whatever the device delivers: the device whose name contains the text you pass, or the system's default when the text is empty or matches none. `MicrophoneNames` lists the devices, one per line, the default first. Opening again closes the previous device first.
+
+Captured sound waits for you to read it; five seconds are kept. Read it every frame:
+
+```csharp title="Read what was said since the last frame"
+Audio.OpenMicrophone(16000, 1, "");
+
+// Each frame:
+Span<short> buffer = stackalloc short[1600];
+int count;
+while ((count = Audio.ReadMicrophone(buffer)) > 0)
+    detector.Feed(buffer[..count]);
+```
+
+`ReadMicrophone` writes whole frames only and returns how many samples it wrote. What is not read in time is dropped, and `MicrophoneDroppedFrames` counts it.
+
+`OpenMicrophone` returns false, and the log says why, when no input device opens: there is none, or the app may not use it. On macOS the app's `Info.plist` must carry `NSMicrophoneUsageDescription`, and the system asks the user the first time. On Windows the user's privacy settings can deny microphone access to desktop apps; the device then opens and delivers silence or fails to open, depending on the driver. Tell the user what you listen for, and show when you are listening.
+
+## Without audio
+
+A headless engine has no audio: `OpenStream` returns 0, `OpenMicrophone` returns false, and every other call answers nothing. So does a game whose audio device failed to open. Under the default Silent output, the engine mixes on a null device that plays nothing and captures silence, on a real device's clock.
+
+All these calls run on the main thread.
