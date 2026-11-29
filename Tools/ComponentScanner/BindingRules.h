@@ -32,8 +32,11 @@ namespace GameEngine::ComponentScanner
 //   String in       const char* name, std::int32_t nameLength   C# byte*, int (the public type is string)
 //   String return   char* outResult, std::int32_t outResultCapacity, std::int32_t* outResultLength
 //                                                               C# byte*, int, int* (the public type is string)
+//   Span in         const T* samples, std::int32_t samplesLength
+//                                                               C# T*, int (the public type is ReadOnlySpan<T>)
+//                   (T a number: a fixed-width integer, float or double)
 //   Span out        T* hits, std::int32_t hitsCapacity          C# T*, int (the public type is Span<T>)
-//                   (T a record or an Entity; the count is the std::int32_t return value's slot)
+//                   (T a record, an Entity or a number; the count is the std::int32_t return value's slot)
 // An out parameter and the return value cross as a pointer to the value; a Bool as a pointer
 // to one byte, an Entity as a pointer to its packed id, a RenderLayerMask as a pointer to its
 // bits, which hold no layer when the call does not run. A null pointer is refused with
@@ -46,7 +49,12 @@ namespace GameEngine::ComponentScanner
 // full length, so the C# wrapper calls again with a buffer of that length; the engine allocates
 // nothing the caller frees. Text is never an out parameter or a record field.
 //
-// A span of results (std::span<T>, T a record or an entity) is the caller's buffer and its capacity in
+// A span in (std::span<const T>, T a number) is the caller's elements and their number, owned by the caller for
+// the call: a null pointer is the empty span when the length is 0, and refused otherwise, as is a negative
+// length (kSpanInOwnership below is the rule the generated header states). In C# it is a ReadOnlySpan<T>,
+// pinned for the call.
+//
+// A span of results (std::span<T>, T a record, an entity or a number) is the caller's buffer and its capacity in
 // elements; the function returns the number of results there are as std::int32_t, which crosses in the
 // return value's slot. The thunk hands the function a span of the capacity, so nothing is written past
 // it, and the count can be more than the capacity: a short buffer is a visible retry, never a silent
@@ -84,6 +92,11 @@ inline constexpr std::string_view kTextOwnership =
     "// thunk copies what fits and always writes the full length, so a short buffer is a visible retry, never a\n"
     "// silent truncation (Scripting/AbiTextOut.h). The engine allocates nothing the caller frees.\n";
 
+// The ownership rule of a span in, as the generated header of a module with one states it.
+inline constexpr std::string_view kSpanInOwnership =
+    "// A span in is the caller's elements and their number, owned by the caller for the call; the function copies\n"
+    "// them before it keeps them. A null pointer with a length of 0 is the empty span.\n";
+
 // The ownership rule of a span of results, as the generated header of a module with one states it.
 inline constexpr std::string_view kSpanOwnership =
     "// A span of results is the caller's buffer and its capacity in elements, owned by the caller for the call.\n"
@@ -93,7 +106,7 @@ inline constexpr std::string_view kSpanOwnership =
 
 // Every declaration of the description the generators cannot emit, named with its header,
 // line and the fix: a kind outside the crossing above, an event whose scope is not an entity, or
-// an event with a context.
+// an event with a context. A span in holds numbers; a span of results holds records, entities or numbers.
 std::vector<ApiRefusal> Unsupported(const ApiDescription& description);
 
 // ---- The native binding ----
@@ -124,19 +137,22 @@ struct NativeParameter
     std::string Name;
 };
 
-// The thunk parameters a parameter of the description crosses as: one, a String's pointer and length, or
-// a span's buffer and capacity.
+// The thunk parameters a parameter of the description crosses as: one, a String's or a span in's pointer and
+// length, or a span of results' buffer and capacity.
 std::vector<NativeParameter> NativeParameters(const ApiParam& param, const Index& index);
 // The thunk parameters the return value crosses as, after the parameters: none for void, one pointer to
 // the value, or a String's buffer, its capacity and the length the thunk writes.
 std::vector<NativeParameter> NativeResultParameters(const ApiType& returns, const Index& index);
-// "nameLength": the length that crosses beside the String parameter `name`.
-std::string TextLength(std::string_view name);
+// "nameLength": the length that crosses beside the String or span in parameter `name`, and beside a String
+// return value's buffer.
+std::string Length(std::string_view name);
 // "outResultCapacity", "hitsCapacity": the capacity of the buffer a String return value or a span of
 // results is written to.
 std::string Capacity(std::string_view name);
 // True when the parameter is a span the function writes its results into.
 bool IsSpanOut(const ApiParam& param);
+// True when the parameter is a span the function reads: the caller's elements.
+bool IsSpanIn(const ApiParam& param);
 // True when the function takes or returns text.
 bool HasText(const ApiFunction& function);
 
@@ -178,8 +194,10 @@ std::string CSharpField(std::string_view name);
 std::string CSharpConstant(std::string_view name);
 // The C# type a caller sees ("bool", "Vector2", "StringId", "ActionState", "Span<RayHit>").
 std::string CSharpPublicType(const ApiType& type, const Index& index);
-// The C# type an in parameter crosses as ("byte", "ActionBinding*"; "byte*, int" for String; "RayHit*, int"
-// for a span of results).
+// The C# type a caller passes for a parameter: its public type, or "ReadOnlySpan<float>" for a span in.
+std::string CSharpParameterType(const ApiParam& param, const Index& index);
+// The C# type an in parameter crosses as ("byte", "ActionBinding*"; "byte*, int" for String; "float*, int"
+// for a span in, "RayHit*, int" for a span of results).
 std::string CSharpInType(const ApiType& type, const Index& index);
 // The C# types a String return value crosses as: "byte*, int, int*".
 std::string_view CSharpTextResultTypes();

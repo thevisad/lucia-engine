@@ -124,6 +124,20 @@ ColorLinear SwapTint(ProbeSystem& probe, ColorLinear tint)
     return previous;
 }
 
+void KeepSamples(ProbeSystem& probe, std::span<const float> samples)
+{
+    ++ProbeSystem::Calls();
+    probe.Samples.assign(samples.begin(), samples.end());
+}
+
+std::int32_t ListSamples(ProbeSystem& probe, std::span<float> samples)
+{
+    ++ProbeSystem::Calls();
+    const std::size_t written = std::min(probe.Samples.size(), samples.size());
+    std::copy_n(probe.Samples.begin(), written, samples.begin());
+    return static_cast<std::int32_t>(probe.Samples.size());
+}
+
 SubscriptionId SubscribeTouched(ECS::EntityHandle scope, ScriptCallback<Touch> callback)
 {
     ++ProbeSystem::Calls();
