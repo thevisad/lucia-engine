@@ -21,7 +21,10 @@ layout(push_constant) uniform PC {
 
 void main()
 {
-    vec3 base = texture(uHDR, vUV).rgb;
+    // The scene's alpha passes through: a view that keeps its alpha (a desktop overlay) stays
+    // transparent where nothing was drawn, and an opaque view's alpha is already 1.
+    vec4 scene = texture(uHDR, vUV);
+    vec3 base = scene.rgb;
     if (pc.bloomScatteringAmount > 0.0)
         base = mix(base, texture(uScattering, vUV).rgb, clamp(pc.bloomScatteringAmount, 0.0, 1.0));
     const float epsilon = 1.0 / 1024.0;
@@ -34,5 +37,5 @@ void main()
     if (!veilActive) bloom.a = 0.0;
     vec3 tint = clamp(vec3(pc.bloomTintR, pc.bloomTintG, pc.bloomTintB), 0.0, 1.0);
     vec3 veilTint = clamp(vec3(pc.bloomDepthVeilTintR, pc.bloomDepthVeilTintG, pc.bloomDepthVeilTintB), 0.0, 1.0);
-    oColor = vec4(base + bloom.rgb * tint * max(pc.intensity, 0.0) + bloom.a * veilTint, 1.0);
+    oColor = vec4(base + bloom.rgb * tint * max(pc.intensity, 0.0) + bloom.a * veilTint, scene.a);
 }

@@ -145,13 +145,16 @@ std::vector<uint8_t> ReadbackToRgba8Srgb(const ViewReadbackResult& result,
             rgba8.resize(pixelCount * 4);
             const std::array<uint8_t, 65536>& lut =
                 encode ? HalfLinearToSrgb8Lut() : HalfToUnorm8Lut();
+            // Alpha is coverage, never curve-mapped: it converts linearly, so a view that keeps its
+            // alpha (a desktop overlay) reads back transparent and an opaque view reads 255.
+            const std::array<uint8_t, 65536>& alphaLut = HalfToUnorm8Lut();
             const uint16_t* src = reinterpret_cast<const uint16_t*>(result.pixels.data());
             for (size_t i = 0; i < pixelCount; ++i)
             {
                 rgba8[i * 4 + 0] = lut[src[i * 4 + 0]];
                 rgba8[i * 4 + 1] = lut[src[i * 4 + 1]];
                 rgba8[i * 4 + 2] = lut[src[i * 4 + 2]];
-                rgba8[i * 4 + 3] = 255; // opaque; alpha is not curve-mapped
+                rgba8[i * 4 + 3] = alphaLut[src[i * 4 + 3]];
             }
         }
         break;

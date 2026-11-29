@@ -191,9 +191,11 @@ void main()
     {
         // Seed the unjittered output grid on reset as well as during normal
         // accumulation, avoiding a one-frame phase jump.
-        vec3 raw = texture(uSceneColor, uv + Taa.uParams2.xy).rgb;
+        const vec4 rawSample = texture(uSceneColor, uv + Taa.uParams2.xy);
+        vec3 raw = rawSample.rgb;
         imageStore(uOutHistory, px, vec4(raw, depth));
-        imageStore(uOutColor, px, vec4(raw, 1.0));
+        // The output keeps the scene's alpha (1 for an opaque view; a desktop overlay's coverage).
+        imageStore(uOutColor, px, vec4(raw, rawSample.a));
         return;
     }
 
@@ -231,6 +233,9 @@ void main()
     float depthRange = (closestDepth - farthestDepth) / max(closestDepth, 1e-5);
     float interior = 1.0 - smoothstep(0.002, 0.02, depthRange);
     vec3 current = texture(uSceneColor, uv + Taa.uParams2.xy).rgb;
+    // The scene's alpha at this pixel: TAA resolves colour only (the history's alpha holds depth), so
+    // coverage follows the current frame. An opaque view's alpha is 1 either way.
+    const float currentAlpha = texture(uSceneColor, uv + Taa.uParams2.xy).a;
     if (interior > 0.0)
         current = mix(current, SampleCatmullRom(uSceneColor, uv + Taa.uParams2.xy).rgb, interior);
     float expectedPrevDepth;
@@ -401,6 +406,6 @@ void main()
     }
     else
     {
-        imageStore(uOutColor, px, vec4(blended, 1.0));
+        imageStore(uOutColor, px, vec4(blended, currentAlpha));
     }
 }

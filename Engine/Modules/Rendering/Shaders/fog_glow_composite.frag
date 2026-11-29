@@ -12,7 +12,9 @@ layout(push_constant) uniform FogGlowCompositePC
 
 void main()
 {
-    vec3 hdr = texture(uHDR, vUV).rgb;
+    // The scene's alpha passes through (see bloom_combine.frag).
+    vec4 scene = texture(uHDR, vUV);
+    vec3 hdr = scene.rgb;
     vec3 glow = max(texture(uFogGlow, vUV).rgb, vec3(0.0));
-    oColor = vec4(hdr + glow * max(pc.fogGlowIntensity, 0.0), 1.0);
+    oColor = vec4(hdr + glow * max(pc.fogGlowIntensity, 0.0), scene.a);
 }

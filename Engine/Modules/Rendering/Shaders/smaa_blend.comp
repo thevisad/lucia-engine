@@ -32,7 +32,7 @@ void main()
     const float sumH = a.z + a.w;
     if (max(sumV, sumH) < 1e-5)
     {
-        imageStore(uOutColor, p, vec4(texelFetch(uSceneColor, p, 0).rgb, 1.0));
+        imageStore(uOutColor, p, texelFetch(uSceneColor, p, 0)); // keeps the scene's alpha
         return;
     }
 
@@ -56,5 +56,5 @@ void main()
         const vec3 tapRight = texture(uSceneColor, uv + vec2(a.w, 0.0) * texel).rgb;
         c = wLeft * tapLeft + (1.0 - wLeft) * tapRight;
     }
-    imageStore(uOutColor, p, vec4(c, 1.0));
+    imageStore(uOutColor, p, vec4(c, texelFetch(uSceneColor, p, 0).a)); // keeps the scene's alpha
 }
