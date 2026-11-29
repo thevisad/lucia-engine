@@ -10,6 +10,7 @@ A component names an asset by its id: a `MeshRenderer`'s mesh, a `ParticleRender
 | `Assets.Find(path)` | The id of the asset at `path` as text, or the empty string when there is none. |
 | `Assets.Mount(alias, folder)` | Adds `folder`, an absolute path, as the asset source `alias`. Returns false when it cannot. |
 | `Models.Instantiate(model)` | Puts an instance of the glTF or GLB model with the id `model` into the world, and returns its root entity once the model has loaded. |
+| `entity.Models.SetMorphWeight(target, weight)` | Sets the morph target `target` on the instance's meshes, and returns how many targets it set. |
 
 ## Find an asset by its path
 
@@ -74,5 +75,20 @@ public override void OnUpdate(float deltaTime)
         AnimatorApi.CrossFadeSeconds(World, pet.Id, "wave", 0);
 }
 ```
+
+### Morph targets
+
+A model's morph targets (shape keys) are named in the file. `SetMorphWeight` sets every target of that name on the
+entity and the meshes under it, so a face's viseme or expression target that spans the lips, the teeth and the
+tongue moves as one. It returns how many targets it set, 0 when there is none of that name:
+
+```csharp title="Open the mouth for an A"
+if (pet.Models.SetMorphWeight("viseme_A", 0.8f) == 0)
+    Log.Info("this face has no visemes");
+```
+
+A weight is usually between 0 and 1, and it holds until you set it again. A clip writes the targets it animates
+on every frame it plays, so drive the targets your clips leave alone, such as a face's visemes while the clips
+blink its eyes. A weight that is not a finite number, an empty name and an entity that does not exist are refused.
 
 A host without a renderer, such as a headless run, returns `Entity.None` every time. `Instantiate` throws an `EngineCallException` for an id that names no asset, for an asset that is not a model, and for a model that could not be loaded; the log says why. It runs on the main thread.
