@@ -175,7 +175,10 @@ fails to link its debug variant with GCC 13 and 14: meson's debug build defines
 `_GLIBCXX_ASSERTIONS`, and harfbuzz links with the C driver, so
 `std::__glibcxx_assert_fail` from libstdc++ is missing. The overlay is the
 registry port with `-Db_ndebug=true` for the debug variant only, which drops
-the libstdc++ assertions there. Release is unchanged.
+the libstdc++ assertions there. GCC 15's libstdc++ also enables the assertions
+in every unoptimized build (`c++config.h`) regardless of `NDEBUG`, so the debug
+variant additionally defines its opt-out, `_GLIBCXX_NO_ASSERTIONS`. Release is
+unchanged.
 
 ### directxtex and directx-headers — the BC encoder on macOS hosts
 

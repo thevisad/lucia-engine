@@ -123,6 +123,11 @@ endif()
 # The debug build defines _GLIBCXX_ASSERTIONS (meson), but harfbuzz links with the C driver,
 # so libstdc++'s assertion handler is missing. Debug skips the assertions.
 list(APPEND OPTIONS_DEBUG -Db_ndebug=true)
+# GCC 15's libstdc++ also turns them on in every unoptimized build (c++config.h), whatever
+# NDEBUG says; _GLIBCXX_NO_ASSERTIONS is its opt-out. vcpkg requires the C and C++ debug flags
+# to be set together; the define does nothing in C.
+string(APPEND VCPKG_C_FLAGS_DEBUG " -D_GLIBCXX_NO_ASSERTIONS")
+string(APPEND VCPKG_CXX_FLAGS_DEBUG " -D_GLIBCXX_NO_ASSERTIONS")
 
 vcpkg_configure_meson(
     SOURCE_PATH "${SOURCE_PATH}"
