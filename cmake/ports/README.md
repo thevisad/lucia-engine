@@ -66,12 +66,19 @@ edit into a rebuild of the port and a full rebuild of every tree that
 reconfigures. Keep a port's prose in this file; keep only portfile, manifest,
 patches and build inputs in the port directory.
 
-### glfw3 — Win32 active-window ownership and button coordinates
+### glfw3 — Win32 active-window ownership, button coordinates, X11 transparent Vulkan windows
 
 This overlay retains the baseline registry's GLFW **3.5.1** source and port
 settings (registry tree `983a9c6ea042da294d61cb405600725dd7c22bbd`) and carries
 two Win32 patches: `0001` for polling's modifier-release repair (below) and
-`0002` for button-event coordinates (after it).
+`0002` for button-event coordinates (after it), and one X11 patch, `0003`.
+
+`0003`: GLFW chooses an X11 visual only for GLX and EGL contexts. A window
+created with `GLFW_NO_API` (Vulkan) always got the screen's default 24-bit
+visual, so `GLFW_TRANSPARENT_FRAMEBUFFER` was silently ignored and the Vulkan
+surface offered only opaque composite alpha. With the hint set and no context,
+the patch picks a 32-bit TrueColor visual that XRender reports as having alpha,
+and falls back to the default visual when the server has none.
 
 `AttachThreadInput` shares active-window state between input queues, including
 across processes. `GetActiveWindow()` can then return a foreign HWND whose

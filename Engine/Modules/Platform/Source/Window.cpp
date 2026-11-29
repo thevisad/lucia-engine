@@ -373,6 +373,16 @@ bool Window::Create(const WindowDesc& desc)
     // GLFW activates the application when it focuses a window: at creation and at show.
     glfwWindowHint(GLFW_FOCUSED, s_TakesFocus ? GLFW_TRUE : GLFW_FALSE);
     glfwWindowHint(GLFW_FOCUS_ON_SHOW, s_TakesFocus ? GLFW_TRUE : GLFW_FALSE);
+#if !defined(__EMSCRIPTEN__)
+    // Hints persist into the next creation, so every window sets all of them.
+    glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, desc.Transparent ? GLFW_TRUE : GLFW_FALSE);
+    glfwWindowHint(GLFW_DECORATED, desc.Decorated ? GLFW_TRUE : GLFW_FALSE);
+    glfwWindowHint(GLFW_FLOATING, desc.Floating ? GLFW_TRUE : GLFW_FALSE);
+    glfwWindowHint(GLFW_MOUSE_PASSTHROUGH, desc.MousePassthrough ? GLFW_TRUE : GLFW_FALSE);
+    const bool positioned = desc.PositionX.has_value() && desc.PositionY.has_value();
+    glfwWindowHint(GLFW_POSITION_X, positioned ? *desc.PositionX : GLFW_ANY_POSITION);
+    glfwWindowHint(GLFW_POSITION_Y, positioned ? *desc.PositionY : GLFW_ANY_POSITION);
+#endif
 
     // Create window hidden when StartHidden is requested (so the caller can
     // render a frame before showing) or on Windows for ToolWindow style fixup.
@@ -479,6 +489,7 @@ bool Window::Create(const WindowDesc& desc)
 
     // Use GLFW user pointer to store this wrapper pointer
     glfwSetWindowUserPointer(m_Handle, this);
+    m_AlwaysOnTop = desc.Floating;
     s_Windows.push_back(this);
 
     // Wire callbacks to thunks
@@ -1041,6 +1052,35 @@ void Window::SetResizable(bool resizable)
     if (!m_Handle)
         return;
     glfwSetWindowAttrib(m_Handle, GLFW_RESIZABLE, resizable ? GLFW_TRUE : GLFW_FALSE);
+}
+
+void Window::SetMousePassthrough(bool passthrough)
+{
+    if (!m_Handle)
+        return;
+#if !defined(__EMSCRIPTEN__)
+    glfwSetWindowAttrib(m_Handle, GLFW_MOUSE_PASSTHROUGH, passthrough ? GLFW_TRUE : GLFW_FALSE);
+#else
+    (void)passthrough;
+#endif
+}
+
+bool Window::IsMousePassthrough() const
+{
+#if !defined(__EMSCRIPTEN__)
+    return m_Handle && glfwGetWindowAttrib(m_Handle, GLFW_MOUSE_PASSTHROUGH) == GLFW_TRUE;
+#else
+    return false;
+#endif
+}
+
+bool Window::IsFramebufferTransparent() const
+{
+#if !defined(__EMSCRIPTEN__)
+    return m_Handle && glfwGetWindowAttrib(m_Handle, GLFW_TRANSPARENT_FRAMEBUFFER) == GLFW_TRUE;
+#else
+    return false;
+#endif
 }
 
 namespace {

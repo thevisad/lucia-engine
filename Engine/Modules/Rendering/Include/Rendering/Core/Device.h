@@ -399,6 +399,11 @@ struct DeviceDesc
     HdrSwapchainBitDepth hdrSwapchainBitDepth = HdrSwapchainBitDepth::Bit10;
     int hdrTargetDisplay = -1;
     HdrStaticMetadata hdrStaticMetadata{};
+    // Window targets composite their alpha over whatever is behind the window (a desktop overlay):
+    // their swapchains prefer pre-multiplied composite alpha and an SDR format with 8 alpha bits.
+    // The window itself must be created transparent. IsWindowTargetAlphaComposited() reports
+    // what the platform granted.
+    bool transparentWindowTargets = false;
 };
 
 // Buffer usage flags
@@ -2282,6 +2287,10 @@ class IDevice
     // whichever target happens to be active. Invalid handle -> Unknown, never
     // a silently inherited neighbour's format. Single-target backends forward
     // to the live swapchain read.
+    /// True when the active window target's swapchain composites its alpha with what is behind the window;
+    /// false when presentation is opaque, including on a backend without transparent window targets.
+    virtual bool IsWindowTargetAlphaComposited() const { return false; }
+
     virtual TextureFormat GetWindowTargetSwapchainFormat(WindowTargetHandle target) const
     {
         return target.IsValid() ? GetSwapchainTextureFormat() : TextureFormat::Unknown;

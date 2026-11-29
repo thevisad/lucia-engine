@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -37,6 +38,27 @@ struct WindowDesc
 
     // Request that the platform opens the window in its maximized state.
     bool StartMaximized = false;
+
+    // Per-pixel alpha: the framebuffer's alpha composites the window over the desktop.
+    // Takes effect only when the compositor supports it (IsFramebufferTransparent() reports
+    // the result), and the render device must create the window's swapchain for a transparent
+    // target. Chosen at creation: X11 picks the window's visual then.
+    bool Transparent = false;
+
+    // Window manager decorations (title bar and border) from the first frame.
+    bool Decorated = true;
+
+    // Stays above normal windows from the first frame.
+    bool Floating = false;
+
+    // Clicks and the cursor pass through the whole window to whatever is beneath it.
+    // SetMousePassthrough changes it at runtime.
+    bool MousePassthrough = false;
+
+    // The client area's screen position at creation; unset lets the platform place the window.
+    // Both coordinates must be set for either to apply.
+    std::optional<int> PositionX;
+    std::optional<int> PositionY;
 };
 
 /// Call every member on the main thread: GLFW and the web canvas need it.
@@ -106,6 +128,14 @@ class Window
     void SetOwnedBy(Window* owner);    // no-op on non-Windows
     void SetDecorated(bool decorated); // wraps glfwSetWindowAttrib(GLFW_DECORATED,...)
     void SetResizable(bool resizable); // wraps glfwSetWindowAttrib(GLFW_RESIZABLE,...)
+
+    // Clicks and the cursor pass through the whole window while enabled
+    // (wraps glfwSetWindowAttrib(GLFW_MOUSE_PASSTHROUGH,...)).
+    void SetMousePassthrough(bool passthrough);
+    bool IsMousePassthrough() const;
+
+    // True when the window was created Transparent and the platform composites its alpha.
+    bool IsFramebufferTransparent() const;
 
     // Windows-specific: make the window use a smaller tool-window nonclient style
     // (no-op on non-Windows platforms). Typically removes taskbar button and uses

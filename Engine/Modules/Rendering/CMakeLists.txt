@@ -2274,6 +2274,27 @@ if(GTest_FOUND OR TARGET GTest::gtest)
     add_dependencies(RenderingWindowTargetHdrTests CompileShaders)
     add_test(NAME RenderingWindowTargetHdrTests COMMAND RenderingWindowTargetHdrTests)
 
+    # Desktop-overlay window targets: the transparent window's X11 visual and the swapchain's
+    # composite alpha. Hidden GLFW windows like the HDR suite; skips without a device or display.
+    add_executable(RenderingWindowTargetTransparencyTests Tests/WindowTargetTransparencyTests.cpp)
+    set_target_properties(RenderingWindowTargetTransparencyTests PROPERTIES FOLDER "Rendering/Tests")
+    target_link_libraries(RenderingWindowTargetTransparencyTests PRIVATE
+        GameEngineRendering
+        FileSystemObjects
+        GTest::gtest
+        GTest::gtest_main
+    )
+    if (UNIX AND NOT APPLE)
+        find_package(X11 QUIET)
+        if (X11_FOUND)
+            target_link_libraries(RenderingWindowTargetTransparencyTests PRIVATE X11::X11)
+        endif()
+    endif()
+    target_compile_definitions(RenderingWindowTargetTransparencyTests PRIVATE HAVE_GLFW=1)
+    rendering_test_shader_paths(RenderingWindowTargetTransparencyTests)
+    add_dependencies(RenderingWindowTargetTransparencyTests CompileShaders)
+    add_test(NAME RenderingWindowTargetTransparencyTests COMMAND RenderingWindowTargetTransparencyTests)
+
     # P5: per-target swapchain-format query + Presented-arm consumption. Two
     # hidden GLFW windows diverge their SDR formats via the ten-bit preference
     # lever; the encode pass is then declared under the WRONG active target

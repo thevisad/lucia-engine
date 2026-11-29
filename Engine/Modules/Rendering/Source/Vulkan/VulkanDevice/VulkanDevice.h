@@ -692,6 +692,12 @@ class VulkanDevice : public IDevice
     VkImage GetVulkanSwapchainImage(uint32_t index) const { return m_SwapchainImages[index]; }
     VkImageView GetSwapchainImageView(uint32_t index) const { return m_SwapchainImageViews[index]; }
     VkFormat GetSwapchainFormat() const { return m_SwapchainImageFormat; }
+    bool IsWindowTargetAlphaComposited() const override
+    {
+        // INHERIT leaves compositing to the window system, which the device cannot observe: not reported.
+        return m_SwapchainCompositeAlpha == VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR ||
+               m_SwapchainCompositeAlpha == VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR;
+    }
     VkExtent2D GetSwapchainExtent() const { return m_SwapchainExtent; }
     uint32_t GetCurrentSwapchainImageIndex() const { return m_CurrentSwapchainImage; }
 
@@ -1086,6 +1092,7 @@ class VulkanDevice : public IDevice
     // images for rendering and present.
     std::vector<VkImageLayout> m_SwapchainImageLayouts;
     VkFormat m_SwapchainImageFormat = VK_FORMAT_UNDEFINED;
+    VkCompositeAlphaFlagBitsKHR m_SwapchainCompositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
     VkColorSpaceKHR m_SwapchainColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
     VkExtent2D m_SwapchainExtent = {0, 0};
     VkSurfaceTransformFlagBitsKHR m_SurfaceTransformAtCreation = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
@@ -1123,6 +1130,7 @@ class VulkanDevice : public IDevice
         std::vector<VkImageView> swapchainImageViews;
         std::vector<VkImageLayout> swapchainImageLayouts;
         VkFormat swapchainImageFormat = VK_FORMAT_UNDEFINED;
+        VkCompositeAlphaFlagBitsKHR swapchainCompositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
         VkColorSpaceKHR swapchainColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
         VkExtent2D swapchainExtent = {0, 0};
         VkSurfaceTransformFlagBitsKHR surfaceTransformAtCreation = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;

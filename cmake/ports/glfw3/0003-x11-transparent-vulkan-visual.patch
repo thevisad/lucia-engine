@@ -1,0 +1,22 @@
+--- a/src/x11_window.c
++++ b/src/x11_window.c
+@@ -1991,6 +1991,19 @@
+         }
+     }
+ 
++    if (!visual && ctxconfig->client == GLFW_NO_API && fbconfig->transparent)
++    {
++        // A window without a GLX or EGL context (Vulkan) chooses no visual of its own, so a
++        // transparent framebuffer needs a 32-bit TrueColor visual whose alpha the compositor reads
++        XVisualInfo info;
++        if (XMatchVisualInfo(_glfw.x11.display, _glfw.x11.screen, 32, TrueColor, &info) &&
++            _glfwIsVisualTransparentX11(info.visual))
++        {
++            visual = info.visual;
++            depth = info.depth;
++        }
++    }
++
+     if (!visual)
+     {
+         visual = DefaultVisual(_glfw.x11.display, _glfw.x11.screen);

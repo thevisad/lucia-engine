@@ -9531,6 +9531,7 @@ VulkanDevice::WindowTargetState VulkanDevice::CaptureWindowTargetState() const
     state.swapchainImageViews = m_SwapchainImageViews;
     state.swapchainImageLayouts = m_SwapchainImageLayouts;
     state.swapchainImageFormat = m_SwapchainImageFormat;
+    state.swapchainCompositeAlpha = m_SwapchainCompositeAlpha;
     state.swapchainColorSpace = m_SwapchainColorSpace;
     state.swapchainExtent = m_SwapchainExtent;
     state.surfaceTransformAtCreation = m_SurfaceTransformAtCreation;
@@ -9557,6 +9558,7 @@ void VulkanDevice::ApplyWindowTargetState(const WindowTargetState& state)
     m_SwapchainImageViews = state.swapchainImageViews;
     m_SwapchainImageLayouts = state.swapchainImageLayouts;
     m_SwapchainImageFormat = state.swapchainImageFormat;
+    m_SwapchainCompositeAlpha = state.swapchainCompositeAlpha;
     m_SwapchainColorSpace = state.swapchainColorSpace;
     m_SwapchainExtent = state.swapchainExtent;
     m_SurfaceTransformAtCreation = state.surfaceTransformAtCreation;
@@ -11668,9 +11670,15 @@ bool VulkanDevice::PrepareSwapchain(uint32_t width, uint32_t height, SwapchainCr
         static_cast<uint32_t>(surfaceCapabilities.supportedTransforms),
         static_cast<uint32_t>(createInfo.preTransform));
     createInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
-    constexpr VkCompositeAlphaFlagBitsKHR kCompositeAlphaModes[] = {
+    constexpr VkCompositeAlphaFlagBitsKHR kOpaqueFirst[] = {
         VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR, VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR,
         VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR, VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR};
+    // A transparent target's frame is cleared to zero and its edges resolve against it, so its colour is
+    // already pre-multiplied; INHERIT leaves the choice to the window's own visual (an X11 32-bit visual).
+    constexpr VkCompositeAlphaFlagBitsKHR kTransparentFirst[] = {
+        VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR, VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR,
+        VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR, VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR};
+    const auto& kCompositeAlphaModes = m_InitDesc.transparentWindowTargets ? kTransparentFirst : kOpaqueFirst;
     for (const auto mode : kCompositeAlphaModes)
     {
         if ((surfaceCapabilities.supportedCompositeAlpha & mode) != 0)
@@ -11679,6 +11687,9 @@ bool VulkanDevice::PrepareSwapchain(uint32_t width, uint32_t height, SwapchainCr
             break;
         }
     }
+    Logger::Log::Info("VulkanDevice: composite alpha supported={} selected={} transparentTargets={}",
+        static_cast<uint32_t>(surfaceCapabilities.supportedCompositeAlpha),
+        static_cast<uint32_t>(createInfo.compositeAlpha), m_InitDesc.transparentWindowTargets);
     createInfo.presentMode = presentMode;
     createInfo.clipped = VK_TRUE;
     createInfo.oldSwapchain = VK_NULL_HANDLE;
@@ -11697,6 +11708,7 @@ void VulkanDevice::ApplySwapchainPlanProperties(const SwapchainCreatePlan& plan)
     const VkSurfaceFormatKHR& surfaceFormat = plan.surfaceFormat;
     m_SwapchainImageFormat = surfaceFormat.format;
     m_SwapchainColorSpace = surfaceFormat.colorSpace;
+    m_SwapchainCompositeAlpha = plan.createInfo.compositeAlpha;
     m_SwapchainExtent = plan.createInfo.imageExtent;
     m_SurfaceTransformAtCreation = plan.surfaceTransformAtCreation;
     m_CompositorRotatesSurface = plan.createInfo.preTransform != plan.surfaceTransformAtCreation;
@@ -12022,7 +12034,8 @@ VkSurfaceFormatKHR VulkanDevice::ChooseSwapSurfaceFormat(const std::vector<VkSur
 
     const VkColorSpaceKHR kCS = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
     VkSurfaceFormatKHR pick{VK_FORMAT_UNDEFINED, kCS};
-    if (m_PreferTenBitSwapchain)
+    // The 10-bit formats carry 2 alpha bits: a transparent target keeps an 8-bit format's full alpha.
+    if (m_PreferTenBitSwapchain && !m_InitDesc.transparentWindowTargets)
     {
         pick = pickTenBit(kCS);
         if (pick.format != VK_FORMAT_UNDEFINED)
