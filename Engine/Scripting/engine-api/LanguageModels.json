@@ -1,0 +1,295 @@
+{
+  "format": 1,
+  "name": "LanguageModels",
+  "hash": "0x6c1d690a2b900bae",
+  "constants": [],
+  "enums": [
+    {
+      "id": "LanguageModels.ModelState",
+      "name": "ModelState",
+      "cpp": "GameEngine::LanguageModel::ModelState",
+      "header": "LanguageModel/LanguageModelsScriptApi.h",
+      "line": 18,
+      "doc": "Where a model is: loading on its worker, ready for replies, or failed (ModelError says why).",
+      "underlying": "Int32",
+      "values": [
+        {
+          "name": "Loading",
+          "value": 0
+        },
+        {
+          "name": "Ready",
+          "value": 1
+        },
+        {
+          "name": "Failed",
+          "value": -1
+        }
+      ]
+    },
+    {
+      "id": "LanguageModels.ReplyState",
+      "name": "ReplyState",
+      "cpp": "GameEngine::LanguageModel::ReplyState",
+      "header": "LanguageModel/LanguageModelsScriptApi.h",
+      "line": 28,
+      "doc": "Where a reply is: waiting behind others, being written, finished, failed (ReplyError says why), or cancelled. Done, Failed and Cancelled are final.",
+      "underlying": "Int32",
+      "values": [
+        {
+          "name": "Queued",
+          "value": 0
+        },
+        {
+          "name": "Running",
+          "value": 1
+        },
+        {
+          "name": "Done",
+          "value": 2
+        },
+        {
+          "name": "Failed",
+          "value": -1
+        },
+        {
+          "name": "Cancelled",
+          "value": -2
+        }
+      ]
+    }
+  ],
+  "events": [],
+  "functions": [
+    {
+      "id": "LanguageModels.CancelReply",
+      "name": "CancelReply",
+      "cpp": "GameEngine::LanguageModel::CancelReply",
+      "header": "LanguageModel/LanguageModelsScriptApi.h",
+      "line": 82,
+      "doc": "Stops a queued or running reply; its text so far is kept.",
+      "thread": "any",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "reply",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "LanguageModels.CloseModel",
+      "name": "CloseModel",
+      "cpp": "GameEngine::LanguageModel::CloseModel",
+      "header": "LanguageModel/LanguageModelsScriptApi.h",
+      "line": 90,
+      "doc": "Closes the model: its replies are cancelled and forgotten, and its memory is freed once its worker stops.",
+      "thread": "any",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "model",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "LanguageModels.GetModelState",
+      "name": "GetModelState",
+      "cpp": "GameEngine::LanguageModel::GetModelState",
+      "header": "LanguageModel/LanguageModelsScriptApi.h",
+      "line": 47,
+      "doc": "Where the model is; Failed for a model id that is not open.",
+      "thread": "any",
+      "returns": {
+        "kind": "Enum",
+        "type": "LanguageModels.ModelState"
+      },
+      "params": [
+        {
+          "name": "model",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "LanguageModels.GetReplyState",
+      "name": "GetReplyState",
+      "cpp": "GameEngine::LanguageModel::GetReplyState",
+      "header": "LanguageModel/LanguageModelsScriptApi.h",
+      "line": 65,
+      "doc": "Where the reply is; Failed for a reply id that is not known.",
+      "thread": "any",
+      "returns": {
+        "kind": "Enum",
+        "type": "LanguageModels.ReplyState"
+      },
+      "params": [
+        {
+          "name": "reply",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "LanguageModels.ModelError",
+      "name": "ModelError",
+      "cpp": "GameEngine::LanguageModel::ModelError",
+      "header": "LanguageModel/LanguageModelsScriptApi.h",
+      "line": 51,
+      "doc": "Why the model failed, or empty.",
+      "thread": "any",
+      "returns": {
+        "kind": "String"
+      },
+      "params": [
+        {
+          "name": "model",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "LanguageModels.OpenModel",
+      "name": "OpenModel",
+      "cpp": "GameEngine::LanguageModel::OpenModel",
+      "header": "LanguageModel/LanguageModelsScriptApi.h",
+      "line": 42,
+      "doc": "Starts loading the GGUF model at `modelPath`, with the GGUF LoRA adapter at `adapterPath` when it is not empty, and returns its id at once: the model is Loading until its worker has it. `contextTokens` is how many tokens a reply's prompt and text may hold together (0: 4096); `threads` how many CPU threads it computes on (0: half the hardware threads, at most 8). Returns 0 when a file does not exist.",
+      "thread": "any",
+      "returns": {
+        "kind": "UInt64"
+      },
+      "params": [
+        {
+          "name": "modelPath",
+          "kind": "String"
+        },
+        {
+          "name": "adapterPath",
+          "kind": "String"
+        },
+        {
+          "name": "contextTokens",
+          "kind": "UInt32"
+        },
+        {
+          "name": "threads",
+          "kind": "UInt32"
+        }
+      ]
+    },
+    {
+      "id": "LanguageModels.ReleaseReply",
+      "name": "ReleaseReply",
+      "cpp": "GameEngine::LanguageModel::ReleaseReply",
+      "header": "LanguageModel/LanguageModelsScriptApi.h",
+      "line": 86,
+      "doc": "Forgets a reply (a running one is cancelled first). Replies are kept until released or their model closes.",
+      "thread": "any",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "reply",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "LanguageModels.ReplyError",
+      "name": "ReplyError",
+      "cpp": "GameEngine::LanguageModel::ReplyError",
+      "header": "LanguageModel/LanguageModelsScriptApi.h",
+      "line": 73,
+      "doc": "Why the reply failed, or empty.",
+      "thread": "any",
+      "returns": {
+        "kind": "String"
+      },
+      "params": [
+        {
+          "name": "reply",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "LanguageModels.ReplyInfo",
+      "name": "ReplyInfo",
+      "cpp": "GameEngine::LanguageModel::ReplyInfo",
+      "header": "LanguageModel/LanguageModelsScriptApi.h",
+      "line": 78,
+      "doc": "How the reply went, as JSON: {\"prompt_tokens\", \"cached_tokens\", \"generated_tokens\", \"prompt_ms\", \"generate_ms\"}. cached_tokens are the prompt tokens reused from the previous reply's prompt.",
+      "thread": "any",
+      "returns": {
+        "kind": "String"
+      },
+      "params": [
+        {
+          "name": "reply",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "LanguageModels.ReplyText",
+      "name": "ReplyText",
+      "cpp": "GameEngine::LanguageModel::ReplyText",
+      "header": "LanguageModel/LanguageModelsScriptApi.h",
+      "line": 69,
+      "doc": "The reply's text so far; complete once it is Done.",
+      "thread": "any",
+      "returns": {
+        "kind": "String"
+      },
+      "params": [
+        {
+          "name": "reply",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "LanguageModels.StartReply",
+      "name": "StartReply",
+      "cpp": "GameEngine::LanguageModel::StartReply",
+      "header": "LanguageModel/LanguageModelsScriptApi.h",
+      "line": 60,
+      "doc": "Queues a reply and returns its id (0 for a model id that is not open). `messages` is a JSON array of {\"role\": \"system\" | \"user\" | \"assistant\", \"content\": \"...\"}, formatted with the model's own chat template. `grammar` is a GBNF grammar with a \"root\" rule that every reply must match (a JSON reply schema), or empty for free text. A reply stops at the model's end of turn, when the grammar is complete, or after `maxTokens` (0: 256). A refused request (messages that are not such an array, a grammar that does not parse, a prompt longer than the context) fails, with the reason in ReplyError.",
+      "thread": "any",
+      "returns": {
+        "kind": "UInt64"
+      },
+      "params": [
+        {
+          "name": "model",
+          "kind": "UInt64"
+        },
+        {
+          "name": "messages",
+          "kind": "String"
+        },
+        {
+          "name": "grammar",
+          "kind": "String"
+        },
+        {
+          "name": "maxTokens",
+          "kind": "UInt32"
+        },
+        {
+          "name": "temperature",
+          "kind": "Float"
+        }
+      ]
+    }
+  ],
+  "handles": [],
+  "records": []
+}

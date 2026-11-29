@@ -33,6 +33,11 @@
       "platform": "!wasm32"
     },
     {
+      "name": "llama-cpp-upstream",
+      "platform": "!wasm32 & !android & !ios",
+      "$note": "The LanguageModel module (on-device language models). Desktop first; mobile follows with the mobile Players."
+    },
+    {
       "name": "nvtx3-upstream",
       "platform": "!wasm32"
     },

@@ -1,0 +1,78 @@
+---
+title: On-device language models
+description: Run a language model in the game itself, from a GGUF file, with a LoRA adapter for its character and a grammar that holds its replies to a format.
+---
+
+A game can think without a server: the `LanguageModels` script API runs a language model on the player's own computer, from a GGUF file (llama.cpp's model format). A character can carry its personality as a small LoRA adapter on a shared base model, and a GBNF grammar holds every reply to a format your code can read, such as a JSON object.
+
+| Call | What it does |
+|---|---|
+| `LanguageModels.OpenModel(modelPath, adapterPath, contextTokens, threads)` | Starts loading a model (and its adapter), and returns its id at once. |
+| `LanguageModels.GetModelState(model)`, `ModelError(model)` | Loading, Ready or Failed, and why. |
+| `LanguageModels.StartReply(model, messages, grammar, maxTokens, temperature)` | Queues a reply to a conversation, and returns its id at once. |
+| `LanguageModels.GetReplyState(reply)`, `ReplyText(reply)`, `ReplyError(reply)` | Where the reply is, its text so far, and why it failed. |
+| `LanguageModels.ReplyInfo(reply)` | Token counts and timings, as JSON. |
+| `LanguageModels.CancelReply(reply)`, `ReleaseReply(reply)`, `CloseModel(model)` | Stop a reply, forget it, close the model. |
+
+Nothing here blocks: a model loads, and writes its replies, on its own worker thread, and every call returns at once. The calls may be made from any thread, so a script can wait for a reply on a task of its own.
+
+## Open a model
+
+```csharp title="Load a base model with a character's adapter"
+ulong model = LanguageModels.OpenModel(basePath, adapterPath, contextTokens: 4096, threads: 0);
+if (model == 0)
+    Log.Warning("the model or adapter file does not exist");
+
+// Each frame, until it is ready:
+switch (LanguageModels.GetModelState(model))
+{
+    case ModelState.Ready: StartTalking(); break;
+    case ModelState.Failed: Log.Warning(LanguageModels.ModelError(model)); break;
+}
+```
+
+`adapterPath` is a LoRA adapter in GGUF form for that base model, or empty. `contextTokens` is how many tokens a reply's prompt and text may hold together (0 for 4096). `threads` is how many CPU threads the model computes on; 0 takes half the hardware threads, at most 8.
+
+## Ask for a reply
+
+`StartReply` takes the conversation as a JSON array of messages, each `{"role": "system" | "user" | "assistant", "content": "..."}`, and formats it with the model's own chat template:
+
+```csharp title="Ask, then read the reply when it is done"
+string messages = JsonSerializer.Serialize(new[]
+{
+    new { role = "system", content = persona },
+    new { role = "user", content = "Hi! Who are you?" },
+});
+ulong reply = LanguageModels.StartReply(model, messages, grammar, maxTokens: 200, temperature: 0.7f);
+
+// Later, on any thread:
+if (LanguageModels.GetReplyState(reply) == ReplyState.Done)
+{
+    string text = LanguageModels.ReplyText(reply);
+    LanguageModels.ReleaseReply(reply);
+}
+```
+
+Replies to one model run one at a time, in the order they were started. `ReplyText` grows as the reply is written, so a script can show it as it comes; it is complete once the state is `Done`. A reply stops at the model's end of turn, when its grammar is complete, or after `maxTokens` (0 for 256).
+
+A request the model cannot take still gets a reply id, of a reply that is `Failed` at once with the reason in `ReplyError`: messages that are not such an array, a grammar that does not parse, or a prompt that with `maxTokens` does not fit the context.
+
+## Hold replies to a format
+
+`grammar` is a [GBNF](https://github.com/ggml-org/llama.cpp/blob/master/grammars/README.md) grammar with a `root` rule. Every token the model writes must keep the reply inside it, so a reply always parses:
+
+```text title="A reply that is always {\"say\": \"...\"}"
+root ::= "{\"say\":\"" [^"\\]{1,200} "\"}"
+```
+
+An empty grammar leaves the model free.
+
+## Keep it quick
+
+On a CPU, reading the prompt is the slow part: a small model reads a few dozen tokens a second on four threads. A model keeps what it last read, so a reply whose messages start the same as the last one's re-reads only what is new. Keep the system prompt the same from turn to turn, and add turns at the end. `ReplyInfo` reports `prompt_tokens`, how many of them were `cached_tokens`, `generated_tokens`, and the milliseconds spent reading the prompt and writing the reply.
+
+## Where it runs
+
+Models run on the CPU. x86-64 builds use AVX2, FMA and F16C (processors from about 2013 on). The desktop Players carry it; the Linux build is the one tested so far. On the web and mobile Players there are no on-device models yet: `OpenModel` returns 0 and `ModelError` says so.
+
+`CloseModel` cancels the model's replies, forgets them, and frees the model's memory once its worker stops.

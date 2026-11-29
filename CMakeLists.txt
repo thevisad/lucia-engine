@@ -1194,6 +1194,7 @@ if(EMSCRIPTEN)
     add_subdirectory(Engine/Modules/AssetDatabase)
     add_subdirectory(Engine/Modules/AssetRuntime)
     add_subdirectory(Engine/Modules/Audio)
+    add_subdirectory(Engine/Modules/LanguageModel)
     add_subdirectory(Engine/Modules/Input)
     add_subdirectory(Engine/Modules/Physics)
     add_subdirectory(Engine/Modules/PhysicsECS)
@@ -1305,6 +1306,7 @@ add_subdirectory(Engine/Modules/AssetDatabase)  # Git-friendly authoritative ass
 add_subdirectory(Engine/Modules/AssetRuntime)   # Runtime asset services (managers/graph/tasks/streaming)
 
 add_subdirectory(Engine/Modules/Audio)          # Audio system module (miniaudio backend)
+add_subdirectory(Engine/Modules/LanguageModel)  # On-device language models (llama.cpp)
 
 add_subdirectory(Engine/Modules/Input)          # Input system module
 
