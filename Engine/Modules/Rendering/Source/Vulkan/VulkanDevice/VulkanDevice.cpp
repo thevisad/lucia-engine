@@ -2819,7 +2819,21 @@ bool VulkanDevice::CreateLogicalDevice()
         dbQry.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
         dbQry.pNext = &supportedDescBuffer;
         vkGetPhysicalDeviceFeatures2(m_PhysicalDevice, &dbQry);
-        if (supportedDescBuffer.descriptorBuffer == VK_TRUE)
+        VkPhysicalDeviceDescriptorBufferPropertiesEXT descBufferLimits{};
+        descBufferLimits.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_BUFFER_PROPERTIES_EXT;
+        VkPhysicalDeviceProperties2 dbLimitsQry{};
+        dbLimitsQry.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+        dbLimitsQry.pNext = &descBufferLimits;
+        vkGetPhysicalDeviceProperties2(m_PhysicalDevice, &dbLimitsQry);
+        const bool enoughBindings = AutoUsesDescriptorBuffers(descBufferLimits.maxResourceDescriptorBufferBindings);
+        if (supportedDescBuffer.descriptorBuffer == VK_TRUE && !enoughBindings)
+        {
+            Logger::Log::Info("VulkanDevice: descriptor buffers left off: the device binds at most {} resource "
+                              "descriptor buffers per command buffer and the descriptor-buffer path needs {}; "
+                              "descriptor pools serve every layout",
+                              descBufferLimits.maxResourceDescriptorBufferBindings, kMinResourceDescriptorBufferBindings);
+        }
+        if (supportedDescBuffer.descriptorBuffer == VK_TRUE && enoughBindings)
         {
             // Enable only the core feature bit; capture-replay / layout-ignored / push are
             // opt-in by device and can be toggled on in later phases if needed.

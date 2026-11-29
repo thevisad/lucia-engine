@@ -1090,7 +1090,8 @@ void VulkanCommandList::BindDescriptorSet(uint32_t set, DescriptorSetHandle desc
         if (!found)
         {
             // vkCmdBindDescriptorBuffersEXT must not bind more than
-            // maxResourceDescriptorBufferBindings buffers (spec floor 3, desktop ~8);
+            // maxResourceDescriptorBufferBindings buffers (spec floor 1, desktop ~8; a device under
+            // kMinResourceDescriptorBufferBindings keeps descriptor buffers off);
             // an over-count bind is itself a device-lost. The descriptor-buffer pool
             // spills a new VkBuffer per region overflow with no block cap — from either
             // the persistent or a per-frame region — so a heavy command buffer could in
@@ -1100,7 +1101,7 @@ void VulkanCommandList::BindDescriptorSet(uint32_t set, DescriptorSetHandle desc
             // fires is to stop the pool spilling; its own overflow warning names the
             // exhausted region and the remedy that fits it, which differs per region.
             const uint32_t deviceMax = m_Device->GetMaxResourceDescriptorBufferBindings();
-            const uint32_t maxBindings = deviceMax != 0u ? deviceMax : 3u; // spec floor if unqueried
+            const uint32_t maxBindings = deviceMax != 0u ? deviceMax : kMinResourceDescriptorBufferBindings; // unqueried
             if (m_BoundDescriptorBuffers.size() >= maxBindings)
             {
                 Logger::Log::Error(
@@ -1215,7 +1216,8 @@ void VulkanCommandList::BindDescriptorBuffers(const DescriptorBufferBinding* bin
     if (!fp || count == 0 || bindings == nullptr)
         return;
 
-    // Spec minimum for maxResourceDescriptorBufferBindings is 3; most desktop drivers expose 8.
+    // The spec minimum for maxResourceDescriptorBufferBindings is 1 (a device under
+    // kMinResourceDescriptorBufferBindings keeps descriptor buffers off); most desktop drivers expose 8.
     // Cap at 8 defensively and log when a caller exceeds that — silent truncation would
     // produce very confusing draw-call behaviour.
     constexpr uint32_t kMaxBindings = 8;

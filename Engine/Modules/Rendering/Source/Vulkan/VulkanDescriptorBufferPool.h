@@ -48,6 +48,21 @@ namespace GameEngine::Rendering
 
 class VulkanDevice;
 
+/// The resource descriptor buffers a command buffer can bind at once that the descriptor-buffer path needs:
+/// the pool's backing buffer plus a spill block for each region overflow. The bind path refuses a bind past
+/// the device's maxResourceDescriptorBufferBindings and draws with a stale set instead. The Vulkan floor of
+/// that limit is 1 (maxDescriptorBufferBindings has the floor of 3), and Intel's ANV driver reports 1, on
+/// which every spilled set went unbound.
+inline constexpr uint32_t kMinResourceDescriptorBufferBindings = 3;
+
+/// Whether DescriptorBufferMode::Auto takes the descriptor-buffer path on a device whose
+/// VkPhysicalDeviceDescriptorBufferPropertiesEXT::maxResourceDescriptorBufferBindings is `maxResourceBindings`;
+/// otherwise the device uses descriptor pools, which bind each set on its own.
+inline bool AutoUsesDescriptorBuffers(uint32_t maxResourceBindings)
+{
+    return maxResourceBindings >= kMinResourceDescriptorBufferBindings;
+}
+
 struct DescriptorBufferAllocation
 {
     VkBuffer        Buffer     = VK_NULL_HANDLE;   // VkBuffer containing the region.
