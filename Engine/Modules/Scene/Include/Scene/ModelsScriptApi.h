@@ -7,6 +7,7 @@
 
 #include "ECS/ECS.h"
 
+#include <cstdint>
 #include <string_view>
 
 namespace GameEngine::Scene::Script
@@ -20,5 +21,15 @@ namespace GameEngine::Scene::Script
 /// entity. An id that names no asset, an asset that is not a model, and a model that could not be loaded are refused.
 // @ge-script @ge-context
 ECS::EntityHandle Instantiate(ECS::World& world, std::string_view model);
+
+/// Sets the morph target (shape key) named `target` to `weight` on `root` and on every mesh under it, such as the
+/// meshes of an instance Instantiate made, and returns how many targets it set: 0 when no mesh there has a target of
+/// that name. A face's viseme and expression targets usually span several meshes (lips, teeth, tongue), and all of
+/// them move together. The weight is usually 0..1 and holds until it is set again. A clip writes the targets it
+/// animates on every frame it plays, so set the targets your clips leave alone (a face's visemes while the clips
+/// blink its eyes). A weight that is not a finite number, an empty name and an entity that does not exist are
+/// refused.
+// @ge-script @ge-context
+std::int32_t SetMorphWeight(ECS::World& world, ECS::EntityHandle root, std::string_view target, float weight);
 
 } // namespace GameEngine::Scene::Script

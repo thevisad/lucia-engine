@@ -121,6 +121,10 @@ std::int32_t FindHits(Mathematics::Vector3 origin, std::span<Hit> found, float m
 // @ge-script
 std::int32_t GetWeights(Voice voice, std::span<float> weights);
 
+/// The directions the voices are heard from; the number of directions there are.
+// @ge-script
+std::int32_t GetDirections(std::span<Mathematics::Vector3> directions);
+
 } // namespace GameEngine::Kinds::Script
 
 namespace GameEngine::Kinds

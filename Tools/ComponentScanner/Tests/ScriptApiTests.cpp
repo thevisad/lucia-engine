@@ -142,7 +142,7 @@ TEST(ScriptApi, DescribesEveryKindOfTheTableOneFilePerModule)
     EXPECT_EQ(0, exitCode) << err.str();
     EXPECT_EQ(JsonFiles(kFixture / "Expected"), JsonFiles(apiDir));
     EXPECT_NE(std::string::npos,
-              out.str().find("ComponentScanner.api modules=5 functions=15 records=6 enums=1 handles=2 events=1 refused=0"));
+              out.str().find("ComponentScanner.api modules=5 functions=16 records=6 enums=1 handles=2 events=1 refused=0"));
 }
 
 TEST_P(ScriptApiRefusal, NamesTheLineAndTheFixAndWritesNothing)

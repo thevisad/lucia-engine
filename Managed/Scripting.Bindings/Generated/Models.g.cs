@@ -15,8 +15,9 @@ namespace GameEngine.Scripting
     /// </summary>
     public static unsafe partial class Models
     {
-        private static readonly BindingTable s_Table = BindingTable.Acquire("Models", 0xD05CEB19DC885D7DUL, 1);
+        private static readonly BindingTable s_Table = BindingTable.Acquire("Models", 0x9F5B9E44D71FB3ABUL, 2);
         private static readonly delegate* unmanaged[Cdecl]<byte*, int, uint*, int> s_Instantiate = (delegate* unmanaged[Cdecl]<byte*, int, uint*, int>)s_Table[0];
+        private static readonly delegate* unmanaged[Cdecl]<uint, byte*, int, float, int*, int> s_SetMorphWeight = (delegate* unmanaged[Cdecl]<uint, byte*, int, float, int*, int>)s_Table[1];
 
         /// <summary>
         /// Puts an instance of the model `model` into the world at its origin and returns the instance's root entity. `model` is a glTF or GLB asset's id, as Assets.Find gives it. The root is the model itself for a single mesh its node does not move, else a parent with a child for each mesh, skinned as the file is; an animated model's root carries the Animator that plays its clips by name. The first call starts loading the model, and every call returns no entity until it has loaded: call it again on a later frame. A host without a renderer, such as a headless run, returns no entity. An id that names no asset, an asset that is not a model, and a model that could not be loaded are refused.
@@ -41,5 +42,58 @@ namespace GameEngine.Scripting
                 modelUtf8.Dispose();
             }
         }
+
+        /// <summary>
+        /// The Models script API of one entity: `entity.Models`.
+        /// </summary>
+        public readonly struct View
+        {
+            private readonly Entity m_Entity;
+
+            internal View(Entity entity)
+            {
+                m_Entity = entity;
+            }
+
+            /// <summary>
+            /// The entity this view reads and changes.
+            /// </summary>
+            public Entity Entity => m_Entity;
+
+            /// <summary>
+            /// Sets the morph target (shape key) named `target` to `weight` on `root` and on every mesh under it, such as the meshes of an instance Instantiate made, and returns how many targets it set: 0 when no mesh there has a target of that name. A face's viseme and expression targets usually span several meshes (lips, teeth, tongue), and all of them move together. The weight is usually 0..1 and holds until it is set again. A clip writes the targets it animates on every frame it plays, so set the targets your clips leave alone (a face's visemes while the clips blink its eyes). A weight that is not a finite number, an empty name and an entity that does not exist are refused.
+            /// </summary>
+            /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
+            public int SetMorphWeight(string target, float weight)
+            {
+                ArgumentNullException.ThrowIfNull(target);
+                ScriptText.In targetUtf8 = new ScriptText.In(target, stackalloc byte[ScriptText.StackBytes]);
+                try
+                {
+                    int result = default;
+                    int code;
+                    fixed (byte* targetPointer = targetUtf8.Bytes)
+                        code = s_SetMorphWeight(m_Entity.Id, targetPointer, targetUtf8.Bytes.Length, weight, &result);
+                    if (code != 0 && code != BindingErrors.NotInitialized)
+                        BindingErrors.Throw(code, "Models.SetMorphWeight");
+                    return result;
+                }
+                finally
+                {
+                    targetUtf8.Dispose();
+                }
+            }
+        }
+    }
+}
+
+namespace GameEngine
+{
+    public readonly partial struct Entity
+    {
+        /// <summary>
+        /// The Models script API of this entity.
+        /// </summary>
+        public global::GameEngine.Scripting.Models.View Models => new global::GameEngine.Scripting.Models.View(this);
     }
 }

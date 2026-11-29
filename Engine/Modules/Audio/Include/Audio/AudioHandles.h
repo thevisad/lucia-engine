@@ -73,9 +73,13 @@ struct AudioEmitterTag
 struct AudioClipTag
 {
 };
+struct AudioStreamTag
+{
+};
 
 using AudioEmitterHandle = StrongHandle<AudioEmitterTag>;
 using AudioClipHandle = StrongHandle<AudioClipTag>;
+using AudioStreamHandle = StrongHandle<AudioStreamTag>;
 
 static_assert(sizeof(AudioEmitterHandle) == sizeof(Handle), "AudioEmitterHandle must be zero-overhead");
 static_assert(std::is_trivially_copyable_v<AudioEmitterHandle>, "AudioEmitterHandle must be trivially copyable");

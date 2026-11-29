@@ -1,5 +1,7 @@
 #include "BindingRules.h"
 
+#include "ApiKindResolver.h"
+
 #include <cctype>
 
 namespace GameEngine::ComponentScanner::BindingRules
@@ -59,22 +61,35 @@ void RefuseKind(std::vector<ApiRefusal>& refusals, const ApiSource& source, cons
                         std::string(kUnsupportedFix)});
 }
 
-// A span parameter: emitted when the function writes it (a span of results) and its element is a
-// record or an entity, whose bytes the C# element type lays out the same.
+// The element kinds of a span of numbers: the fixed-width integers, float and double, whose C# types
+// (sbyte .. ulong, float, double) have the same bytes.
+bool IsNumber(ApiKind kind)
+{
+    return ApiKindResolver::IsInteger(kind) || kind == ApiKind::Float || kind == ApiKind::Double;
+}
+
+// A span parameter: emitted when its element is a number, in either direction, and when the function
+// writes it (a span of results) and its element is a record or an entity, whose bytes the C# element
+// type lays out the same.
 void RefuseSpan(std::vector<ApiRefusal>& refusals, const ApiSource& source, const ApiParam& param)
 {
+    const ApiKind element = param.Type.Element.front().Kind;
+    if (IsNumber(element))
+        return;
     if (!param.Out)
     {
-        RefuseKind(refusals, source, param.Type, "parameter `" + param.Name + "`");
+        refusals.push_back({source.File, source.Line,
+                            "the binding generators emit a span in of numbers only (parameter `" + param.Name + "` holds " +
+                                std::string(ApiKindName(element)) + ")",
+                            "take a span of fixed-width integers, float or double, or pass one value per call"});
         return;
     }
-    const ApiKind element = param.Type.Element.front().Kind;
     if (element == ApiKind::Record || element == ApiKind::Entity)
         return;
     refusals.push_back({source.File, source.Line,
-                        "the binding generators emit a span of results of records or entities only (parameter `" + param.Name +
-                            "` holds " + std::string(ApiKindName(element)) + ")",
-                        "write the results as a marked record, or as entities"});
+                        "the binding generators emit a span of results of records, entities or numbers only (parameter `" +
+                            param.Name + "` holds " + std::string(ApiKindName(element)) + ")",
+                        "write the results as a marked record, as entities, or as fixed-width integers, float or double"});
 }
 
 std::string IntegerType(ApiKind kind)
@@ -290,9 +305,11 @@ std::string FunctionLabel(const ApiModule& module, std::string_view name)
 std::vector<NativeParameter> NativeParameters(const ApiParam& param, const Index& index)
 {
     if (param.Type.Kind == ApiKind::String)
-        return {{"const char*", param.Name}, {"std::int32_t", TextLength(param.Name)}};
-    if (param.Type.Kind == ApiKind::Span)
+        return {{"const char*", param.Name}, {"std::int32_t", Length(param.Name)}};
+    if (IsSpanOut(param))
         return {{NativeValueType(param.Type.Element.front(), index) + "*", param.Name}, {"std::int32_t", Capacity(param.Name)}};
+    if (IsSpanIn(param))
+        return {{"const " + NativeValueType(param.Type.Element.front(), index) + "*", param.Name}, {"std::int32_t", Length(param.Name)}};
     return {{param.Out ? NativeOutType(param.Type, index) : NativeInType(param.Type, index), param.Name}};
 }
 
@@ -301,11 +318,11 @@ std::vector<NativeParameter> NativeResultParameters(const ApiType& returns, cons
     if (returns.Kind == ApiKind::Void)
         return {};
     if (returns.Kind == ApiKind::String)
-        return {{"char*", "outResult"}, {"std::int32_t", Capacity("outResult")}, {"std::int32_t*", TextLength("outResult")}};
+        return {{"char*", "outResult"}, {"std::int32_t", Capacity("outResult")}, {"std::int32_t*", Length("outResult")}};
     return {{NativeOutType(returns, index), "outResult"}};
 }
 
-std::string TextLength(std::string_view name)
+std::string Length(std::string_view name)
 {
     return std::string(name) + "Length";
 }
@@ -318,6 +335,11 @@ std::string Capacity(std::string_view name)
 bool IsSpanOut(const ApiParam& param)
 {
     return param.Out && param.Type.Kind == ApiKind::Span;
+}
+
+bool IsSpanIn(const ApiParam& param)
+{
+    return !param.Out && param.Type.Kind == ApiKind::Span;
 }
 
 bool HasText(const ApiFunction& function)
@@ -471,6 +493,13 @@ std::string CSharpPublicType(const ApiType& type, const Index& index)
     if (const std::string integer = CSharpInteger(type.Kind); !integer.empty())
         return integer;
     return std::string(CSharpMath(type.Kind));
+}
+
+std::string CSharpParameterType(const ApiParam& param, const Index& index)
+{
+    if (IsSpanIn(param))
+        return "ReadOnlySpan<" + CSharpPublicType(param.Type.Element.front(), index) + ">";
+    return CSharpPublicType(param.Type, index);
 }
 
 std::string CSharpInType(const ApiType& type, const Index& index)

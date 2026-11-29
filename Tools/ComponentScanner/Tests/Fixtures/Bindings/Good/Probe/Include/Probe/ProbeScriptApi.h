@@ -144,6 +144,14 @@ std::int32_t ListHits(ProbeSystem& probe, Mathematics::Vector3 origin, std::span
 // @ge-script @ge-context
 ColorLinear SwapTint(ProbeSystem& probe, ColorLinear tint);
 
+/// Keeps a copy of `samples` as the probe's samples.
+// @ge-script @ge-context
+void KeepSamples(ProbeSystem& probe, std::span<const float> samples);
+
+/// Writes the probe's samples into `samples`, and answers how many there are.
+// @ge-script @ge-context
+std::int32_t ListSamples(ProbeSystem& probe, std::span<float> samples);
+
 /// Calls the handler when the entity touches another.
 // @ge-script-event PhysicsStep
 SubscriptionId SubscribeTouched(ECS::EntityHandle scope, ScriptCallback<Touch> callback);

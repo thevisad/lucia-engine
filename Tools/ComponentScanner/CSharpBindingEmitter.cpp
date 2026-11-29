@@ -144,7 +144,7 @@ std::string Signature(const ApiFunction& function, const Index& index, bool memb
             text += CSharpPublicType(param->Type, index) + "? " + CSharpParameter(param->Name) + " = null";
             continue;
         }
-        text += CSharpPublicType(param->Type, index) + " " + CSharpParameter(param->Name);
+        text += CSharpParameterType(*param, index) + " " + CSharpParameter(param->Name);
         if (param->Default)
             text += " = " + (param->Default->ConstantId ? CSharpConstantReference(*param->Default->ConstantId, index)
                                                          : CSharpLiteral(param->Type, param->Default->Literal, index));
@@ -162,13 +162,13 @@ std::string NameOf(const ApiParam& param, const Names& names)
     return it != names.end() ? it->second : CSharpParameter(param.Name);
 }
 
-// The pointer a span of results passes for the call ("hitsPointer").
+// The pointer a span passes for the call ("hitsPointer").
 std::string SpanPointer(const std::string& name)
 {
     return name + "Pointer";
 }
 
-// The fixed statement that pins a span of results for the call.
+// The fixed statement that pins a span for the call: a span in or a span of results.
 std::string SpanFixed(const ApiParam& param, const Index& index, const Names& names)
 {
     return "fixed (" + CSharpPublicType(param.Type.Element.front(), index) + "* " + SpanPointer(param.Name) + " = " +
@@ -178,7 +178,7 @@ std::string SpanFixed(const ApiParam& param, const Index& index, const Names& na
 std::string ArgumentFor(const ApiParam& param, const Names& names)
 {
     const std::string name = NameOf(param, names);
-    if (IsSpanOut(param))
+    if (param.Type.Kind == ApiKind::Span)
         return SpanPointer(param.Name) + ", " + name + ".Length";
     if (param.Out || IsRecordDefault(param))
         return "&" + Local(param);
@@ -280,7 +280,7 @@ void EmitTextBody(std::string& out, const ApiModule& module, const ApiFunction& 
     for (const std::string& text : texts)
         out += inner + "fixed (byte* " + TextPointer(text) + " = " + TextLocal(text) + ".Bytes)\n";
     for (const ApiParam& param : function.Params)
-        if (IsSpanOut(param))
+        if (param.Type.Kind == ApiKind::Span)
             out += inner + SpanFixed(param, index, names) + "\n";
     out += inner + "    code = " + CSharpPointerField(function.Name) + "(" + arguments + ");\n";
     out += inner + "if (code != 0 && code != BindingErrors.NotInitialized)\n" + inner + "    BindingErrors.Throw(code, \"" +
@@ -301,7 +301,7 @@ void EmitTextBody(std::string& out, const ApiModule& module, const ApiFunction& 
 }
 
 // The statements of a call: the locals, the call through the table (inside the fixed statements that pin
-// each span of results), the error mapping, the out values and the return.
+// each span), the error mapping, the out values and the return.
 void EmitBody(std::string& out, const ApiModule& module, const ApiFunction& function, const Index& index, std::string_view indent,
               const Names& names)
 {
@@ -329,7 +329,7 @@ void EmitBody(std::string& out, const ApiModule& module, const ApiFunction& func
     }
     std::string pins;
     for (const ApiParam& param : function.Params)
-        if (IsSpanOut(param))
+        if (param.Type.Kind == ApiKind::Span)
             pins += pad + SpanFixed(param, index, names) + "\n";
     if (pins.empty())
         out += pad + "int code = " + CSharpPointerField(function.Name) + "(" + arguments + ");\n";
