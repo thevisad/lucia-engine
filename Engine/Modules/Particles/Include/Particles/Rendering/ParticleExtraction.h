@@ -7,6 +7,7 @@ namespace GameEngine::ECS { class World; }
 namespace GameEngine::Particles { struct ParticleWorldState; }
 namespace GameEngine::Engine::Renderer
 {
+class Material;
 class RenderServices;
 struct ForwardEmitContext;
 }
@@ -23,6 +24,11 @@ struct ParticleExtractionStats
     /// Wall time of the particle simulation system's last update, in milliseconds.
     float32 SimulationMs = 0.0f;
 };
+
+/// Whether a map the particle surface samples is assigned but not resident: its load is pending, or it failed. Such a
+/// slot samples its 1x1 default, white for the sheet, so an emitter draws nothing until every map it names has arrived
+/// rather than flash white quads where a new texture is still loading. An emitter whose map failed stays hidden.
+bool ParticleMapsAwaited(const Engine::Renderer::Material& material);
 
 /// Extracts compact particle snapshots and sorts draw runs separately for each view. The
 /// scheduled simulation owns particle state independently of cameras.
