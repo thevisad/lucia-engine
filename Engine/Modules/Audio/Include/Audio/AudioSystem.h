@@ -9,6 +9,8 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace GameEngine
 {
@@ -146,13 +148,58 @@ public:
     /** Capture final mixed output PCM from the audio device callback. Pass nullptr to disable. */
     void SetOutputCaptureCallback(OutputCaptureCallback callback);
 
+    // Streamed voices: sound the game pushes as it arrives, such as speech from a network stream.
+    // Each is a 2D voice on its bus that plays what is queued and plays silence when nothing is, so
+    // pushing late never ends it. Pushing is the game thread's; the audio thread reads. Game thread
+    // only, like Play*/Stop; invalid or stale handles are no-ops (and read 0).
+    //
+    // Invalid handle when the system is not initialized, the options are out of range, or every
+    // stream slot is taken.
+    AudioStreamHandle CreateStream(const StreamOptions& options);
+    // Queues interleaved samples (frames * channels values) and returns how many frames fitted:
+    // fewer than given when the queue is full (StreamOptions::capacitySeconds).
+    std::uint32_t PushStream(AudioStreamHandle stream, const std::int16_t* samples, std::uint32_t frames);
+    std::uint32_t PushStream(AudioStreamHandle stream, const float* samples, std::uint32_t frames);
+    // Frames, at the stream's own rate, that have gone into the mix since it was created: the clock to
+    // time anything to what is heard by (add GetOutputLatencyMs for the device's own delay).
+    // Cleared frames never count.
+    std::uint64_t GetStreamPlayedFrames(AudioStreamHandle stream) const;
+    // Frames queued and not yet played.
+    std::uint32_t GetStreamQueuedFrames(AudioStreamHandle stream) const;
+    // Drops everything queued (when the listener interrupts); playback goes on with what comes next.
+    void ClearStream(AudioStreamHandle stream);
+    void SetStreamVolume(AudioStreamHandle stream, float linearVolume);
+    void DestroyStream(AudioStreamHandle stream);
+    std::size_t GetStreamCount() const;
+
+    // The microphone: one capture device at a time. Under AudioOutput::Silent it runs on miniaudio's
+    // null backend, which captures silence on the device clock, so it works without hardware.
+    // Reading is the game thread's; the audio thread writes. What is not read within
+    // CaptureOptions::bufferSeconds is dropped and counted (GetCaptureDroppedFrames).
+    //
+    // False, with the reason in the log, when no input device opens (none, no permission) or the options
+    // are out of range. Opening again closes the previous device first.
+    bool OpenCapture(const CaptureOptions& options);
+    void CloseCapture();
+    bool IsCaptureOpen() const;
+    // Copies up to maxFrames captured frames (interleaved, the channels asked for) and returns how many.
+    std::uint32_t ReadCapture(std::int16_t* samples, std::uint32_t maxFrames);
+    std::uint32_t GetCaptureAvailableFrames() const;
+    std::uint64_t GetCaptureDroppedFrames() const;
+    // The names of the input devices (capture-capable), the default first; empty when there are none.
+    std::vector<std::string> ListCaptureDevices() const;
+
 private:
     class MiniaudioBackend;
+    class StreamTable;
+    class Capture;
     struct Impl;
 
     AssetManager* m_Assets = nullptr; // not owned
     std::unique_ptr<MiniaudioBackend> m_Backend;
     std::unique_ptr<Impl> m_Impl;
+    std::unique_ptr<StreamTable> m_Streams;
+    std::unique_ptr<Capture> m_Capture;
     AudioSystemConfig m_Config{};
     bool m_Initialized = false;
     bool m_MasterMuted = false;
