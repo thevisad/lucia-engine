@@ -646,6 +646,7 @@ target_include_directories(Engine PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Source")
 target_sources(Engine PRIVATE
     Source/Engine/Rendering/Systems/LensFlareExtractionSystem.cpp
     Source/Engine/Rendering/ModelEntityFactory.cpp
+    Source/Engine/Rendering/ModelsScriptApi.cpp
     Source/Engine/Rendering/MeshNameRegistry.cpp
     Source/Engine/Rendering/ModelRenderSetup.cpp
     Source/Engine/Rendering/SceneBuildPump.cpp
@@ -3220,6 +3221,29 @@ endif()
 			    add_dependencies(RuntimeHostTests CompileShaderPkgs)
 			    add_test(NAME RuntimeHostTests COMMAND $<TARGET_FILE:RuntimeHostTests>)
 			    set_tests_properties(RuntimeHostTests PROPERTIES
+			        WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+			endif()
+
+			# Engine tests: the Models script API through its generated table, on a host with a renderer and a headless one.
+			if(TARGET GameEngine.Native AND (GTest_FOUND OR TARGET GTest::gtest))
+			    add_executable(ModelsScriptApiTests
+			        Tests/ModelsScriptApiTests.cpp
+			        ${CMAKE_SOURCE_DIR}/Tests/EngineShutdownTestEnvironment.cpp
+			        )
+			    target_link_libraries(ModelsScriptApiTests PRIVATE Engine GameEngine.Native GTest::gtest GTest::gtest_main)
+			    target_include_directories(ModelsScriptApiTests PRIVATE ${CMAKE_SOURCE_DIR}/Tests) # ScopedPlatformCacheRoot.h
+			    target_compile_definitions(ModelsScriptApiTests PRIVATE ENGINE_TEST_BUILD_DIR="${CMAKE_BINARY_DIR}"
+			        GE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+			    set_target_properties(ModelsScriptApiTests PROPERTIES
+			        CXX_STANDARD 20
+			        CXX_STANDARD_REQUIRED ON
+			        FOLDER "Engine/Tests"
+			    )
+			    ge_set_output_tests(ModelsScriptApiTests)
+			    ge_stage_runtime_dependencies(ModelsScriptApiTests)
+			    add_dependencies(ModelsScriptApiTests CompileShaderPkgs)
+			    add_test(NAME ModelsScriptApiTests COMMAND $<TARGET_FILE:ModelsScriptApiTests>)
+			    set_tests_properties(ModelsScriptApiTests PROPERTIES
 			        WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 			endif()
 

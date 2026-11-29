@@ -1,6 +1,6 @@
 ---
 title: Assets from scripts
-description: Find an asset's id by its path, and mount a folder of files the game gets while it runs, such as downloads, so they become assets that components can use.
+description: Find an asset's id by its path, mount a folder of files the game gets while it runs, such as downloads, so they become assets that components can use, and put a model into the world.
 ---
 
 A component names an asset by its id: a `MeshRenderer`'s mesh, a `ParticleRenderer`'s texture, an `AudioEmitter`'s clip. A scene file names assets by path, and the engine resolves the paths when it loads the scene. The `Assets` script API does the same for a script, and it adds folders the game fills while it runs.
@@ -9,6 +9,7 @@ A component names an asset by its id: a `MeshRenderer`'s mesh, a `ParticleRender
 |---|---|
 | `Assets.Find(path)` | The id of the asset at `path` as text, or the empty string when there is none. |
 | `Assets.Mount(alias, folder)` | Adds `folder`, an absolute path, as the asset source `alias`. Returns false when it cannot. |
+| `Models.Instantiate(model)` | Puts an instance of the glTF or GLB model with the id `model` into the world, and returns its root entity once the model has loaded. |
 
 ## Find an asset by its path
 
@@ -45,3 +46,33 @@ string sheet = Assets.Find("downloads:job_1/hearts_8x8.png");
 The alias is letters, digits, `-` and `_`, and it is not case-sensitive. Mounting the same folder under the same alias again returns true. `Mount` returns false, and logs the reason, when the folder is not an absolute path to a folder that exists, when the alias already names another folder, and when the folder is inside a mounted source or holds one. A mounted source resolves after the project and the editor's content: a project asset of the same name wins.
 
 Both calls run on the main thread.
+
+## Put a model into the world
+
+A `MeshRenderer` draws one mesh of a model. A character is usually several meshes (a body, a face, hair) over one skeleton, with its clips in the same file. `Models.Instantiate` builds a model's entities the way the editor does when you drop the model into a scene:
+
+- A model of one mesh is one entity, unless its node is moved or turned in the file.
+- Otherwise the root is a parent, with a child entity for each mesh. Skinned meshes are skinned as the file says.
+- An animated model's root carries the `Animator` that plays its clips. `AnimatorApi.PlayState` and `AnimatorApi.CrossFadeSeconds` play a clip by its name in the file.
+
+The instance stands at the world's origin. Move or turn it through the root's `Transform`. Each call puts another instance into the world.
+
+The first call starts loading the model. Until the model has loaded, every call returns `Entity.None`, so call it again on a later frame:
+
+```csharp title="Show a character and play one of its clips"
+string character = "";
+Entity pet = Entity.None;
+
+public override void OnCreate() => character = Assets.Find("Characters/pet.glb");
+
+public override void OnUpdate(float deltaTime)
+{
+    if (pet.IsValid || character.Length == 0)
+        return;
+    pet = Models.Instantiate(character);
+    if (pet.IsValid)
+        AnimatorApi.CrossFadeSeconds(World, pet.Id, "wave", 0);
+}
+```
+
+A host without a renderer, such as a headless run, returns `Entity.None` every time. `Instantiate` throws an `EngineCallException` for an id that names no asset, for an asset that is not a model, and for a model that could not be loaded; the log says why. It runs on the main thread.
