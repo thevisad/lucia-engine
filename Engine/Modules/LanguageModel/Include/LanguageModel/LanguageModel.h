@@ -21,6 +21,10 @@ struct ModelOptions
     float adapterScale = 1.0f;
     std::uint32_t contextTokens = 4096;
     std::uint32_t threads = 0;     // 0: half the hardware threads, 1..8
+    // Run the model on a dedicated GPU when there is one with room for it (llama.cpp's Vulkan backend, any vendor), else
+    // on the CPU. An integrated GPU is never used: it writes more slowly than the CPU. GE_LANGUAGE_MODEL_GPU=0 in the
+    // environment keeps every model on the CPU.
+    bool gpu = true;
 };
 
 struct Message

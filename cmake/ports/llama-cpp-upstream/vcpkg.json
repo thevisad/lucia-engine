@@ -1,7 +1,7 @@
 {
   "name": "llama-cpp-upstream",
   "version-string": "b8189",
-  "description": "Pinned llama.cpp (libllama and ggml, CPU) for GameEngine's LanguageModel module: on-device language models in GGUF with LoRA adapters and grammar-constrained sampling.",
+  "description": "Pinned llama.cpp (libllama and ggml: CPU, and Vulkan on Linux and Windows) for GameEngine's LanguageModel module: on-device language models in GGUF with LoRA adapters and grammar-constrained sampling, on the GPU where there is one.",
   "homepage": "https://github.com/ggml-org/llama.cpp",
   "license": "MIT",
   "dependencies": [
@@ -12,7 +12,16 @@
     {
       "name": "vcpkg-cmake-config",
       "host": true
+    },
+    {
+      "name": "vulkan",
+      "platform": "linux | windows"
+    },
+    {
+      "name": "shaderc",
+      "host": true,
+      "platform": "linux | windows"
     }
   ],
-  "port-version": 1
+  "port-version": 2
 }
