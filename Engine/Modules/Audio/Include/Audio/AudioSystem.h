@@ -193,10 +193,23 @@ public:
     // The names of the input devices (capture-capable), the default first; empty when there are none.
     std::vector<std::string> ListCaptureDevices() const;
 
+    // Other captures, beside the microphone and each other, each with its own device and buffer: another input device
+    // (CaptureOptions::device), or what this computer plays (CaptureSource::Playback). OpenCaptureStream returns its id,
+    // or 0 with the reason in the log when nothing opens. The other calls take that id; an unknown or closed one reads
+    // nothing. Any thread; one reader per capture.
+    std::uint64_t OpenCaptureStream(const CaptureOptions& options);
+    void CloseCaptureStream(std::uint64_t capture);
+    std::uint32_t ReadCaptureStream(std::uint64_t capture, std::int16_t* samples, std::uint32_t maxFrames);
+    std::uint32_t GetCaptureStreamAvailableFrames(std::uint64_t capture) const;
+    std::uint32_t GetCaptureStreamChannels(std::uint64_t capture) const;
+    std::uint64_t GetCaptureStreamDroppedFrames(std::uint64_t capture) const;
+    std::size_t GetCaptureStreamCount() const;
+
 private:
     class MiniaudioBackend;
     class StreamTable;
     class Capture;
+    class CaptureTable;
     struct Impl;
 
     AssetManager* m_Assets = nullptr; // not owned
@@ -204,6 +217,7 @@ private:
     std::unique_ptr<Impl> m_Impl;
     std::unique_ptr<StreamTable> m_Streams;
     std::unique_ptr<Capture> m_Capture;
+    std::unique_ptr<CaptureTable> m_CaptureStreams;
     AudioSystemConfig m_Config{};
     bool m_Initialized = false;
     bool m_MasterMuted = false;

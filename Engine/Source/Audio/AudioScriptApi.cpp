@@ -127,6 +127,60 @@ bool IsMicrophoneOpen()
     return audio != nullptr && audio->IsCaptureOpen();
 }
 
+std::uint64_t OpenCapture(std::uint32_t sampleRate, std::uint32_t channels, std::string_view device)
+{
+    AudioSystem* audio = System();
+    if (audio == nullptr)
+        return 0;
+    CaptureOptions options{};
+    options.sampleRate = sampleRate;
+    options.channels = channels;
+    options.device = std::string(device);
+    return audio->OpenCaptureStream(options);
+}
+
+std::uint64_t OpenPlaybackCapture(std::uint32_t sampleRate, std::uint32_t channels)
+{
+    AudioSystem* audio = System();
+    if (audio == nullptr)
+        return 0;
+    CaptureOptions options{};
+    options.sampleRate = sampleRate;
+    options.channels = channels;
+    options.source = CaptureSource::Playback;
+    return audio->OpenCaptureStream(options);
+}
+
+std::int32_t ReadCapture(std::uint64_t capture, std::span<std::int16_t> samples)
+{
+    AudioSystem* audio = System();
+    if (audio == nullptr)
+        return 0;
+    const std::uint32_t channels = audio->GetCaptureStreamChannels(capture);
+    if (channels == 0)
+        return 0;
+    const auto frames = static_cast<std::uint32_t>(std::min<std::size_t>(samples.size() / channels, std::numeric_limits<std::int32_t>::max()));
+    return static_cast<std::int32_t>(audio->ReadCaptureStream(capture, samples.data(), frames) * channels);
+}
+
+std::uint32_t CaptureAvailableFrames(std::uint64_t capture)
+{
+    AudioSystem* audio = System();
+    return audio ? audio->GetCaptureStreamAvailableFrames(capture) : 0;
+}
+
+std::uint64_t CaptureDroppedFrames(std::uint64_t capture)
+{
+    AudioSystem* audio = System();
+    return audio ? audio->GetCaptureStreamDroppedFrames(capture) : 0;
+}
+
+void CloseCapture(std::uint64_t capture)
+{
+    if (AudioSystem* audio = System())
+        audio->CloseCaptureStream(capture);
+}
+
 void CloseMicrophone()
 {
     if (AudioSystem* audio = System())

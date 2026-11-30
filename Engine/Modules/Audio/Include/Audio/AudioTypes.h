@@ -122,12 +122,21 @@ struct StreamOptions
 
 /// The microphone: sound captured from an input device, converted to 16-bit samples at the rate and
 /// channel count asked for. See AudioSystem::OpenCapture.
+// What a capture records: an input device (a microphone), or what this computer is playing (its default output's
+// sound, as the system offers it: WASAPI loopback on Windows, the output's monitor source with PulseAudio and PipeWire).
+enum class CaptureSource
+{
+    Input,
+    Playback,
+};
+
 struct CaptureOptions
 {
     std::uint32_t sampleRate = 16000; // 8000..192000
     std::uint32_t channels = 1;       // 1 or 2, interleaved
     float bufferSeconds = 5.0f;       // how much is kept for the game to read, 0.5..60
-    std::string device;               // part of the input device's name; empty for the system default
+    std::string device;               // part of the input device's name; empty for the system default (Input only)
+    CaptureSource source = CaptureSource::Input;
 };
 
 struct PlayOptions
