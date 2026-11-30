@@ -1,0 +1,107 @@
+{
+  "format": 1,
+  "name": "Window",
+  "hash": "0xe516c68fa0b7d120",
+  "constants": [],
+  "enums": [],
+  "events": [],
+  "functions": [
+    {
+      "id": "Window.GetWindowRect",
+      "name": "GetWindowRect",
+      "cpp": "GameEngine::Platform::Script::GetWindowRect",
+      "header": "Platform/WindowScriptApi.h",
+      "line": 26,
+      "doc": "The game window's place and size: its top-left corner and its client area, without the title bar and borders. All zero when the game has no window of its own: a headless run, or play in the editor.",
+      "thread": "main",
+      "returns": {
+        "kind": "Record",
+        "type": "Window.WindowRect"
+      },
+      "params": []
+    },
+    {
+      "id": "Window.GetWorkArea",
+      "name": "GetWorkArea",
+      "cpp": "GameEngine::Platform::Script::GetWorkArea",
+      "header": "Platform/WindowScriptApi.h",
+      "line": 38,
+      "doc": "The work area of the display the game window is on: the desktop that windows may cover, without task bars, docks and panels. Keep a window that grows inside it. All zero when the game has no window of its own.",
+      "thread": "main",
+      "returns": {
+        "kind": "Record",
+        "type": "Window.WindowRect"
+      },
+      "params": []
+    },
+    {
+      "id": "Window.SetWindowRect",
+      "name": "SetWindowRect",
+      "cpp": "GameEngine::Platform::Script::SetWindowRect",
+      "header": "Platform/WindowScriptApi.h",
+      "line": 33,
+      "doc": "Moves and resizes the game window in one call, so the corner stays where it is told while the size changes (a desktop companion grows into a game table and back, its corner anchored). Width and height are the client area's, and the operating system may hold the window to its own limits. Does nothing when the game has no window of its own, or for a width or height that is not positive.",
+      "thread": "main",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "x",
+          "kind": "Int32"
+        },
+        {
+          "name": "y",
+          "kind": "Int32"
+        },
+        {
+          "name": "width",
+          "kind": "Int32"
+        },
+        {
+          "name": "height",
+          "kind": "Int32"
+        }
+      ]
+    }
+  ],
+  "handles": [],
+  "records": [
+    {
+      "id": "Window.WindowRect",
+      "name": "WindowRect",
+      "cpp": "GameEngine::Platform::Script::WindowRect",
+      "header": "Platform/WindowScriptApi.h",
+      "line": 15,
+      "doc": "A rectangle on the desktop, in screen coordinates (the operating system's points: on a display scaled to 200 % a point is two pixels). x and y are the top-left corner; on a desktop of several displays they may be negative.",
+      "size": 16,
+      "align": 4,
+      "fields": [
+        {
+          "name": "x",
+          "kind": "Int32",
+          "offset": 0,
+          "default": "0"
+        },
+        {
+          "name": "y",
+          "kind": "Int32",
+          "offset": 4,
+          "default": "0"
+        },
+        {
+          "name": "width",
+          "kind": "Int32",
+          "offset": 8,
+          "default": "0"
+        },
+        {
+          "name": "height",
+          "kind": "Int32",
+          "offset": 12,
+          "default": "0"
+        }
+      ]
+    }
+  ]
+}

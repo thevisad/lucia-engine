@@ -50,6 +50,9 @@ public:
     /// False when a benchmark ran and could not write its result.
     bool BenchmarkSucceeded() const;
 
+    /// The Player's own window: the game's, for its scripts to move and resize. Null headless.
+    Platform::Window* GetGameWindow() const override;
+
 protected:
     void Update(float64 deltaTime) override;
     void Render() override;

@@ -21,6 +21,7 @@
 namespace GameEngine {
 
 namespace Input { class GamepadEdgeTracker; class GamepadPoller; class InputSystem; }
+namespace Platform { class Window; }
 namespace Audio { enum class AudioOutput : std::uint8_t; }
 
 
@@ -176,6 +177,10 @@ public:
     void RequestExit() { m_ShouldExit = true; }
     // The host can end a game session while keeping its application open.
     virtual void RequestGameExit(int exitCode);
+
+    /// The window the game owns, which its scripts may move and resize (Platform/WindowScriptApi.h): the standalone
+    /// Player's window. Null when the game has none of its own, as in the editor, whose window is not the game's.
+    virtual Platform::Window* GetGameWindow() const { return nullptr; }
 
     /// The process exit code when the application cannot start (a failed Initialize).
     static constexpr int kInitializeFailedExitCode = -1;
