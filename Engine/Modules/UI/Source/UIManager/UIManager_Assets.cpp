@@ -708,12 +708,17 @@ void UIManager::NotifyElementOwnerChanged(UIElement* el)
             continue;
         if (g.IsNull())
         {
-            // Best-effort diagnostics: we could resolve to a concrete file on disk, but it does not
-            // have a registry identity, so AttachStyleToSubtreeFromAssetPath will fail.
-            Logger::Log::Warning("UI: requested subtree style '{}' resolved to '{}' but has no AssetRegistry GUID (style will not attach)",
-                                 p, resolved.string());
+            // Best-effort diagnostics: the path resolved, but the file is missing or has no registry
+            // identity, so AttachStyleToSubtreeFromAssetPath would fail. Once per path: every control
+            // requests its sheet, and a game that builds its buttons again each frame would otherwise
+            // log a line for every button, every frame.
+            if (m_UnattachableSubtreeStylePaths.insert(resolved.string()).second)
+                Logger::Log::Warning("UI: requested subtree style '{}' resolved to '{}' but has no AssetRegistry GUID (style will not attach)",
+                                     p, resolved.string());
             continue;
         }
+        if (!m_UnattachableSubtreeStylePaths.empty())
+            m_UnattachableSubtreeStylePaths.erase(resolved.string());
         if (AttachStyleToSubtreeFromAssetPath(el, stylePath))
         {
             el->AddRequestedSubtreeStyleGuid(g);

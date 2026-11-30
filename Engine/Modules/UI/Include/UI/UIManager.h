@@ -2528,6 +2528,12 @@ public:
     // resolve this frame (drained by the producer via Consume...).
     std::unordered_set<std::string> m_UnresolvedExternalTextureRequests;
 
+    // Resolved paths of requested subtree stylesheets already reported as having no
+    // registry GUID (a control sheet the build did not ship), so the warning comes once
+    // per path rather than once per control. A path leaves the set when its sheet
+    // attaches, so a sheet that goes missing again is reported again.
+    std::unordered_set<std::string> m_UnattachableSubtreeStylePaths;
+
     // Registration names already reported by the format cross-check, so a
     // per-frame re-registration logs its diagnostic once rather than every frame.
     std::unordered_set<std::string> m_TextureSpaceMismatchReported;

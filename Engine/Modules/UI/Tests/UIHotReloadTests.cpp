@@ -20,6 +20,7 @@
 #include "AssetCore/AssetEvents.h"
 
 #include "TestTempDir.h"
+#include "EngineLogCapture.h"
 
 #include <gtest/gtest.h>
 #include <algorithm>
@@ -1915,6 +1916,52 @@ TEST(UIHotReloadTests, ControlSheetLosesEqualSpecificityTieToHostSheetAcrossRelo
     DriveUiRender(ui, rg);
     EXPECT_NEAR(probeRaw->GetLayoutHeight(), 30.0f, 1.0f) << "the rebuilt control sheet does not style the element";
     EXPECT_NEAR(probeRaw->GetLayoutWidth(), 120.0f, 1.0f) << "the rebuilt control sheet won a tie against the host sheet";
+}
+
+// A control sheet the build did not ship (a Player staged without the UI module's control
+// files) cannot attach. Every control requests its sheet, so the warning comes once per path,
+// not once per control: a game that builds its buttons again each frame would otherwise log a
+// line for every button, every frame.
+TEST(UIHotReloadTests, UnshippedControlSheetWarnsOncePerPath)
+{
+    auto dev = MakeHeadlessDevice();
+    if (!dev)
+        GTEST_SKIP() << "No device";
+    UiRgHarness rg(dev.get());
+    UIRegistration::RegisterBuiltInControls();
+    namespace fs = std::filesystem;
+    const TemporaryStyleDirectory root;
+    fs::create_directories(root.Path / "project");
+
+    JobSystem::WorkStealingThreadPool pool(2);
+    AssetManager assets;
+    ASSERT_TRUE(assets.Initialize(root.Path / "project", &pool, root.Path / "state/assets.assetdb",
+                                  root.Path / "state/cache"));
+    assets.WaitForStartupScan();
+
+    UIManager ui(dev.get(), &assets);
+    ui.SetRoot(std::make_unique<UIElement>());
+    const std::string missing = "UI/controls/NotShipped.css";
+    std::vector<std::string> lines;
+    {
+        TestLog::ScopedEngineLogCapture capture(&lines, Logger::LogLevel::Warning);
+        for (int frame = 0; frame < 3; ++frame)
+        {
+            for (int control = 0; control < 4; ++control)
+            {
+                auto probe = std::make_unique<UIElement>();
+                probe->RequestSubtreeStyleAssetPath(missing, std::string(kAssetSourceAliasEditor));
+                ui.GetRootElement()->AddChild(std::move(probe));
+            }
+            ui.Update(0.0f, false);
+            DriveUiRender(ui, rg);
+        }
+        Logger::Log::Flush();
+    }
+    const auto warnings = std::count_if(lines.begin(), lines.end(), [&](const std::string& line) {
+        return line.find(missing) != std::string::npos && line.find("no AssetRegistry GUID") != std::string::npos;
+    });
+    EXPECT_EQ(warnings, 1) << "12 controls requested one missing sheet; it was reported " << warnings << " times";
 }
 
 // Adds `count` rows to the live root of `ui`. Each row requests one shared sheet, so each
