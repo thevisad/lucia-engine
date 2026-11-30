@@ -64,6 +64,51 @@ namespace GameEngine.Scripting
         private static extern int GE_UIElement_SetClass(ulong instanceId,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string className, int on);
 
+        // Runtime UI from scripts: style (UIElementStyleABI.cpp).
+        [DllImport(kLib, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int GE_UIElement_SetDisplay(ulong instanceId, int mode);
+
+        [DllImport(kLib, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int GE_UIElement_SetBackgroundImage(ulong instanceId,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string assetPath);
+
+        [DllImport(kLib, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int GE_UIElement_SetBackgroundColor(ulong instanceId, uint argb, int reset);
+
+        [DllImport(kLib, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int GE_UIElement_SetBackgroundSize(ulong instanceId, int mode, float width,
+            int widthIsPercent, float height, int heightIsPercent);
+
+        [DllImport(kLib, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int GE_UIElement_SetBackgroundPosition(ulong instanceId, float x, int xIsPercent,
+            float y, int yIsPercent, int reset);
+
+        [DllImport(kLib, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int GE_UIElement_SetLength(ulong instanceId, int which, float value, int isPercent,
+            int reset);
+
+        [DllImport(kLib, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int GE_UIElement_SetOpacity(ulong instanceId, float opacity, int reset);
+
+        [DllImport(kLib, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int GE_UIElement_SetEnabled(ulong instanceId, int enabled);
+
+        // Runtime UI from scripts: the tree (UIElementTreeABI.cpp).
+        [DllImport(kLib, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int GE_UIElement_CreateChild(ulong parentInstanceId,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string tagLower, out ulong outInstanceId);
+
+        [DllImport(kLib, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int GE_UIElement_InstantiateLayout(ulong parentInstanceId,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string assetPath);
+
+        [DllImport(kLib, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int GE_UIElement_FindDescendant(ulong rootInstanceId,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string id, out ulong outInstanceId);
+
+        [DllImport(kLib, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int GE_UIElement_ClearChildren(ulong instanceId);
+
         [DllImport(kLib, CallingConvention = CallingConvention.Cdecl)]
         private static extern int GE_UIElement_IsAlive(ulong instanceId, out int outAlive);
 

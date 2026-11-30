@@ -258,9 +258,9 @@ GE_API GE_Result GE_CDECL GE_UIElement_ReleasePointer(uint64_t instanceId)
     }
 }
 
-// Set a Label element's text. GE_Result_NotFound if the handle no longer resolves;
-// GE_Result_InvalidArg if the element is alive but isn't a Label (so the script learns it
-// resolved the wrong id).
+// Set the text a Label or a Button shows. GE_Result_NotFound if the handle no longer resolves;
+// GE_Result_InvalidArg if the element is alive but shows no text of its own (so the script
+// learns it resolved the wrong id).
 //
 // A null text is "" — clearing a label is a real operation, so an empty string is a VALUE
 // here. Contrast SetClass, which rejects an empty class name: there, empty names nothing.
@@ -272,11 +272,18 @@ GE_API GE_Result GE_CDECL GE_UIElement_SetLabelText(uint64_t instanceId, const c
         GameEngine::UIElement* el = ResolveElement(instanceId);
         if (!el)
             return GE_Result_NotFound;
-        auto* label = dynamic_cast<GameEngine::Label*>(el);
-        if (!label)
-            return GE_Result_InvalidArg;
-        label->SetText(text ? text : "");
-        return GE_Result_Ok;
+        const std::string value = text ? text : "";
+        if (auto* label = dynamic_cast<GameEngine::Label*>(el))
+        {
+            label->SetText(value);
+            return GE_Result_Ok;
+        }
+        if (auto* button = dynamic_cast<GameEngine::Button*>(el))
+        {
+            button->SetText(value);
+            return GE_Result_Ok;
+        }
+        return GE_Result_InvalidArg;
     }
     catch (...)
     {

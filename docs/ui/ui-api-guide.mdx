@@ -388,7 +388,7 @@ if (Ui.FindElement("Score") is Ui.Label score)
 
 ### Element calls from a script
 
-Each call returns `false` when the element no longer exists. The calls that set a style (`SetWidthPercent`, `SetZIndex` and `SetOffset`) write the element's style (`Style()` in C++), so a value a script sets wins over the stylesheet and over the element's own `style` attribute, and stays until the script sets it again.
+Each call returns `false` when the element no longer exists. The calls that set a style (`SetWidthPercent`, `SetZIndex`, `SetOffset` and those in [Restyle elements from a script](#restyle-elements-from-a-script)) write the element's style (`Style()` in C++), so a value a script sets wins over the stylesheet and over the element's own `style` attribute, and stays until the script sets it again.
 
 | Call | What it does |
 |---|---|
@@ -435,6 +435,62 @@ void MakeDraggable(Ui.Element window)
 ```csharp title="Place a tooltip under a button"
 if (button.TryGetRect(out Rect rect))
     m_TooltipPosition = new Vector2(rect.X, rect.Bottom + 4f);
+```
+
+### Restyle elements from a script
+
+A script sets the style that only it knows at run time: which card's art an element shows, the colour of the player who owns it, where a dragged card is. Each setter has a `Reset` call that removes the script's value, so the stylesheet decides again. Style that a stylesheet can express, such as a highlight on hover or a selected state, belongs in a class (`AddClass`), where it stays in the artist's hands.
+
+| Call | What it does |
+|---|---|
+| `SetDisplay(Ui.Display display)`, `ResetDisplay()` | `Ui.Display.None` hides the element and its subtree: they take no space and no input. `Ui.Display.Flex` shows it. |
+| `SetBackgroundImage(string? assetPath)` | Shows an image as the background, by its path in the project's assets as a stylesheet's `url()` takes it (`"Cards/HO-001.jpg"`). The texture loads in the background on first draw. `null` or `""` resets. |
+| `SetBackgroundColor(uint argb)`, `ResetBackgroundColor()` | The background colour as `0xAARRGGBB`; opaque red is `0xFFFF0000`. |
+| `SetBackgroundSize(Ui.BackgroundSizeMode mode, ...)`, `ResetBackgroundSize()` | As CSS `background-size`: `Cover`, `Contain`, or `Explicit` with a width and a height, each in pixels or percent. A negative axis is `auto` and keeps the image's aspect ratio. |
+| `SetBackgroundPosition(float x, bool xIsPercent, float y, bool yIsPercent)`, `ResetBackgroundPosition()` | As CSS `background-position`; 50 % and 50 % centre the image. |
+| `SetLength(Ui.UiLength length, float value, bool isPercent)`, `ResetLength(Ui.UiLength length)` | Sets CSS `left`, `top`, `width` or `height`, in pixels or percent of the parent. A negative width or height is refused. |
+| `SetOpacity(float opacity)`, `ResetOpacity()` | 0 (invisible) to 1. The subtree fades with the element. An invisible element still takes input; hide it with `SetDisplay` to stop that. |
+| `SetEnabled(bool enabled)` | A disabled element and its subtree take no press, release, key or focus input, and match `:disabled` in stylesheets. |
+| `Button.SetText(string text)` | Sets a button's text, as `Label.SetText` sets a label's. |
+
+```csharp title="Show a card's art and dim it while it can't be played"
+void ShowCard(Ui.Element card, string artPath, bool playable)
+{
+    card.SetBackgroundImage(artPath);
+    card.SetBackgroundSize(Ui.BackgroundSizeMode.Cover);
+    card.SetOpacity(playable ? 1f : 0.5f);
+    card.SetEnabled(playable);
+}
+```
+
+### Build elements from a script
+
+A script adds elements to a document at run time, for a list whose length it learns from its data, such as the cards in a hand or the lines of a game log. Each new element is added under an element that is already in the document, so it can be used at once. To show a subtree only once it is complete, build it under an element hidden with `SetDisplay(Ui.Display.None)` and show that element at the end.
+
+| Call | What it does |
+|---|---|
+| `CreateChild(string tag)` | Creates an element of a registered tag (`"uielement"`, `"label"`, `"button"`, ...) as the last child, and returns its wrapper, typed from the tag as `Ui.FindElement`'s is. `null` for a tag nothing registered. |
+| `InstantiateLayout(string assetPath)` | Appends a copy of a layout's elements (`"UI/Card.uxml"`) and adds the layout root's classes to the element. The layout loads the first time it is used. |
+| `FindDescendant(string id)` | The first element with the id in the element's subtree, the element itself included. A layout instantiated twice puts its ids in the document twice: search from each copy's parent to tell them apart. |
+| `ClearChildren()` | Destroys every child. From an event handler the children go once the event has been handled, so a handler can clear the list it was clicked in. Wrappers of the children stop resolving. |
+
+The children of a `ScrollView` are those of the content it scrolls: `CreateChild`, `InstantiateLayout` and `ClearChildren` on a scroll view work on its content, not on its scroll bars.
+
+```csharp title="Fill a hand of cards from a layout"
+void ShowHand(Ui.Element hand, IReadOnlyList<Card> cards)
+{
+    hand.ClearChildren();
+    foreach (Card card in cards)
+    {
+        Ui.Element slot = hand.CreateChild("uielement")!;
+        slot.InstantiateLayout("UI/Card.uxml");
+        if (slot.FindDescendant("card-name") is Ui.Label name)
+            name.SetText(card.Name);
+        slot.FindDescendant("card-art")?.SetBackgroundImage(card.ArtPath);
+        if (slot.FindDescendant("play") is Ui.Button play)
+            play.Clicked += _ => Play(card);
+    }
+}
 ```
 
 ## Creating new controls

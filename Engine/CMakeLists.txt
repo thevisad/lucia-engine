@@ -1555,6 +1555,8 @@ if(ENABLE_SCRIPTING)
       Source/Scripting/GameUIABI.cpp
       Source/Scripting/UIElementABI.cpp
       Source/Scripting/UIElementValueABI.cpp
+      Source/Scripting/UIElementStyleABI.cpp
+      Source/Scripting/UIElementTreeABI.cpp
       Source/Scripting/UIElementTypeABI.cpp
       Source/Scripting/PlatformServicesABI.cpp
   )
