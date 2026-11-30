@@ -1,0 +1,31 @@
+# Move and resize the game window
+
+A script reads and changes the game window with the `Window` script API: where it is, how big it is, and the part of its display that windows may cover. A desktop companion uses it to grow into a game table and back; any game can use it to remember and restore its window.
+
+| Call | What it does |
+|---|---|
+| `Window.GetWindowRect()` | The window's top-left corner and the size of its client area (without the title bar and borders), as a `WindowRect`. |
+| `Window.SetWindowRect(x, y, width, height)` | Moves and resizes the window in one call, so the corner lands where it is told while the size changes. A width or height that is not positive is ignored. |
+| `Window.GetWorkArea()` | The work area of the display the window is on: the desktop without task bars, docks and panels. |
+
+Positions and sizes are in screen coordinates, the operating system's points: on a display scaled to 200 %, a point is two pixels. On a desktop of several displays a position may be negative. The operating system can hold a window to its own limits, so read the rectangle back rather than assume the size you asked for.
+
+```csharp title="Grow into a table, staying inside the display, then shrink back"
+using GameEngine.Scripting;
+
+WindowRect m_Before;
+
+void OpenTable(int width, int height)
+{
+    m_Before = Window.GetWindowRect();
+    WindowRect work = Window.GetWorkArea();
+    // Keep the corner, but not past the right or bottom edge of the work area.
+    int x = Math.Min(m_Before.X, work.X + work.Width - width);
+    int y = Math.Min(m_Before.Y, work.Y + work.Height - height);
+    Window.SetWindowRect(Math.Max(x, work.X), Math.Max(y, work.Y), width, height);
+}
+
+void CloseTable() => Window.SetWindowRect(m_Before.X, m_Before.Y, m_Before.Width, m_Before.Height);
+```
+
+The calls work on the standalone Player's own window. A game without a window of its own reads zeros and moves nothing: a headless run, and play in the editor, whose window is the editor's. Call them on the main thread. In C++, include `Platform/WindowScriptApi.h`; an application host says which window is the game's by overriding `Application::GetGameWindow`.

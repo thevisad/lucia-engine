@@ -766,6 +766,11 @@ void PlayerApplication::SetBenchmark(std::unique_ptr<PlayerBenchmark> benchmark)
     m_Benchmark = std::move(benchmark);
 }
 
+Platform::Window* PlayerApplication::GetGameWindow() const
+{
+    return m_Host ? m_Host->GetWindow() : nullptr;
+}
+
 bool PlayerApplication::BenchmarkSucceeded() const
 {
     return !m_Benchmark || m_Benchmark->Succeeded();

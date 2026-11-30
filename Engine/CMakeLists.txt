@@ -5,6 +5,7 @@ set(ENGINE_SOURCES
     Source/Engine/Rendering/SortedTransparentComposition.cpp
     Source/Engine/Rendering/BoneLOD/BoneLODPolicy.cpp
 	Source/Core/Application.cpp
+	Source/Core/WindowScriptApi.cpp
     Source/Core/Time.cpp
     Source/Core/CpuProfiler.cpp
     Source/Core/DebugMetrics.cpp
@@ -1859,6 +1860,17 @@ if(GTest_FOUND OR TARGET GTest::gtest)
         ge_stage_runtime_dependencies(EngineApplicationExitTests)
         add_test(NAME EngineApplicationExitTests COMMAND $<TARGET_FILE:EngineApplicationExitTests>)
         set_tests_properties(EngineApplicationExitTests PROPERTIES WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+        add_executable(EngineWindowScriptApiTests Tests/WindowScriptApiTests.cpp)
+        target_link_libraries(EngineWindowScriptApiTests PRIVATE Engine GameEngine.Native glfw GTest::gtest GTest::gtest_main)
+        set_target_properties(EngineWindowScriptApiTests PROPERTIES
+            CXX_STANDARD 20
+            CXX_STANDARD_REQUIRED ON
+            FOLDER "Engine/Tests"
+        )
+        ge_set_output_tests(EngineWindowScriptApiTests)
+        ge_stage_runtime_dependencies(EngineWindowScriptApiTests)
+        add_test(NAME EngineWindowScriptApiTests COMMAND $<TARGET_FILE:EngineWindowScriptApiTests>)
+        set_tests_properties(EngineWindowScriptApiTests PROPERTIES WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     endif()
 endif()
 
