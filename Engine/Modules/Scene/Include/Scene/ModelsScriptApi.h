@@ -17,8 +17,9 @@ namespace GameEngine::Scene::Script
 /// is a glTF or GLB asset's id, as Assets.Find gives it. The root is the model itself for a single mesh its node does
 /// not move, else a parent with a child for each mesh, skinned as the file is; an animated model's root carries the
 /// Animator that plays its clips by name. The first call starts loading the model, and every call returns no entity
-/// until it has loaded: call it again on a later frame. A host without a renderer, such as a headless run, returns no
-/// entity. An id that names no asset, an asset that is not a model, and a model that could not be loaded are refused.
+/// until it has loaded and, for its first instance, until the pipelines of all its meshes are built (at most 30 s),
+/// so no part of it, such as one a clip shows only later, is missing from a frame: call it again on a later frame. A
+/// host without a renderer, such as a headless run, returns no entity. An id that names no asset, an asset that is not a model, and a model that could not be loaded are refused.
 // @ge-script @ge-context
 ECS::EntityHandle Instantiate(ECS::World& world, std::string_view model);
 

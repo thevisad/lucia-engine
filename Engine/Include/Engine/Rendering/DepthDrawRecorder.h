@@ -37,6 +37,8 @@ class RGFrame;
 }
 class GPUScene;
 class MeshGPURegistry;
+struct MeshGPUEntry;
+struct MeshGPUEntryBindings;
 } // namespace Rendering
 
 namespace Engine::Renderer
@@ -233,6 +235,12 @@ inline Rendering::VertexAttributeFlags StrippedDepthVertexFlags(Rendering::Verte
                      VertexAttributeFlags::HasUV2 | VertexAttributeFlags::HasUV3 | VertexAttributeFlags::HasUV4 |
                      VertexAttributeFlags::HasUV5 | VertexAttributeFlags::HasUV6 | VertexAttributeFlags::HasUV7);
 }
+
+// The stripped depth layout (StrippedDepthVertexFlags) of a registered mesh without the skinning streams
+// the entry has no buffer for (DepthHeadVertexFlags adds back what a head reads): the layout the depth
+// passes draw the mesh's entity batches with.
+Rendering::VertexAttributeFlags EffectiveVertexFlagsForDepthPass(const Rendering::MeshGPUEntry& entry,
+                                                                 const Rendering::MeshGPUEntryBindings& bindings);
 
 // The pass keywords every depth pass starts from: the GPU-driven vertex fetch (Instanced) when the
 // view's world pass draws instanced, and nothing else, since lighting keywords are fragment-stage only.

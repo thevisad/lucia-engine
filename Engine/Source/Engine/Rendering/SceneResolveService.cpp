@@ -184,20 +184,6 @@ class StepScope
     bool& m_InStep;
 };
 
-// Notes each submesh of a registered model with the material the model draws it with, the pairs
-// its entities draw unless they author their own material.
-void NoteModelDraws(SceneDrawWarm& warm, const ModelRenderResources& resources)
-{
-    if (!resources.modelAsset)
-        return;
-    const uint32 meshCount = static_cast<uint32>(resources.meshHandles.size());
-    for (uint32 submesh = 0; submesh < meshCount && submesh < resources.modelAsset->GetMeshCount(); ++submesh)
-    {
-        const uint32 materialIndex = resources.modelAsset->GetMesh(submesh).MaterialIndex;
-        if (resources.materials && materialIndex < resources.materials->size())
-            warm.Note(resources.meshHandles[submesh], (*resources.materials)[materialIndex].derivedGuid);
-    }
-}
 } // namespace
 
 SceneResolveService::SceneResolveService() = default;

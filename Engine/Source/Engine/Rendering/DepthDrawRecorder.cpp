@@ -51,10 +51,6 @@ namespace Engine::Renderer
 {
 using namespace ::GameEngine::Rendering;
 
-namespace
-{
-// The stripped depth layout (StrippedDepthVertexFlags) without the skinning
-// streams the entry has no buffer for (DepthHeadVertexFlags adds back what a head reads).
 Rendering::VertexAttributeFlags EffectiveVertexFlagsForDepthPass(
     const Rendering::MeshGPUEntry&        entry,
     const Rendering::MeshGPUEntryBindings& bindings)
@@ -70,6 +66,9 @@ Rendering::VertexAttributeFlags EffectiveVertexFlagsForDepthPass(
         flags &= ~Rendering::VertexAttributeFlags::HasWeights1;
     return flags;
 }
+
+namespace
+{
 
 // A vertex stream a depth draw binds beyond Core and skinning, at its fixed slot
 // (VertexLayoutBuilder.h).
