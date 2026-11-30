@@ -1195,6 +1195,7 @@ if(EMSCRIPTEN)
     add_subdirectory(Engine/Modules/AssetRuntime)
     add_subdirectory(Engine/Modules/Audio)
     add_subdirectory(Engine/Modules/LanguageModel)
+    add_subdirectory(Engine/Modules/Database)
     add_subdirectory(Engine/Modules/Input)
     add_subdirectory(Engine/Modules/Physics)
     add_subdirectory(Engine/Modules/PhysicsECS)
@@ -1307,6 +1308,7 @@ add_subdirectory(Engine/Modules/AssetRuntime)   # Runtime asset services (manage
 
 add_subdirectory(Engine/Modules/Audio)          # Audio system module (miniaudio backend)
 add_subdirectory(Engine/Modules/LanguageModel)  # On-device language models (llama.cpp)
+add_subdirectory(Engine/Modules/Database)       # SQLite database files for scripts
 
 add_subdirectory(Engine/Modules/Input)          # Input system module
 

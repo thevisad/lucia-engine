@@ -1,0 +1,69 @@
+---
+title: Database files
+description: Keep a game's or an app's own records in a SQLite database file, with parameters, rows as JSON and full-text search.
+---
+
+A script can keep its records in a database file on the player's computer: a journal, a list of tasks, a save with many parts. The `Databases` script API opens SQLite database files and runs SQL on them. Values go in as parameters, rows come back as JSON, and SQLite's full-text search (FTS5) is built in.
+
+| Call | What it does |
+|---|---|
+| `Databases.OpenDatabase(path)` | Opens the database file, creating it and its folder when they do not exist, and returns its id. |
+| `Databases.Run(database, sql, parameters)` | Runs SQL with JSON parameters, and returns the id of its result. |
+| `Databases.ResultText(result)` | The result as JSON: its rows, how many rows it changed, the last inserted row id. |
+| `Databases.ReleaseResult(result)`, `CloseDatabase(database)` | Forget a result; close the database (which forgets its results). |
+
+Every call may be made from any thread. One database runs one statement at a time, so a script that runs its queries on a task of its own never holds up a frame.
+
+## Open a database
+
+```csharp title="Open, and make the tables the first time"
+ulong db = Databases.OpenDatabase(Path.Combine(dataFolder, "journal.db"));
+Run(db, """
+    CREATE TABLE IF NOT EXISTS entries (id INTEGER PRIMARY KEY, written TEXT, text TEXT);
+    CREATE VIRTUAL TABLE IF NOT EXISTS entries_search USING fts5(text, content='entries', content_rowid='id');
+    """);
+```
+
+The file is written ahead in a journal (WAL), so a crash does not damage it, and foreign keys are enforced. A path that cannot be opened, or a file that is not a database, is refused with the reason.
+
+## Run SQL
+
+`Run` takes the statement and a JSON array of parameters, bound in order to its `?` (or `?1`, `:name`). Parameters are null, `true` or `false`, numbers and strings; never paste a player's text into the SQL itself.
+
+```csharp title="A small helper: run, read, release"
+static JsonElement Run(ulong db, string sql, params object?[] parameters)
+{
+    ulong result = Databases.Run(db, sql, JsonSerializer.Serialize(parameters));
+    try
+    {
+        return JsonDocument.Parse(Databases.ResultText(result)).RootElement.Clone();
+    }
+    finally
+    {
+        Databases.ReleaseResult(result);
+    }
+}
+
+Run(db, "INSERT INTO entries (written, text) VALUES (?, ?)", DateTime.UtcNow.ToString("O"), "Found the old key.");
+foreach (JsonElement row in Run(db, "SELECT text FROM entries ORDER BY id DESC LIMIT ?", 5).GetProperty("rows").EnumerateArray())
+    Log.Info(row.GetProperty("text").GetString());
+```
+
+The result is a JSON object:
+
+- `rows`: for a statement that returns rows, an array of objects from column name to value (an integer or a real number, a string, null, or a blob as base64);
+- `changes`: how many rows the last statement inserted, changed or deleted;
+- `lastInsertId`: the id of the last row inserted.
+
+SQL that does not compile or fails is refused with SQLite's message. Each statement is atomic. Several statements in one `Run` (a schema, say) run in order, and the result is the last one's; to make them all or nothing, put them in `BEGIN; ... COMMIT;`. A script that fails partway through its own transaction leaves no transaction open.
+
+## Full-text search
+
+FTS5 tables find words and phrases fast, ranked by relevance:
+
+```csharp title="Search the journal"
+Run(db, "INSERT INTO entries_search (rowid, text) VALUES (?, ?)", id, text);
+JsonElement found = Run(db, "SELECT rowid, text FROM entries_search WHERE entries_search MATCH ? ORDER BY rank", "old key");
+```
+
+See SQLite's [FTS5 documentation](https://sqlite.org/fts5.html) for queries, prefixes and ranking.

@@ -16,7 +16,7 @@
     { "name": "sdl2", "default-features": false, "platform": "!wasm32" },
     "nlohmann-json",
     "zlib",
-    "sqlite3",
+    { "name": "sqlite3", "features": ["fts5"] },
     "concurrentqueue",
     "cgltf",
     "stb",
