@@ -87,4 +87,36 @@ void CloseMicrophone();
 // @ge-script
 std::string MicrophoneNames();
 
+/// Opens a capture of an input device beside the microphone, with its own device and buffer: the device whose name
+/// contains `device` (MicrophoneNames lists them), or the system's default when `device` is empty or matches none.
+/// 16-bit samples at `sampleRate` (8000..192000 Hz) with `channels` (1 or 2); five seconds are kept, what is not read in
+/// time is dropped and counted. Returns its id for ReadCapture and the others, or 0, with the reason in the log, when
+/// nothing opens.
+// @ge-script
+std::uint64_t OpenCapture(std::uint32_t sampleRate, std::uint32_t channels, std::string_view device);
+
+/// Opens a capture of what this computer is playing (its default output's sound), beside the microphone: Windows' loopback
+/// of the default output, the default output's monitor source with PulseAudio and PipeWire on Linux. Other systems
+/// offer none (macOS needs a loopback device, which OpenCapture can name). The same samples, buffer and id as
+/// OpenCapture; 0, with the reason in the log, when the system offers none.
+// @ge-script
+std::uint64_t OpenPlaybackCapture(std::uint32_t sampleRate, std::uint32_t channels);
+
+/// Copies samples of a capture (OpenCapture, OpenPlaybackCapture) into `samples`, interleaved, whole frames only, and
+/// returns how many samples it wrote: at most its length, 0 when nothing is waiting or the id is not open.
+// @ge-script
+std::int32_t ReadCapture(std::uint64_t capture, std::span<std::int16_t> samples);
+
+/// How many frames of a capture are waiting to be read.
+// @ge-script
+std::uint32_t CaptureAvailableFrames(std::uint64_t capture);
+
+/// How many frames of a capture were dropped because they were not read in time, since it opened.
+// @ge-script
+std::uint64_t CaptureDroppedFrames(std::uint64_t capture);
+
+/// Closes a capture. An id that is not open is ignored.
+// @ge-script
+void CloseCapture(std::uint64_t capture);
+
 } // namespace GameEngine::Audio::Script

@@ -19,6 +19,9 @@ A clip is a sound the engine loads whole. Some sound arrives a piece at a time: 
 | `Audio.ReadMicrophone(samples)` | Copies captured samples into a span and returns how many. |
 | `Audio.MicrophoneAvailableFrames()`, `MicrophoneDroppedFrames()` | What is waiting, and what was dropped for not being read in time. |
 | `Audio.IsMicrophoneOpen()`, `CloseMicrophone()`, `MicrophoneNames()` | Its state, closing it, and the input devices' names. |
+| `Audio.OpenCapture(sampleRate, channels, device)` | Opens another input device beside the microphone, and returns its id. |
+| `Audio.OpenPlaybackCapture(sampleRate, channels)` | Opens a capture of what this computer is playing, and returns its id. |
+| `Audio.ReadCapture(capture, samples)`, `CaptureAvailableFrames(capture)`, `CaptureDroppedFrames(capture)`, `CloseCapture(capture)` | A capture's samples, what is waiting and dropped, and closing it. |
 
 A frame is one sample per channel. Samples are interleaved: left, right, left, right for stereo.
 
@@ -69,8 +72,23 @@ while ((count = Audio.ReadMicrophone(buffer)) > 0)
 
 `OpenMicrophone` returns false, and the log says why, when no input device opens: there is none, or the app may not use it. On macOS the app's `Info.plist` must carry `NSMicrophoneUsageDescription`, and the system asks the user the first time. On Windows the user's privacy settings can deny microphone access to desktop apps; the device then opens and delivers silence or fails to open, depending on the driver. Tell the user what you listen for, and show when you are listening.
 
+## Capture more than the microphone
+
+The microphone is one device. `OpenCapture` opens another input device beside it, and `OpenPlaybackCapture` what this computer is playing: music, a video, a call. Each has its own device and its own five seconds of buffer, and returns an id that `ReadCapture`, `CaptureAvailableFrames`, `CaptureDroppedFrames` and `CloseCapture` take. They run beside the microphone and each other, so a game can listen to the player and to the music at once.
+
+```csharp
+ulong music = Audio.OpenPlaybackCapture(16000, 1);   // 0, with the reason in the log, when the system offers none
+var buffer = new short[1600];
+int count;
+while ((count = Audio.ReadCapture(music, buffer)) > 0)
+    beats.Feed(buffer.AsSpan(0, count));
+Audio.CloseCapture(music);
+```
+
+What this computer plays comes from the system's own capture of its default output: the loopback of the default output on Windows, and the default output's monitor source (its "Monitor of ..." input) with PulseAudio and PipeWire on Linux. Other systems offer none, and `OpenPlaybackCapture` returns 0: on macOS a loopback device (one that installs as an input) can be opened by name with `OpenCapture`. A closed or unknown id reads nothing. Under the silent output each capture hears silence on the device clock, so it can be tested without hardware.
+
 ## Without audio
 
-A headless engine has no audio: `OpenStream` returns 0, `OpenMicrophone` returns false, and every other call answers nothing. So does a game whose audio device failed to open. Under the default Silent output, the engine mixes on a null device that plays nothing and captures silence, on a real device's clock.
+A headless engine has no audio: `OpenStream`, `OpenCapture` and `OpenPlaybackCapture` return 0, `OpenMicrophone` returns false, and every other call answers nothing. So does a game whose audio device failed to open. Under the default Silent output, the engine mixes on a null device that plays nothing and captures silence, on a real device's clock.
 
 All these calls run on the main thread.

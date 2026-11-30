@@ -311,6 +311,7 @@ bool AudioSystem::Initialize(const AudioSystemConfig& config)
     m_Backend->SetOutputMuted(m_MasterMuted);
     m_Streams = std::make_unique<StreamTable>(m_Backend->GetEngine());
     m_Capture = std::make_unique<Capture>(config.output);
+    m_CaptureStreams = std::make_unique<CaptureTable>(config.output);
     if (m_Impl)
     {
         m_Impl->clips.reserve(256);
@@ -352,7 +353,8 @@ void AudioSystem::Shutdown()
         return;
     }
 
-    // Streams and the microphone first: their sounds and device belong to the engine's graph and context.
+    // Streams and the captures first: their sounds and devices belong to the engine's graph and context.
+    m_CaptureStreams.reset();
     m_Capture.reset();
     m_Streams.reset();
     if (m_Backend)
@@ -1598,6 +1600,42 @@ std::uint64_t AudioSystem::GetCaptureDroppedFrames() const
 std::vector<std::string> AudioSystem::ListCaptureDevices() const
 {
     return m_Capture ? m_Capture->Devices() : std::vector<std::string>{};
+}
+
+std::uint64_t AudioSystem::OpenCaptureStream(const CaptureOptions& options)
+{
+    return m_Initialized && m_CaptureStreams ? m_CaptureStreams->Open(options) : 0;
+}
+
+void AudioSystem::CloseCaptureStream(std::uint64_t capture)
+{
+    if (m_CaptureStreams)
+        m_CaptureStreams->Close(capture);
+}
+
+std::uint32_t AudioSystem::ReadCaptureStream(std::uint64_t capture, std::int16_t* samples, std::uint32_t maxFrames)
+{
+    return m_CaptureStreams ? m_CaptureStreams->With(capture, [&](Capture& c) { return c.Read(samples, maxFrames); }, 0u) : 0;
+}
+
+std::uint32_t AudioSystem::GetCaptureStreamAvailableFrames(std::uint64_t capture) const
+{
+    return m_CaptureStreams ? m_CaptureStreams->With(capture, [](Capture& c) { return c.Available(); }, 0u) : 0;
+}
+
+std::uint32_t AudioSystem::GetCaptureStreamChannels(std::uint64_t capture) const
+{
+    return m_CaptureStreams ? m_CaptureStreams->With(capture, [](Capture& c) { return c.Channels(); }, 0u) : 0;
+}
+
+std::uint64_t AudioSystem::GetCaptureStreamDroppedFrames(std::uint64_t capture) const
+{
+    return m_CaptureStreams ? m_CaptureStreams->With(capture, [](Capture& c) { return c.Dropped(); }, std::uint64_t{0}) : 0;
+}
+
+std::size_t AudioSystem::GetCaptureStreamCount() const
+{
+    return m_CaptureStreams ? m_CaptureStreams->Count() : 0;
 }
 
 } // namespace GameEngine::Audio

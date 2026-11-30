@@ -15,22 +15,54 @@ namespace GameEngine.Scripting
     /// </summary>
     public static unsafe partial class Audio
     {
-        private static readonly BindingTable s_Table = BindingTable.Acquire("Audio", 0xE94A2F9160D3192EUL, 15);
-        private static readonly delegate* unmanaged[Cdecl]<ulong, int> s_ClearStream = (delegate* unmanaged[Cdecl]<ulong, int>)s_Table[0];
-        private static readonly delegate* unmanaged[Cdecl]<int> s_CloseMicrophone = (delegate* unmanaged[Cdecl]<int>)s_Table[1];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, int> s_CloseStream = (delegate* unmanaged[Cdecl]<ulong, int>)s_Table[2];
-        private static readonly delegate* unmanaged[Cdecl]<byte*, int> s_IsMicrophoneOpen = (delegate* unmanaged[Cdecl]<byte*, int>)s_Table[3];
-        private static readonly delegate* unmanaged[Cdecl]<uint*, int> s_MicrophoneAvailableFrames = (delegate* unmanaged[Cdecl]<uint*, int>)s_Table[4];
-        private static readonly delegate* unmanaged[Cdecl]<ulong*, int> s_MicrophoneDroppedFrames = (delegate* unmanaged[Cdecl]<ulong*, int>)s_Table[5];
-        private static readonly delegate* unmanaged[Cdecl]<byte*, int, int*, int> s_MicrophoneNames = (delegate* unmanaged[Cdecl]<byte*, int, int*, int>)s_Table[6];
-        private static readonly delegate* unmanaged[Cdecl]<uint, uint, byte*, int, byte*, int> s_OpenMicrophone = (delegate* unmanaged[Cdecl]<uint, uint, byte*, int, byte*, int>)s_Table[7];
-        private static readonly delegate* unmanaged[Cdecl]<uint, uint, ulong*, int> s_OpenStream = (delegate* unmanaged[Cdecl]<uint, uint, ulong*, int>)s_Table[8];
-        private static readonly delegate* unmanaged[Cdecl]<float*, int> s_OutputLatencySeconds = (delegate* unmanaged[Cdecl]<float*, int>)s_Table[9];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, short*, int, int*, int> s_PushStream = (delegate* unmanaged[Cdecl]<ulong, short*, int, int*, int>)s_Table[10];
-        private static readonly delegate* unmanaged[Cdecl]<short*, int, int*, int> s_ReadMicrophone = (delegate* unmanaged[Cdecl]<short*, int, int*, int>)s_Table[11];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, float, int> s_SetStreamVolume = (delegate* unmanaged[Cdecl]<ulong, float, int>)s_Table[12];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, ulong*, int> s_StreamPlayedFrames = (delegate* unmanaged[Cdecl]<ulong, ulong*, int>)s_Table[13];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, uint*, int> s_StreamQueuedFrames = (delegate* unmanaged[Cdecl]<ulong, uint*, int>)s_Table[14];
+        private static readonly BindingTable s_Table = BindingTable.Acquire("Audio", 0x38745B0FF414FE95UL, 21);
+        private static readonly delegate* unmanaged[Cdecl]<ulong, uint*, int> s_CaptureAvailableFrames = (delegate* unmanaged[Cdecl]<ulong, uint*, int>)s_Table[0];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, ulong*, int> s_CaptureDroppedFrames = (delegate* unmanaged[Cdecl]<ulong, ulong*, int>)s_Table[1];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, int> s_ClearStream = (delegate* unmanaged[Cdecl]<ulong, int>)s_Table[2];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, int> s_CloseCapture = (delegate* unmanaged[Cdecl]<ulong, int>)s_Table[3];
+        private static readonly delegate* unmanaged[Cdecl]<int> s_CloseMicrophone = (delegate* unmanaged[Cdecl]<int>)s_Table[4];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, int> s_CloseStream = (delegate* unmanaged[Cdecl]<ulong, int>)s_Table[5];
+        private static readonly delegate* unmanaged[Cdecl]<byte*, int> s_IsMicrophoneOpen = (delegate* unmanaged[Cdecl]<byte*, int>)s_Table[6];
+        private static readonly delegate* unmanaged[Cdecl]<uint*, int> s_MicrophoneAvailableFrames = (delegate* unmanaged[Cdecl]<uint*, int>)s_Table[7];
+        private static readonly delegate* unmanaged[Cdecl]<ulong*, int> s_MicrophoneDroppedFrames = (delegate* unmanaged[Cdecl]<ulong*, int>)s_Table[8];
+        private static readonly delegate* unmanaged[Cdecl]<byte*, int, int*, int> s_MicrophoneNames = (delegate* unmanaged[Cdecl]<byte*, int, int*, int>)s_Table[9];
+        private static readonly delegate* unmanaged[Cdecl]<uint, uint, byte*, int, ulong*, int> s_OpenCapture = (delegate* unmanaged[Cdecl]<uint, uint, byte*, int, ulong*, int>)s_Table[10];
+        private static readonly delegate* unmanaged[Cdecl]<uint, uint, byte*, int, byte*, int> s_OpenMicrophone = (delegate* unmanaged[Cdecl]<uint, uint, byte*, int, byte*, int>)s_Table[11];
+        private static readonly delegate* unmanaged[Cdecl]<uint, uint, ulong*, int> s_OpenPlaybackCapture = (delegate* unmanaged[Cdecl]<uint, uint, ulong*, int>)s_Table[12];
+        private static readonly delegate* unmanaged[Cdecl]<uint, uint, ulong*, int> s_OpenStream = (delegate* unmanaged[Cdecl]<uint, uint, ulong*, int>)s_Table[13];
+        private static readonly delegate* unmanaged[Cdecl]<float*, int> s_OutputLatencySeconds = (delegate* unmanaged[Cdecl]<float*, int>)s_Table[14];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, short*, int, int*, int> s_PushStream = (delegate* unmanaged[Cdecl]<ulong, short*, int, int*, int>)s_Table[15];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, short*, int, int*, int> s_ReadCapture = (delegate* unmanaged[Cdecl]<ulong, short*, int, int*, int>)s_Table[16];
+        private static readonly delegate* unmanaged[Cdecl]<short*, int, int*, int> s_ReadMicrophone = (delegate* unmanaged[Cdecl]<short*, int, int*, int>)s_Table[17];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, float, int> s_SetStreamVolume = (delegate* unmanaged[Cdecl]<ulong, float, int>)s_Table[18];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, ulong*, int> s_StreamPlayedFrames = (delegate* unmanaged[Cdecl]<ulong, ulong*, int>)s_Table[19];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, uint*, int> s_StreamQueuedFrames = (delegate* unmanaged[Cdecl]<ulong, uint*, int>)s_Table[20];
+
+        /// <summary>
+        /// How many frames of a capture are waiting to be read.
+        /// </summary>
+        /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
+        public static uint CaptureAvailableFrames(ulong capture)
+        {
+            uint result = default;
+            int code = s_CaptureAvailableFrames(capture, &result);
+            if (code != 0 && code != BindingErrors.NotInitialized)
+                BindingErrors.Throw(code, "Audio.CaptureAvailableFrames");
+            return result;
+        }
+
+        /// <summary>
+        /// How many frames of a capture were dropped because they were not read in time, since it opened.
+        /// </summary>
+        /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
+        public static ulong CaptureDroppedFrames(ulong capture)
+        {
+            ulong result = default;
+            int code = s_CaptureDroppedFrames(capture, &result);
+            if (code != 0 && code != BindingErrors.NotInitialized)
+                BindingErrors.Throw(code, "Audio.CaptureDroppedFrames");
+            return result;
+        }
 
         /// <summary>
         /// Drops everything queued on the stream, for when the listener interrupts. Playback goes on with what comes next.
@@ -41,6 +73,17 @@ namespace GameEngine.Scripting
             int code = s_ClearStream(stream);
             if (code != 0 && code != BindingErrors.NotInitialized)
                 BindingErrors.Throw(code, "Audio.ClearStream");
+        }
+
+        /// <summary>
+        /// Closes a capture. An id that is not open is ignored.
+        /// </summary>
+        /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
+        public static void CloseCapture(ulong capture)
+        {
+            int code = s_CloseCapture(capture);
+            if (code != 0 && code != BindingErrors.NotInitialized)
+                BindingErrors.Throw(code, "Audio.CloseCapture");
         }
 
         /// <summary>
@@ -133,6 +176,30 @@ namespace GameEngine.Scripting
         }
 
         /// <summary>
+        /// Opens a capture of an input device beside the microphone, with its own device and buffer: the device whose name contains `device` (MicrophoneNames lists them), or the system's default when `device` is empty or matches none. 16-bit samples at `sampleRate` (8000..192000 Hz) with `channels` (1 or 2); five seconds are kept, what is not read in time is dropped and counted. Returns its id for ReadCapture and the others, or 0, with the reason in the log, when nothing opens.
+        /// </summary>
+        /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
+        public static ulong OpenCapture(uint sampleRate, uint channels, string device)
+        {
+            ArgumentNullException.ThrowIfNull(device);
+            ScriptText.In deviceUtf8 = new ScriptText.In(device, stackalloc byte[ScriptText.StackBytes]);
+            try
+            {
+                ulong result = default;
+                int code;
+                fixed (byte* devicePointer = deviceUtf8.Bytes)
+                    code = s_OpenCapture(sampleRate, channels, devicePointer, deviceUtf8.Bytes.Length, &result);
+                if (code != 0 && code != BindingErrors.NotInitialized)
+                    BindingErrors.Throw(code, "Audio.OpenCapture");
+                return result;
+            }
+            finally
+            {
+                deviceUtf8.Dispose();
+            }
+        }
+
+        /// <summary>
         /// Opens the microphone for 16-bit samples at `sampleRate` (8000..192000 Hz) with `channels` (1 or 2): the input device whose name contains `device`, or the system's default when `device` is empty or matches none. Opening again closes the previous device first. Returns false, with the reason in the log, when no input device opens (none, or the app may not use it) or the values are out of range. Five seconds are kept for ReadMicrophone; what is not read in time is dropped and counted (MicrophoneDroppedFrames).
         /// </summary>
         /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
@@ -154,6 +221,19 @@ namespace GameEngine.Scripting
             {
                 deviceUtf8.Dispose();
             }
+        }
+
+        /// <summary>
+        /// Opens a capture of what this computer is playing (its default output's sound), beside the microphone: Windows' loopback of the default output, the default output's monitor source with PulseAudio and PipeWire on Linux. Other systems offer none (macOS needs a loopback device, which OpenCapture can name). The same samples, buffer and id as OpenCapture; 0, with the reason in the log, when the system offers none.
+        /// </summary>
+        /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
+        public static ulong OpenPlaybackCapture(uint sampleRate, uint channels)
+        {
+            ulong result = default;
+            int code = s_OpenPlaybackCapture(sampleRate, channels, &result);
+            if (code != 0 && code != BindingErrors.NotInitialized)
+                BindingErrors.Throw(code, "Audio.OpenPlaybackCapture");
+            return result;
         }
 
         /// <summary>
@@ -194,6 +274,21 @@ namespace GameEngine.Scripting
                 code = s_PushStream(stream, samplesPointer, samples.Length, &result);
             if (code != 0 && code != BindingErrors.NotInitialized)
                 BindingErrors.Throw(code, "Audio.PushStream");
+            return result;
+        }
+
+        /// <summary>
+        /// Copies samples of a capture (OpenCapture, OpenPlaybackCapture) into `samples`, interleaved, whole frames only, and returns how many samples it wrote: at most its length, 0 when nothing is waiting or the id is not open.
+        /// </summary>
+        /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
+        public static int ReadCapture(ulong capture, Span<short> samples)
+        {
+            int result = default;
+            int code;
+            fixed (short* samplesPointer = samples)
+                code = s_ReadCapture(capture, samplesPointer, samples.Length, &result);
+            if (code != 0 && code != BindingErrors.NotInitialized)
+                BindingErrors.Throw(code, "Audio.ReadCapture");
             return result;
         }
 

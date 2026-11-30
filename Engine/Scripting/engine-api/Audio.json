@@ -1,11 +1,47 @@
 {
   "format": 1,
   "name": "Audio",
-  "hash": "0xe94a2f9160d3192e",
+  "hash": "0x38745b0ff414fe95",
   "constants": [],
   "enums": [],
   "events": [],
   "functions": [
+    {
+      "id": "Audio.CaptureAvailableFrames",
+      "name": "CaptureAvailableFrames",
+      "cpp": "GameEngine::Audio::Script::CaptureAvailableFrames",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 112,
+      "doc": "How many frames of a capture are waiting to be read.",
+      "thread": "main",
+      "returns": {
+        "kind": "UInt32"
+      },
+      "params": [
+        {
+          "name": "capture",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Audio.CaptureDroppedFrames",
+      "name": "CaptureDroppedFrames",
+      "cpp": "GameEngine::Audio::Script::CaptureDroppedFrames",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 116,
+      "doc": "How many frames of a capture were dropped because they were not read in time, since it opened.",
+      "thread": "main",
+      "returns": {
+        "kind": "UInt64"
+      },
+      "params": [
+        {
+          "name": "capture",
+          "kind": "UInt64"
+        }
+      ]
+    },
     {
       "id": "Audio.ClearStream",
       "name": "ClearStream",
@@ -20,6 +56,24 @@
       "params": [
         {
           "name": "stream",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Audio.CloseCapture",
+      "name": "CloseCapture",
+      "cpp": "GameEngine::Audio::Script::CloseCapture",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 120,
+      "doc": "Closes a capture. An id that is not open is ignored.",
+      "thread": "main",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "capture",
           "kind": "UInt64"
         }
       ]
@@ -108,6 +162,32 @@
       "params": []
     },
     {
+      "id": "Audio.OpenCapture",
+      "name": "OpenCapture",
+      "cpp": "GameEngine::Audio::Script::OpenCapture",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 96,
+      "doc": "Opens a capture of an input device beside the microphone, with its own device and buffer: the device whose name contains `device` (MicrophoneNames lists them), or the system's default when `device` is empty or matches none. 16-bit samples at `sampleRate` (8000..192000 Hz) with `channels` (1 or 2); five seconds are kept, what is not read in time is dropped and counted. Returns its id for ReadCapture and the others, or 0, with the reason in the log, when nothing opens.",
+      "thread": "main",
+      "returns": {
+        "kind": "UInt64"
+      },
+      "params": [
+        {
+          "name": "sampleRate",
+          "kind": "UInt32"
+        },
+        {
+          "name": "channels",
+          "kind": "UInt32"
+        },
+        {
+          "name": "device",
+          "kind": "String"
+        }
+      ]
+    },
+    {
       "id": "Audio.OpenMicrophone",
       "name": "OpenMicrophone",
       "cpp": "GameEngine::Audio::Script::OpenMicrophone",
@@ -130,6 +210,28 @@
         {
           "name": "device",
           "kind": "String"
+        }
+      ]
+    },
+    {
+      "id": "Audio.OpenPlaybackCapture",
+      "name": "OpenPlaybackCapture",
+      "cpp": "GameEngine::Audio::Script::OpenPlaybackCapture",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 103,
+      "doc": "Opens a capture of what this computer is playing (its default output's sound), beside the microphone: Windows' loopback of the default output, the default output's monitor source with PulseAudio and PipeWire on Linux. Other systems offer none (macOS needs a loopback device, which OpenCapture can name). The same samples, buffer and id as OpenCapture; 0, with the reason in the log, when the system offers none.",
+      "thread": "main",
+      "returns": {
+        "kind": "UInt64"
+      },
+      "params": [
+        {
+          "name": "sampleRate",
+          "kind": "UInt32"
+        },
+        {
+          "name": "channels",
+          "kind": "UInt32"
         }
       ]
     },
@@ -190,6 +292,32 @@
           "element": {
             "kind": "Int16"
           }
+        }
+      ]
+    },
+    {
+      "id": "Audio.ReadCapture",
+      "name": "ReadCapture",
+      "cpp": "GameEngine::Audio::Script::ReadCapture",
+      "header": "Audio/AudioScriptApi.h",
+      "line": 108,
+      "doc": "Copies samples of a capture (OpenCapture, OpenPlaybackCapture) into `samples`, interleaved, whole frames only, and returns how many samples it wrote: at most its length, 0 when nothing is waiting or the id is not open.",
+      "thread": "main",
+      "returns": {
+        "kind": "Int32"
+      },
+      "params": [
+        {
+          "name": "capture",
+          "kind": "UInt64"
+        },
+        {
+          "name": "samples",
+          "kind": "Span",
+          "element": {
+            "kind": "Int16"
+          },
+          "out": true
         }
       ]
     },
