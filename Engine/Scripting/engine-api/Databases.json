@@ -1,0 +1,110 @@
+{
+  "format": 1,
+  "name": "Databases",
+  "hash": "0xa4d7bbf0b0fe07ad",
+  "constants": [],
+  "enums": [],
+  "events": [],
+  "functions": [
+    {
+      "id": "Databases.CloseDatabase",
+      "name": "CloseDatabase",
+      "cpp": "GameEngine::Database::CloseDatabase",
+      "header": "Database/DatabasesScriptApi.h",
+      "line": 23,
+      "doc": "Closes the database, and forgets the results of its statements. An id that is not open is left alone.",
+      "thread": "any",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "database",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Databases.OpenDatabase",
+      "name": "OpenDatabase",
+      "cpp": "GameEngine::Database::OpenDatabase",
+      "header": "Database/DatabasesScriptApi.h",
+      "line": 19,
+      "doc": "Opens the SQLite database file at `path`, creating it and its folder when they do not exist, and returns its id. The file is written ahead in a journal (WAL), foreign keys are enforced, and a statement that finds the file busy waits for up to 2 seconds. A path that is empty, or a file that cannot be opened or is not a database, is refused.",
+      "thread": "any",
+      "returns": {
+        "kind": "UInt64"
+      },
+      "params": [
+        {
+          "name": "path",
+          "kind": "String"
+        }
+      ]
+    },
+    {
+      "id": "Databases.ReleaseResult",
+      "name": "ReleaseResult",
+      "cpp": "GameEngine::Database::ReleaseResult",
+      "header": "Database/DatabasesScriptApi.h",
+      "line": 43,
+      "doc": "Forgets a result. An id that is not one is left alone.",
+      "thread": "any",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "resultId",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Databases.ResultText",
+      "name": "ResultText",
+      "cpp": "GameEngine::Database::ResultText",
+      "header": "Database/DatabasesScriptApi.h",
+      "line": 39,
+      "doc": "The JSON of a result that Run returned, or empty for an id that is not one. Reading it does not release it.",
+      "thread": "any",
+      "returns": {
+        "kind": "String"
+      },
+      "params": [
+        {
+          "name": "resultId",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Databases.Run",
+      "name": "Run",
+      "cpp": "GameEngine::Database::Run",
+      "header": "Database/DatabasesScriptApi.h",
+      "line": 35,
+      "doc": "Runs SQL on the database and returns the id of its result, which ResultText reads. `parameters` is a JSON array of null, true or false, numbers and strings, bound in order to the statement's parameters (?, ?1, :name); empty binds nothing. SQL of several statements (a schema) runs them in order, binding the parameters to each that has any; the result is the last one's. The result is a JSON object: \"rows\", an array of objects of column name to value (an integer or a real number, a string, null, or a blob as base64), for a statement that returns rows; \"changes\", the rows the last statement inserted, changed or deleted; and \"lastInsertId\". A database id that is not open, parameters that are not such an array, and SQL that does not compile or fails are refused with SQLite's message. Each statement is atomic, so one that failed changed nothing; the statements of a script before it stand, unless the script is one transaction (BEGIN ... COMMIT).",
+      "thread": "any",
+      "returns": {
+        "kind": "UInt64"
+      },
+      "params": [
+        {
+          "name": "database",
+          "kind": "UInt64"
+        },
+        {
+          "name": "sql",
+          "kind": "String"
+        },
+        {
+          "name": "parameters",
+          "kind": "String"
+        }
+      ]
+    }
+  ],
+  "handles": [],
+  "records": []
+}
