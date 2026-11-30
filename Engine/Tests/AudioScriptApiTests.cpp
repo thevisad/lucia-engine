@@ -247,6 +247,65 @@ TEST_F(AudioWithOutput, TheMicrophoneFillsTheCallersSpanWithWholeFrames)
     EXPECT_EQ(ReadMicrophone(samples), 0);
 }
 
+uint64_t OpenCapture(uint32_t sampleRate, uint32_t channels, std::string_view device = {})
+{
+    uint64_t capture = 0;
+    EXPECT_EQ(Table().OpenCapture(sampleRate, channels, device.data(), static_cast<int32_t>(device.size()), &capture), GE_Result_Ok);
+    return capture;
+}
+
+uint64_t OpenPlaybackCapture(uint32_t sampleRate, uint32_t channels)
+{
+    uint64_t capture = 0;
+    EXPECT_EQ(Table().OpenPlaybackCapture(sampleRate, channels, &capture), GE_Result_Ok);
+    return capture;
+}
+
+int32_t ReadCapture(uint64_t capture, std::vector<int16_t>& samples)
+{
+    int32_t count = -1;
+    EXPECT_EQ(Table().ReadCapture(capture, samples.data(), static_cast<int32_t>(samples.size()), &count), GE_Result_Ok);
+    return count;
+}
+
+uint32_t CaptureAvailable(uint64_t capture)
+{
+    uint32_t frames = 0;
+    EXPECT_EQ(Table().CaptureAvailableFrames(capture, &frames), GE_Result_Ok);
+    return frames;
+}
+
+TEST_F(AudioWithOutput, CapturesRunBesideTheMicrophoneAndEachOther)
+{
+    ASSERT_TRUE(OpenMicrophone(16000, 1));
+    const uint64_t input = OpenCapture(16000, 1);
+    const uint64_t playback = OpenPlaybackCapture(16000, 2);
+    ASSERT_NE(input, 0u) << "a second capture of an input device opens beside the microphone";
+    ASSERT_NE(playback, 0u) << "under the null backend, what the computer plays is its silent capture";
+    EXPECT_NE(input, playback);
+    EXPECT_TRUE(IsOpen()) << "the microphone stays open";
+
+    ASSERT_TRUE(WaitUntil([&] { return CaptureAvailable(input) >= 1600 && CaptureAvailable(playback) >= 800 && Available() >= 1600; }));
+    std::vector<int16_t> samples(1600, 7);
+    EXPECT_EQ(ReadCapture(input, samples), 1600);
+    EXPECT_EQ(samples[0], 0) << "the null device hears silence";
+    std::vector<int16_t> stereo(1601, 7);
+    EXPECT_EQ(ReadCapture(playback, stereo), 1600) << "800 whole stereo frames; the odd sample stays unwritten";
+    EXPECT_EQ(ReadMicrophone(samples), 1600) << "the microphone's own buffer is untouched by the others";
+
+    uint64_t dropped = 99;
+    EXPECT_EQ(Table().CaptureDroppedFrames(input, &dropped), GE_Result_Ok);
+    EXPECT_EQ(Table().CloseCapture(input), GE_Result_Ok);
+    EXPECT_EQ(ReadCapture(input, samples), 0) << "a closed capture reads nothing";
+    EXPECT_EQ(CaptureAvailable(input), 0u);
+    EXPECT_EQ(ReadCapture(12345, samples), 0) << "nor does an id that never opened";
+    ASSERT_TRUE(WaitUntil([&] { return CaptureAvailable(playback) >= 800; })) << "the other capture runs on";
+    EXPECT_EQ(Table().CloseCapture(playback), GE_Result_Ok);
+    EXPECT_EQ(Table().CloseCapture(playback), GE_Result_Ok) << "closing twice is harmless";
+    EXPECT_TRUE(IsOpen());
+    EXPECT_EQ(OpenCapture(1000, 1), 0u) << "out of range opens nothing";
+}
+
 TEST_F(AudioHeadless, AHeadlessEngineHasNoAudioAndEveryCallAnswersNothing)
 {
     EXPECT_EQ(OpenStream(24000, 1), 0u);
@@ -257,4 +316,7 @@ TEST_F(AudioHeadless, AHeadlessEngineHasNoAudioAndEveryCallAnswersNothing)
     std::vector<int16_t> samples(160);
     EXPECT_EQ(ReadMicrophone(samples), 0);
     EXPECT_TRUE(Names().empty());
+    EXPECT_EQ(OpenCapture(16000, 1), 0u);
+    EXPECT_EQ(OpenPlaybackCapture(16000, 1), 0u);
+    EXPECT_EQ(ReadCapture(1, samples), 0);
 }

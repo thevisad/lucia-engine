@@ -54,7 +54,10 @@ bool AudioSystem::Capture::Open(const CaptureOptions& options)
     // A named device: the first capture device whose name contains the text, else the default with a warning.
     ma_device_id chosen{};
     bool named = false;
-    if (!options.device.empty())
+    ma_device_type type = ma_device_type_capture;
+    if (options.source == CaptureSource::Playback && !FindPlayback(type, chosen, named))
+        return false;
+    if (options.source == CaptureSource::Input && !options.device.empty())
     {
         ma_device_info* playback = nullptr;
         ma_device_info* capture = nullptr;
@@ -80,7 +83,7 @@ bool AudioSystem::Capture::Open(const CaptureOptions& options)
         return false;
     m_RingInit = true;
 
-    ma_device_config config = ma_device_config_init(ma_device_type_capture);
+    ma_device_config config = ma_device_config_init(type);
     config.capture.format = ma_format_s16;
     config.capture.channels = m_Channels;
     config.capture.pDeviceID = named ? &chosen : nullptr;
@@ -90,9 +93,11 @@ bool AudioSystem::Capture::Open(const CaptureOptions& options)
     const ma_result made = ma_device_init(&m_Context, &config, &m_Device);
     if (made != MA_SUCCESS)
     {
-        Logger::Log::Warning("Audio: capture: no input device opened (backend={}, ma_result={} '{}'); is there a microphone, "
-                             "and may this app use it?",
-                             ma_get_backend_name(m_Context.backend), static_cast<int>(made), ma_result_description(made));
+        Logger::Log::Warning("Audio: capture: no {} opened (backend={}, ma_result={} '{}'); {}",
+                             options.source == CaptureSource::Playback ? "capture of what this computer plays" : "input device",
+                             ma_get_backend_name(m_Context.backend), static_cast<int>(made), ma_result_description(made),
+                             options.source == CaptureSource::Playback ? "does the system offer one?"
+                                                                       : "is there a microphone, and may this app use it?");
         ma_pcm_rb_uninit(&m_Ring);
         m_RingInit = false;
         return false;
@@ -106,9 +111,59 @@ bool AudioSystem::Capture::Open(const CaptureOptions& options)
         Close();
         return false;
     }
-    Logger::Log::Info("Audio: capture open: '{}' on {}, {} Hz, {} channel(s)", m_Device.capture.name,
+    Logger::Log::Info("Audio: capture open: '{}'{} on {}, {} Hz, {} channel(s)", m_Device.capture.name,
+                      options.source == CaptureSource::Playback ? " (what this computer plays)" : "",
                       ma_get_backend_name(m_Context.backend), options.sampleRate, m_Channels);
     return true;
+}
+
+bool AudioSystem::Capture::FindPlayback(ma_device_type& type, ma_device_id& chosen, bool& named) const
+{
+    switch (m_Context.backend)
+    {
+    case ma_backend_wasapi:
+        // Windows hands out what the default output plays as a loopback device of its own.
+        type = ma_device_type_loopback;
+        return true;
+    case ma_backend_null:
+        // AudioOutput::Silent: the null backend's capture (silence on the device clock), so tests run without hardware.
+        return true;
+    case ma_backend_pulseaudio:
+    {
+        // PulseAudio and PipeWire offer each output's sound as a capture source, "Monitor of <output>": the default
+        // output's, else the first monitor there is.
+        ma_device_info* playback = nullptr;
+        ma_device_info* capture = nullptr;
+        ma_uint32 playbackCount = 0, captureCount = 0;
+        if (ma_context_get_devices(&m_Context, &playback, &playbackCount, &capture, &captureCount) != MA_SUCCESS)
+            break;
+        std::string wanted;
+        for (ma_uint32 i = 0; i < playbackCount; ++i)
+            if (playback[i].isDefault)
+                wanted = std::string("Monitor of ") + playback[i].name;
+        for (int pass = 0; pass < 2 && !named; ++pass)
+        {
+            for (ma_uint32 i = 0; i < captureCount && !named; ++i)
+            {
+                const std::string_view name(capture[i].name);
+                if (pass == 0 ? (!wanted.empty() && name == wanted) : name.starts_with("Monitor of "))
+                {
+                    chosen = capture[i].id;
+                    named = true;
+                }
+            }
+        }
+        if (named)
+            return true;
+        Logger::Log::Warning("Audio: capture: no monitor source of an output among {} input devices", captureCount);
+        return false;
+    }
+    default:
+        break;
+    }
+    Logger::Log::Warning("Audio: capture: the {} backend offers no capture of what this computer plays",
+                         ma_get_backend_name(m_Context.backend));
+    return false;
 }
 
 void AudioSystem::Capture::Close()
