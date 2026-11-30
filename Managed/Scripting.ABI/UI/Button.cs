@@ -21,6 +21,16 @@ namespace GameEngine.Scripting
             }
 
             /// <summary>
+            /// Set the button's text. False if the element no longer resolves.
+            /// <para>
+            /// As with <see cref="Label.SetText"/>, a .uxml hot-reload re-applies the authored <c>text</c>
+            /// attribute, so a one-shot write is lost across one.
+            /// </para>
+            /// </summary>
+            public bool SetText(string text)
+                => GE_UIElement_SetLabelText(InstanceId, text ?? string.Empty) == 0;
+
+            /// <summary>
             /// The button was clicked — the control's OWN notion of a click, not a bare mouse-up
             /// over it. It fires when the press started on this button and the release is still
             /// inside, or on Space/Enter while focused. A press the pointer stream abandons (the

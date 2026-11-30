@@ -1466,3 +1466,263 @@ TEST(GameUIElementHandleTests, OnlyTheElementHoldingThePointerCanReleaseIt)
     EXPECT_EQ(GE_UIElement_ReleasePointer(holder->GetInstanceId()), GE_Result_Ok);
     EXPECT_FALSE(ui->IsMouseCaptured());
 }
+
+// ---- Runtime UI from scripts: the style and tree exports (UIElementStyleABI.cpp, UIElementTreeABI.cpp) ----
+
+// Each style setter shows in the element's resolved style and layout after the next update, and its reset hands the
+// property back to the stylesheet: the fixture's .btn class makes the button 80x40 at (40,40).
+TEST(GameUIElementHandleTests, AScriptsStyleShowsAndItsResetHandsThePropertyBackToTheStylesheet)
+{
+    auto dev = MakeHeadlessDevice();
+    if (!dev)
+        GTEST_SKIP() << "Device init failed";
+    UIRegistration::RegisterBuiltInControls();
+
+    HudFixture hud(dev.get(), "gameui_runtime_style", kOneButtonHud);
+    ASSERT_TRUE(hud.Ok);
+    UIElement* button = hud.Find("take-damage"_sid);
+    ASSERT_NE(button, nullptr);
+    const uint64_t id = button->GetInstanceId();
+    const auto parentRect = button->GetParent()->GetWindowRect();
+    // What the stylesheet and the built-in control defaults give the button, before any script writes.
+    const ResolvedStyle sheet = button->GetResolvedStyle();
+
+    EXPECT_EQ(GE_UIElement_SetLength(id, GE_UILength_Width, 50.0f, 0, 0), GE_Result_Ok);
+    EXPECT_EQ(GE_UIElement_SetLength(id, GE_UILength_Height, 50.0f, 1, 0), GE_Result_Ok);
+    EXPECT_EQ(GE_UIElement_SetLength(id, GE_UILength_Left, 10.0f, 0, 0), GE_Result_Ok);
+    EXPECT_EQ(GE_UIElement_SetLength(id, GE_UILength_Top, 12.0f, 0, 0), GE_Result_Ok);
+    EXPECT_EQ(GE_UIElement_SetOpacity(id, 0.25f, 0), GE_Result_Ok);
+    EXPECT_EQ(GE_UIElement_SetBackgroundColor(id, 0xFF203040u, 0), GE_Result_Ok);
+    EXPECT_EQ(GE_UIElement_SetBackgroundImage(id, "Cards/HO-001.jpg"), GE_Result_Ok);
+    EXPECT_EQ(GE_UIElement_SetBackgroundSize(id, static_cast<int32_t>(BackgroundSizeMode::Explicit), 100.0f, 1, -1.0f, 0),
+              GE_Result_Ok);
+    EXPECT_EQ(GE_UIElement_SetBackgroundPosition(id, 0.0f, 1, 8.0f, 0, 0), GE_Result_Ok);
+    hud.Pump();
+
+    const ResolvedStyle& set = button->GetResolvedStyle();
+    EXPECT_FLOAT_EQ(button->GetWindowRect().Width, 50.0f);
+    EXPECT_FLOAT_EQ(button->GetWindowRect().Height, 100.0f) << "50 percent of the 200 px HUD";
+    EXPECT_FLOAT_EQ(button->GetWindowRect().X, parentRect.X + 10.0f);
+    EXPECT_FLOAT_EQ(button->GetWindowRect().Y, parentRect.Y + 12.0f);
+    EXPECT_FLOAT_EQ(set.Visual.LocalOpacity, 0.25f);
+    EXPECT_EQ(set.Visual.BackgroundColor, 0xFF203040u);
+    EXPECT_EQ(set.Visual.BackgroundImage.Source.Kind, BackgroundImageSource::SourceKind::Path);
+    EXPECT_EQ(set.Visual.BackgroundImage.Source.Value, "Cards/HO-001.jpg");
+    EXPECT_EQ(set.Visual.BackgroundImage.SizeMode, BackgroundSizeMode::Explicit);
+    EXPECT_FLOAT_EQ(set.Visual.BackgroundImage.SizeX, 100.0f);
+    EXPECT_TRUE(set.Visual.BackgroundImage.SizeXIsPercent);
+    EXPECT_FLOAT_EQ(set.Visual.BackgroundImage.SizeY, -1.0f) << "a negative axis is auto";
+    EXPECT_FLOAT_EQ(set.Visual.BackgroundImage.PosX, 0.0f);
+    EXPECT_FLOAT_EQ(set.Visual.BackgroundImage.PosY, 8.0f);
+    EXPECT_FALSE(set.Visual.BackgroundImage.PosYIsPercent);
+
+    for (int32_t which : {GE_UILength_Left, GE_UILength_Top, GE_UILength_Width, GE_UILength_Height})
+        EXPECT_EQ(GE_UIElement_SetLength(id, which, 0.0f, 0, 1), GE_Result_Ok);
+    EXPECT_EQ(GE_UIElement_SetOpacity(id, 0.0f, 1), GE_Result_Ok);
+    EXPECT_EQ(GE_UIElement_SetBackgroundColor(id, 0u, 1), GE_Result_Ok);
+    EXPECT_EQ(GE_UIElement_SetBackgroundImage(id, nullptr), GE_Result_Ok);
+    EXPECT_EQ(GE_UIElement_SetBackgroundSize(id, -1, 0.0f, 0, 0.0f, 0), GE_Result_Ok);
+    EXPECT_EQ(GE_UIElement_SetBackgroundPosition(id, 0.0f, 0, 0.0f, 0, 1), GE_Result_Ok);
+    hud.Pump();
+
+    const ResolvedStyle& reset = button->GetResolvedStyle();
+    EXPECT_FLOAT_EQ(button->GetWindowRect().Width, 80.0f) << "the stylesheet's width again";
+    EXPECT_FLOAT_EQ(button->GetWindowRect().Height, 40.0f);
+    EXPECT_FLOAT_EQ(button->GetWindowRect().X, parentRect.X + 40.0f);
+    EXPECT_FLOAT_EQ(button->GetWindowRect().Y, parentRect.Y + 40.0f);
+    EXPECT_FLOAT_EQ(reset.Visual.LocalOpacity, sheet.Visual.LocalOpacity);
+    EXPECT_EQ(reset.Visual.BackgroundColor, sheet.Visual.BackgroundColor);
+    EXPECT_EQ(reset.Visual.BackgroundImage.HasImage, sheet.Visual.BackgroundImage.HasImage);
+    EXPECT_EQ(reset.Visual.BackgroundImage.Source.Kind, sheet.Visual.BackgroundImage.Source.Kind);
+    EXPECT_EQ(reset.Visual.BackgroundImage.SizeMode, sheet.Visual.BackgroundImage.SizeMode);
+    EXPECT_FLOAT_EQ(reset.Visual.BackgroundImage.PosY, sheet.Visual.BackgroundImage.PosY);
+}
+
+// A hidden element takes no input, so the pointer finds what is under it; shown again, it is found again. A disabled
+// button takes no click.
+TEST(GameUIElementHandleTests, AHiddenElementTakesNoPointerAndADisabledButtonNoClick)
+{
+    auto dev = MakeHeadlessDevice();
+    if (!dev)
+        GTEST_SKIP() << "Device init failed";
+    UIRegistration::RegisterBuiltInControls();
+
+    HudFixture hud(dev.get(), "gameui_runtime_display", kOneButtonHud);
+    ASSERT_TRUE(hud.Ok);
+    UIElement* button = hud.Find("take-damage"_sid);
+    ASSERT_NE(button, nullptr);
+    const uint64_t id = button->GetInstanceId();
+
+    EXPECT_EQ(GE_UIElement_SetDisplay(id, static_cast<int32_t>(DisplayMode::None)), GE_Result_Ok);
+    hud.Pump();
+    EXPECT_EQ(button->GetResolvedStyle().Layout.DisplayMode, DisplayMode::None);
+    hud.Pointer(HudFixture::kInsideX, HudFixture::kInsideY, false);
+    EXPECT_NE(hud.Host->GetUIManager()->GetHoveredElement(), button);
+
+    EXPECT_EQ(GE_UIElement_SetDisplay(id, -1), GE_Result_Ok);
+    hud.Pump();
+    EXPECT_NE(button->GetResolvedStyle().Layout.DisplayMode, DisplayMode::None);
+    hud.Pointer(HudFixture::kInsideX + 1.0f, HudFixture::kInsideY, false);
+    EXPECT_EQ(hud.Host->GetUIManager()->GetHoveredElement(), button);
+
+    EXPECT_EQ(GE_UIElement_SetEnabled(id, 0), GE_Result_Ok);
+    EXPECT_FALSE(button->IsEnabled());
+    EXPECT_EQ(GE_UIElement_SetEnabled(id, 1), GE_Result_Ok);
+    EXPECT_TRUE(button->IsEnabled());
+}
+
+// The setters refuse what CSS would: a display or size mode that is not one, a length or opacity that is not finite,
+// a negative width or height, an unknown length; and a handle that does not resolve is NotFound for each.
+TEST(GameUIElementHandleTests, TheStyleSettersRefuseValuesOutOfRangeAndDeadHandles)
+{
+    auto dev = MakeHeadlessDevice();
+    if (!dev)
+        GTEST_SKIP() << "Device init failed";
+    UIRegistration::RegisterBuiltInControls();
+
+    HudFixture hud(dev.get(), "gameui_runtime_refusals", kOneButtonHud);
+    ASSERT_TRUE(hud.Ok);
+    UIElement* button = hud.Find("take-damage"_sid);
+    ASSERT_NE(button, nullptr);
+    const uint64_t id = button->GetInstanceId();
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+
+    EXPECT_EQ(GE_UIElement_SetDisplay(id, 4), GE_Result_InvalidArg);
+    EXPECT_EQ(GE_UIElement_SetDisplay(id, -2), GE_Result_InvalidArg);
+    EXPECT_EQ(GE_UIElement_SetBackgroundSize(id, 4, 0.0f, 0, 0.0f, 0), GE_Result_InvalidArg);
+    EXPECT_EQ(GE_UIElement_SetBackgroundSize(id, static_cast<int32_t>(BackgroundSizeMode::Explicit), nan, 0, 1.0f, 0),
+              GE_Result_InvalidArg);
+    EXPECT_EQ(GE_UIElement_SetBackgroundPosition(id, nan, 0, 0.0f, 0, 0), GE_Result_InvalidArg);
+    EXPECT_EQ(GE_UIElement_SetLength(id, 4, 1.0f, 0, 0), GE_Result_InvalidArg);
+    EXPECT_EQ(GE_UIElement_SetLength(id, GE_UILength_Width, -1.0f, 0, 0), GE_Result_InvalidArg);
+    EXPECT_EQ(GE_UIElement_SetLength(id, GE_UILength_Left, -1.0f, 0, 0), GE_Result_Ok) << "a negative offset is real";
+    EXPECT_EQ(GE_UIElement_SetLength(id, GE_UILength_Height, nan, 0, 0), GE_Result_InvalidArg);
+    EXPECT_EQ(GE_UIElement_SetOpacity(id, nan, 0), GE_Result_InvalidArg);
+
+    constexpr uint64_t kDead = std::numeric_limits<uint64_t>::max();
+    EXPECT_EQ(GE_UIElement_SetDisplay(kDead, 0), GE_Result_NotFound);
+    EXPECT_EQ(GE_UIElement_SetBackgroundImage(kDead, "Cards/HO-001.jpg"), GE_Result_NotFound);
+    EXPECT_EQ(GE_UIElement_SetBackgroundColor(kDead, 0u, 0), GE_Result_NotFound);
+    EXPECT_EQ(GE_UIElement_SetBackgroundSize(kDead, 1, 0.0f, 0, 0.0f, 0), GE_Result_NotFound);
+    EXPECT_EQ(GE_UIElement_SetBackgroundPosition(kDead, 0.0f, 0, 0.0f, 0, 0), GE_Result_NotFound);
+    EXPECT_EQ(GE_UIElement_SetLength(kDead, GE_UILength_Top, 0.0f, 0, 0), GE_Result_NotFound);
+    EXPECT_EQ(GE_UIElement_SetOpacity(kDead, 1.0f, 0), GE_Result_NotFound);
+    EXPECT_EQ(GE_UIElement_SetEnabled(kDead, 1), GE_Result_NotFound);
+}
+
+// A Button shows the text a script gives it, through the same export as a Label's; an element with no text of its own
+// still refuses it.
+TEST(GameUIElementHandleTests, AButtonShowsTheTextAScriptGivesIt)
+{
+    auto dev = MakeHeadlessDevice();
+    if (!dev)
+        GTEST_SKIP() << "Device init failed";
+    UIRegistration::RegisterBuiltInControls();
+
+    HudFixture hud(dev.get(), "gameui_runtime_button_text", kOneButtonHud);
+    ASSERT_TRUE(hud.Ok);
+    auto* button = dynamic_cast<Button*>(hud.Find("take-damage"_sid));
+    ASSERT_NE(button, nullptr);
+
+    EXPECT_EQ(GE_UIElement_SetLabelText(button->GetInstanceId(), "End Turn"), GE_Result_Ok);
+    EXPECT_EQ(button->GetText(), "End Turn");
+    EXPECT_EQ(GE_UIElement_SetLabelText(button->GetParent()->GetInstanceId(), "nope"), GE_Result_InvalidArg);
+}
+
+// A created child is attached under its parent at once (so it resolves), typed by its tag, and found under the parent;
+// clearing the parent's children ends them. A scroll view's children go into the content it scrolls.
+TEST(GameUIElementHandleTests, ScriptsBuildFindAndClearChildrenInTheTree)
+{
+    auto dev = MakeHeadlessDevice();
+    if (!dev)
+        GTEST_SKIP() << "Device init failed";
+    UIRegistration::RegisterBuiltInControls();
+
+    constexpr const char* kListHud =
+        "<uielement class='hud-root'><uielement id='hand' /><scrollview id='log' /></uielement>\n";
+    HudFixture hud(dev.get(), "gameui_runtime_tree", kListHud);
+    ASSERT_TRUE(hud.Ok);
+    UIElement* hand = hud.Find("hand"_sid);
+    auto* log = dynamic_cast<ScrollView*>(hud.Find("log"_sid));
+    ASSERT_NE(hand, nullptr);
+    ASSERT_NE(log, nullptr);
+
+    uint64_t labelId = 0;
+    uint64_t buttonId = 0;
+    ASSERT_EQ(GE_UIElement_CreateChild(hand->GetInstanceId(), "label", &labelId), GE_Result_Ok);
+    ASSERT_EQ(GE_UIElement_CreateChild(hand->GetInstanceId(), "button", &buttonId), GE_Result_Ok);
+    UIElement* label = hud.Resolve(labelId);
+    ASSERT_NE(label, nullptr) << "a created child resolves at once";
+    EXPECT_NE(dynamic_cast<Label*>(label), nullptr);
+    EXPECT_NE(dynamic_cast<Button*>(hud.Resolve(buttonId)), nullptr);
+    EXPECT_EQ(label->GetParent(), hand);
+    EXPECT_EQ(GE_UIElement_SetLabelText(labelId, "Ironclad Paladin"), GE_Result_Ok);
+
+    uint64_t refused = 1;
+    EXPECT_EQ(GE_UIElement_CreateChild(hand->GetInstanceId(), "nosuchtag", &refused), GE_Result_InvalidArg);
+    EXPECT_EQ(refused, 0u);
+    EXPECT_EQ(GE_UIElement_CreateChild(hand->GetInstanceId(), "", &refused), GE_Result_InvalidArg);
+    EXPECT_EQ(GE_UIElement_CreateChild(hand->GetInstanceId(), "label", nullptr), GE_Result_InvalidArg);
+    EXPECT_EQ(GE_UIElement_CreateChild(std::numeric_limits<uint64_t>::max(), "label", &refused), GE_Result_NotFound);
+
+    uint64_t lineId = 0;
+    ASSERT_EQ(GE_UIElement_CreateChild(log->GetInstanceId(), "label", &lineId), GE_Result_Ok);
+    ASSERT_NE(hud.Resolve(lineId), nullptr);
+    EXPECT_EQ(hud.Resolve(lineId)->GetParent(), log->GetViewport()) << "in the content the scroll view scrolls";
+
+    uint64_t found = 0;
+    const uint64_t rootId = hand->GetParent()->GetInstanceId();
+    EXPECT_EQ(GE_UIElement_FindDescendant(rootId, "hand", &found), GE_Result_Ok);
+    EXPECT_EQ(found, hand->GetInstanceId());
+    EXPECT_EQ(GE_UIElement_FindDescendant(hand->GetInstanceId(), "hand", &found), GE_Result_Ok) << "the root counts";
+    EXPECT_EQ(GE_UIElement_FindDescendant(hand->GetInstanceId(), "log", &found), GE_Result_NotFound)
+        << "a sibling is not a descendant";
+    EXPECT_EQ(GE_UIElement_FindDescendant(hand->GetInstanceId(), "", &found), GE_Result_InvalidArg);
+
+    EXPECT_EQ(GE_UIElement_ClearChildren(hand->GetInstanceId()), GE_Result_Ok);
+    hud.Pump();
+    EXPECT_EQ(hud.Resolve(labelId), nullptr);
+    EXPECT_EQ(hud.Resolve(buttonId), nullptr);
+    EXPECT_NE(hud.Resolve(hand->GetInstanceId()), nullptr) << "the parent itself stays";
+    EXPECT_EQ(GE_UIElement_ClearChildren(log->GetInstanceId()), GE_Result_Ok);
+    hud.Pump();
+    EXPECT_EQ(hud.Resolve(lineId), nullptr);
+    EXPECT_NE(log->GetViewport(), nullptr) << "a scroll view keeps its own machinery";
+}
+
+// A layout asset instantiated twice puts its elements under each parent, and each copy is found under its own parent.
+TEST(GameUIElementHandleTests, ALayoutInstantiatedTwiceIsFoundUnderEachParent)
+{
+    auto dev = MakeHeadlessDevice();
+    if (!dev)
+        GTEST_SKIP() << "Device init failed";
+    UIRegistration::RegisterBuiltInControls();
+
+    constexpr const char* kTwoSlotHud =
+        "<uielement class='hud-root'><uielement id='left' /><uielement id='right' /></uielement>\n";
+    HudFixture hud(dev.get(), "gameui_runtime_layout", kTwoSlotHud);
+    ASSERT_TRUE(hud.Ok);
+    WriteUxml(hud.Root, "card.uxml",
+              "<uielement class='card'><label id='card-name' text='Ironclad Paladin' /><uielement id='card-art' />"
+              "</uielement>\n");
+    UIElement* left = hud.Find("left"_sid);
+    UIElement* right = hud.Find("right"_sid);
+    ASSERT_NE(left, nullptr);
+    ASSERT_NE(right, nullptr);
+
+    ASSERT_EQ(GE_UIElement_InstantiateLayout(left->GetInstanceId(), "card.uxml"), GE_Result_Ok);
+    ASSERT_EQ(GE_UIElement_InstantiateLayout(right->GetInstanceId(), "card.uxml"), GE_Result_Ok);
+    EXPECT_TRUE(left->HasClass("card")) << "the layout root's classes go to the parent";
+    EXPECT_EQ(GE_UIElement_InstantiateLayout(left->GetInstanceId(), "missing.uxml"), GE_Result_NotFound);
+    EXPECT_EQ(GE_UIElement_InstantiateLayout(left->GetInstanceId(), ""), GE_Result_InvalidArg);
+
+    uint64_t leftName = 0;
+    uint64_t rightName = 0;
+    ASSERT_EQ(GE_UIElement_FindDescendant(left->GetInstanceId(), "card-name", &leftName), GE_Result_Ok);
+    ASSERT_EQ(GE_UIElement_FindDescendant(right->GetInstanceId(), "card-name", &rightName), GE_Result_Ok);
+    EXPECT_NE(leftName, rightName);
+    auto* name = dynamic_cast<Label*>(hud.Resolve(leftName));
+    ASSERT_NE(name, nullptr);
+    EXPECT_EQ(name->GetText(), "Ironclad Paladin");
+    EXPECT_EQ(name->GetParent(), left);
+}

@@ -203,7 +203,11 @@ GE_API uint32_t GE_CDECL GE_ScriptingGetAbiVersion(void);
 // 4.0 removes the GE_Input_* exports and GE_InputActionState: scripts reach Input through its generated
 // table (GE_Input_GetInterface). It adds GE_GetLastScriptError.
 // 4.1 adds GE_Result_Busy, which GE_SwapPreloadedContext returns while another swap runs — additive, minor bump.
-static const uint32_t GE_ABI_VERSION_CURRENT = GE_ABI_VERSION_ENCODE(4u, 1u);
+// 4.2 adds runtime UI from scripts: the element style exports (GE_UIElement_SetDisplay, the background image, colour,
+// size and position, opacity, GE_UIElement_SetLength, GE_UIElement_SetEnabled), the tree exports
+// (GE_UIElement_CreateChild, InstantiateLayout, FindDescendant, ClearChildren), and Button text through
+// GE_UIElement_SetLabelText — additive, minor bump.
+static const uint32_t GE_ABI_VERSION_CURRENT = GE_ABI_VERSION_ENCODE(4u, 2u);
 
 // Forward declarations for function pointer types used in the interface
 typedef GE_Result (GE_CDECL *GE_Log_Fn)(GE_LogLevel level, const char* msg, uint32_t msgLen);
@@ -429,6 +433,7 @@ GE_API GE_Result GE_CDECL GE_UIElement_CapturePointer(uint64_t instanceId);
 // Releases the pointer only when this element holds it; from any other element GE_Result_NotFound, and
 // the capture stays where it is.
 GE_API GE_Result GE_CDECL GE_UIElement_ReleasePointer(uint64_t instanceId);
+// Sets the text a Label or a Button shows. A null text is "". InvalidArg for any other element.
 GE_API GE_Result GE_CDECL GE_UIElement_SetLabelText(uint64_t instanceId, const char* text);
 /// Sets the control's Markdown text. A null or empty string clears it.
 GE_API GE_Result GE_CDECL GE_UIElement_SetMarkdownText(uint64_t instanceId, const char* text);
@@ -495,6 +500,68 @@ GE_API GE_Result GE_CDECL GE_UIElement_SetZIndex(uint64_t instanceId, int32_t zI
 // clips its children does not shrink it. A tooltip, a menu or a drag anchors to this.
 // A null out-parameter is InvalidArg; a handle that no longer resolves is NotFound.
 GE_API GE_Result GE_CDECL GE_UIElement_GetRect(uint64_t instanceId, float* x, float* y, float* width, float* height);
+
+// -------- Runtime UI from scripts: style (UIElementStyleABI.cpp) --------
+// Each setter writes the element's code style: it wins over every stylesheet rule and over the element's own `style`
+// attribute, survives a .uxml reload, and stays until the script sets or resets it. A reset removes the script's
+// value, so the stylesheet decides again. A handle that no longer resolves is NotFound.
+
+// Shows or hides the element: mode is GameEngine::DisplayMode's value (0 none, 1 block, 2 inline, 3 flex), or -1 to
+// reset. A hidden element and its subtree take no space and no input. Any other mode is InvalidArg.
+GE_API GE_Result GE_CDECL GE_UIElement_SetDisplay(uint64_t instanceId, int32_t mode);
+// The background image, by asset path relative to the project's asset root, as a stylesheet's url() takes it
+// ("Cards/HO-001.jpg"). A null or empty path resets. The texture loads on first draw, asynchronously.
+GE_API GE_Result GE_CDECL GE_UIElement_SetBackgroundImage(uint64_t instanceId, const char* assetPath);
+// The background colour as 0xAARRGGBB, the packing stylesheet colours parse to; reset != 0 resets (argb ignored).
+GE_API GE_Result GE_CDECL GE_UIElement_SetBackgroundColor(uint64_t instanceId, uint32_t argb, int32_t reset);
+// How the background image is sized: mode is GameEngine::BackgroundSizeMode's value (0 auto, 1 cover, 2 contain,
+// 3 explicit), or -1 to reset. For explicit, width and height are each pixels, or percent of the element's box when
+// their flag is set; a negative axis is auto (the image's aspect ratio). A non-finite length is InvalidArg.
+GE_API GE_Result GE_CDECL GE_UIElement_SetBackgroundSize(uint64_t instanceId, int32_t mode, float width,
+                                                         int32_t widthIsPercent, float height,
+                                                         int32_t heightIsPercent);
+// Where the background image sits, as background-position: each axis pixels, or percent when its flag is set (50 %
+// 50 % centres it). reset != 0 resets (the values are ignored). A non-finite value is InvalidArg.
+GE_API GE_Result GE_CDECL GE_UIElement_SetBackgroundPosition(uint64_t instanceId, float x, int32_t xIsPercent, float y,
+                                                             int32_t yIsPercent, int32_t reset);
+// Which box length GE_UIElement_SetLength sets: CSS left, top, width and height.
+enum
+{
+    GE_UILength_Left = 0,
+    GE_UILength_Top = 1,
+    GE_UILength_Width = 2,
+    GE_UILength_Height = 3,
+};
+// Sets one of the element's box lengths, in pixels or (isPercent != 0) percent of its parent; reset != 0 resets (the
+// value is ignored). An unknown length, a value that is not finite, or a negative width or height is InvalidArg.
+GE_API GE_Result GE_CDECL GE_UIElement_SetLength(uint64_t instanceId, int32_t which, float value, int32_t isPercent,
+                                                 int32_t reset);
+// The element's opacity, clamped to 0..1; its subtree fades with it. reset != 0 resets. Not finite is InvalidArg.
+GE_API GE_Result GE_CDECL GE_UIElement_SetOpacity(uint64_t instanceId, float opacity, int32_t reset);
+// Enables (enabled != 0) or disables the element. A disabled element and its subtree take no press, release, key or
+// focus input, and match :disabled in stylesheets.
+GE_API GE_Result GE_CDECL GE_UIElement_SetEnabled(uint64_t instanceId, int32_t enabled);
+
+// -------- Runtime UI from scripts: the tree (UIElementTreeABI.cpp) --------
+// Every element these create is added under one that resolves, so it is addressable at once; build under a hidden
+// parent to show a subtree only when it is complete. A scroll view's children are its content's: they are created in,
+// instantiated into and cleared from the content it scrolls.
+
+// Creates an element of a registered tag ("uielement", "label", "button", ...) as the parent's last child, and writes
+// its instance id. A null or empty tag, a tag nothing registered, or a null out pointer is InvalidArg; a parent that
+// does not resolve is NotFound.
+GE_API GE_Result GE_CDECL GE_UIElement_CreateChild(uint64_t parentInstanceId, const char* tagLower,
+                                                   uint64_t* outInstanceId);
+// Appends a copy of a layout asset's elements to the parent and adds the layout root's classes to it. assetPath is
+// relative to the project's asset root ("UI/Card.uxml"); the layout loads synchronously the first time. A null or empty
+// path is InvalidArg; a parent that does not resolve, or a path that names no loadable layout, is NotFound.
+GE_API GE_Result GE_CDECL GE_UIElement_InstantiateLayout(uint64_t parentInstanceId, const char* assetPath);
+// The first element with `id` in the subtree rooted at the element, the root included, depth first. A null or empty id
+// or a null out pointer is InvalidArg; a root that does not resolve, or no match, is NotFound.
+GE_API GE_Result GE_CDECL GE_UIElement_FindDescendant(uint64_t rootInstanceId, const char* id, uint64_t* outInstanceId);
+// Destroys every child of the element. Inside a UI callback the destruction waits for the end of the dispatch; elements
+// added in the same callback are kept. Ids of the children stop resolving once it lands.
+GE_API GE_Result GE_CDECL GE_UIElement_ClearChildren(uint64_t instanceId);
 
 // -------- Element TYPES defined outside C++ --------
 // The lifecycle layer: who may define element types, which tags they own, and what happens
