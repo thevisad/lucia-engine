@@ -23,6 +23,7 @@
 
 #include "AssetCore/GUID.h"
 #include "ECS/Entity.h"
+#include "Engine/Rendering/ModelRenderSetup.h" // ModelRenderResources
 #include "Types/Types.h"
 
 #include <cstdint>
@@ -82,6 +83,15 @@ class ModelEntityFactory
                                               const GUID& modelGuid,
                                               const std::string& rootName = "",
                                               const ModelEntityFactoryOptions& options = ModelEntityFactoryOptions{});
+
+    // Registers a loaded model's GPU meshes and, on its first registration, converts and registers
+    // its materials (with their embedded textures), without creating entities: what CreateFromModel
+    // registers first. A later CreateFromModel of the model reuses all of it. Models.Instantiate
+    // registers a model this way to warm its draws before its first instance (SceneDrawWarm).
+    // Main thread.
+    static ModelRenderResources RegisterModelResources(RenderServices& rs,
+                                                       const ModelAsset& modelAsset,
+                                                       const GUID& modelGuid);
 };
 
 } // namespace Engine::Renderer

@@ -40,6 +40,21 @@ std::vector<SceneColorDrawKey> EnumerateSceneColorDrawKeys(const Material& mater
                                                            Rendering::MaterialKeyword worldPassKeywords,
                                                            ReliefDepthSource relief);
 
+class SceneDrawWarm;
+struct ModelRenderResources;
+
+/// One draw of a model: a submesh's GPU mesh and the material the model draws it with.
+struct ModelDraw
+{
+    Rendering::MeshGPUHandle Mesh{};
+    GUID Material;
+};
+
+/// Notes each submesh of a registered model with the material the model draws it with, the pairs
+/// its entities draw unless they author their own material, and returns those pairs. With `watch`
+/// the draws are watched (SceneDrawWarm::Watch) rather than noted.
+std::vector<ModelDraw> NoteModelDraws(SceneDrawWarm& warm, const ModelRenderResources& resources, bool watch = false);
+
 /// The scene warm, one per material system (MaterialSystem::SceneWarm): every scene resolve (the
 /// runtime's and the editor's scene-open build) notes each (mesh, material) its entities draw as the
 /// models land, and each frame begin steps it. A step requests, for each noted draw whose material
@@ -61,6 +76,11 @@ public:
     /// while it waits is requested once; noted again after its request (a scene opened again), it
     /// is requested again, which finds its variant cached.
     void Note(Rendering::MeshGPUHandle mesh, const GUID& materialGuid);
+    /// Notes the draw as Note does, and keeps it until it is warm rather than until it is requested:
+    /// each step requests its colour variants again from the mesh as it is then (an LOD chain that
+    /// lands later adds the crossfading tail's variant), until every one of them can draw.
+    /// Models.Instantiate waits on draws noted this way (IsWarm) before a model's first instance.
+    void Watch(Rendering::MeshGPUHandle mesh, const GUID& materialGuid);
 
     /// Requests the colour variants of every noted draw whose material is registered with a
     /// published base pipeline, for every view that has declared a world pass, and forgets those
@@ -70,12 +90,28 @@ public:
 
     /// Noted draws not requested yet.
     size_t PendingCount() const { return m_Pending.size(); }
+    /// Whether the draw of `mesh` with the material `materialGuid` is warm: its colour variants have
+    /// been requested (it is no longer waiting here) and no pipeline of its material is still
+    /// building. A material that is not registered has nothing to build. Models.Instantiate asks
+    /// this of each draw of a model before it creates the model's first instance.
+    bool IsWarm(Rendering::MeshGPUHandle mesh, const GUID& materialGuid, RenderServices& renderServices) const;
+    /// Whether any view has declared a world pass, the only pass the warm builds for. A host whose
+    /// render graph has none has nothing to warm.
+    static bool HasWorldView(RenderServices& renderServices);
 
 private:
     struct NotedDraw
     {
         Rendering::MeshGPUHandle Mesh{};
         GUID Material;
+        bool Watched = false; // kept until warm, not until requested (Watch)
+    };
+    // What a step did with a draw: whether its colour variants were requested (or its mesh is gone),
+    // and whether every one of them can already draw.
+    struct DrawWarmth
+    {
+        bool Requested = false;
+        bool Warm = false;
     };
     // What a view's last world pass declared: the keywords, the relief depth source and the formats.
     struct WorldView
@@ -83,13 +119,16 @@ private:
         Rendering::MaterialKeyword Keywords = Rendering::MaterialKeyword::None;
         ReliefDepthSource Relief = ReliefDepthSource::NoPrepass;
         Rendering::PipelineFormatKey Formats{};
+        // The view's camera prepass formats (no depth format before its first prepass).
+        Rendering::PipelineFormatKey PrepassFormats{};
     };
 
-    // Requests `draw`'s colour variants for every one of `views`. True when the draw is done with:
-    // requested, or its mesh is no longer registered. False (to ask again next step) while its
-    // mesh is not drawable yet or its material is unregistered or still building its base
-    // pipeline, whose state its variants copy.
-    static bool WarmDraw(const NotedDraw& draw, RenderServices& renderServices, const std::vector<WorldView>& views);
+    // Requests `draw`'s colour variants for every one of `views`. Requested when the variants were
+    // requested or its mesh is no longer registered; not (to ask again next step) while its mesh is
+    // not drawable yet or its material is unregistered or still building its base pipeline, whose
+    // state its variants copy. Warm when every one of them can draw, or its mesh is gone.
+    static DrawWarmth WarmDraw(const NotedDraw& draw, RenderServices& renderServices, const std::vector<WorldView>& views);
+    void Add(Rendering::MeshGPUHandle mesh, const GUID& materialGuid, bool watched);
     struct NotedDrawHash
     {
         size_t operator()(const std::pair<uint64_t, GUID>& draw) const noexcept;

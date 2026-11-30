@@ -46,6 +46,67 @@ namespace Engine::Renderer
 namespace
 {
 
+using RegistrationClock = std::chrono::high_resolution_clock;
+
+double MsSince(RegistrationClock::time_point start)
+{
+    return std::chrono::duration<double, std::milli>(RegistrationClock::now() - start).count();
+}
+
+// What registering a model's GPU resources took, for CreateFromModel's log line.
+struct RegistrationTimings
+{
+    double MeshMs = 0.0;
+    double ConvertMs = 0.0;
+    double MaterialRegMs = 0.0;
+    double EmbeddedTexMs = 0.0;
+    bool FirstSpawn = false;
+};
+
+// Registers the model's GPU meshes (the registry deduplicates them by key and content) and its
+// materials. A resident model's materials are converted and registered by its first registration
+// only; a later one takes them from the mesh registry.
+ModelRenderResources RegisterModelGpuResources(RenderServices& rs, const ModelAsset& modelAsset,
+                                               const GUID& modelGuid, RegistrationTimings& timings)
+{
+    auto& meshReg = rs.GetMeshGPURegistry();
+
+    ModelRenderResources renderRes{};
+    renderRes.modelGuid = modelGuid;
+    renderRes.modelAsset = &modelAsset;
+
+    const auto tMesh = RegistrationClock::now();
+    renderRes.meshHandles = meshReg.RegisterModelMeshes(modelGuid, modelAsset);
+    timings.MeshMs = MsSince(tMesh);
+
+    const auto tConvert = RegistrationClock::now();
+    std::shared_ptr<const Rendering::MeshGPURegistry::ModelMaterialList> materials =
+        meshReg.FindModelMaterials(modelGuid);
+    timings.FirstSpawn = materials == nullptr;
+    if (timings.FirstSpawn)
+        materials = std::make_shared<const Rendering::MeshGPURegistry::ModelMaterialList>(
+            ModelMaterialBridge::ConvertAll(modelGuid, modelAsset.GetMaterials()));
+    renderRes.materials = materials;
+    timings.ConvertMs = MsSince(tConvert);
+
+    if (timings.FirstSpawn)
+    {
+        const auto& embeddedImages = modelAsset.GetEmbeddedImages();
+        for (const auto& cm : *materials)
+        {
+            const auto tMatReg = RegistrationClock::now();
+            Material* mat = rs.RegisterAndPrewarmMaterial(cm.derivedGuid, cm.document);
+            timings.MaterialRegMs += MsSince(tMatReg);
+
+            const auto tEmb = RegistrationClock::now();
+            rs.Textures().ResolveEmbeddedTextures(mat, cm.document, modelGuid, embeddedImages);
+            timings.EmbeddedTexMs += MsSince(tEmb);
+        }
+        meshReg.KeepModelMaterials(modelGuid, materials);
+    }
+    return renderRes;
+}
+
 // True when the file owns the transform of the model's one mesh: its node transform is not
 // identity (the Damaged Helmet's +X-up correction), or its node is animated, so a clip writes
 // the node's pose over its entity's Transform. That entity then sits below the model root, so
@@ -95,45 +156,16 @@ ModelEntityResult ModelEntityFactory::CreateFromModel(
 
     // --- Register GPU meshes and materials ---
     auto& meshReg = rs.GetMeshGPURegistry();
-
-    ModelRenderResources renderRes{};
-    renderRes.modelGuid = modelGuid;
-    renderRes.modelAsset = &modelAsset;
-
-    const auto tMesh = Clock::now();
-    renderRes.meshHandles = meshReg.RegisterModelMeshes(modelGuid, modelAsset);
-    const double meshMs = msElapsed(tMesh);
-
-    // A resident model's materials are converted and registered by its first spawn
-    // only; a later spawn takes them from the mesh registry.
-    const auto tConvert = Clock::now();
-    std::shared_ptr<const Rendering::MeshGPURegistry::ModelMaterialList> materials =
-        meshReg.FindModelMaterials(modelGuid);
-    const bool firstSpawn = materials == nullptr;
-    if (firstSpawn)
-        materials = std::make_shared<const Rendering::MeshGPURegistry::ModelMaterialList>(
-            ModelMaterialBridge::ConvertAll(modelGuid, modelAsset.GetMaterials()));
-    renderRes.materials = materials;
-    const double convertMs = msElapsed(tConvert);
+    RegistrationTimings timings{};
+    const ModelRenderResources renderRes = RegisterModelGpuResources(rs, modelAsset, modelGuid, timings);
+    const std::shared_ptr<const Rendering::MeshGPURegistry::ModelMaterialList>& materials = renderRes.materials;
+    const bool firstSpawn = timings.FirstSpawn;
+    const double meshMs = timings.MeshMs;
+    const double convertMs = timings.ConvertMs;
+    const double materialRegMs = timings.MaterialRegMs;
+    const double embeddedTexMs = timings.EmbeddedTexMs;
 
     const auto& embeddedImages = modelAsset.GetEmbeddedImages();
-
-    double materialRegMs = 0.0;
-    double embeddedTexMs = 0.0;
-    if (firstSpawn)
-    {
-        for (const auto& cm : *materials)
-        {
-            const auto tMatReg = Clock::now();
-            Material* mat = rs.RegisterAndPrewarmMaterial(cm.derivedGuid, cm.document);
-            materialRegMs += msElapsed(tMatReg);
-
-            const auto tEmb = Clock::now();
-            rs.Textures().ResolveEmbeddedTextures(mat, cm.document, modelGuid, embeddedImages);
-            embeddedTexMs += msElapsed(tEmb);
-        }
-        meshReg.KeepModelMaterials(modelGuid, materials);
-    }
 
     // --- Determine if skinned ---
     bool hasSkinning = false;
@@ -636,6 +668,16 @@ ModelEntityResult ModelEntityFactory::CreateFromModel(
     }
 
     return result;
+}
+
+ModelRenderResources ModelEntityFactory::RegisterModelResources(RenderServices& rs,
+                                                                const ModelAsset& modelAsset,
+                                                                const GUID& modelGuid)
+{
+    if (!modelAsset.IsLoaded())
+        return {};
+    RegistrationTimings timings{};
+    return RegisterModelGpuResources(rs, modelAsset, modelGuid, timings);
 }
 
 } // namespace Engine::Renderer

@@ -10,9 +10,12 @@
 #include "ECS/ECSTemplates.h"
 #include "ECS/Query.h"
 #include "ECS/World.h"
+#include "Engine/Rendering/MaterialSystem.h"
 #include "Engine/Rendering/ModelEntityFactory.h"
 #include "Engine/Rendering/RenderServices.h"
+#include "Engine/Rendering/TextureService.h"
 #include "Logger/Logger.h"
+#include "SceneDrawWarm.h"
 #include "Types/PathUtils.h"
 
 #include <algorithm>
@@ -22,11 +25,98 @@
 #include <future>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
 namespace GameEngine::Scene::Script
 {
+
+namespace
+{
+
+// A model whose first instance waits for its draws to warm, from the call that found it loaded.
+struct WarmingModel
+{
+    std::vector<Engine::Renderer::ModelDraw> Draws;
+    std::chrono::steady_clock::time_point Since;
+    uint32_t Calls = 0;
+};
+
+// Main thread only, as Instantiate is.
+std::unordered_map<GUID, WarmingModel>& WarmingModels()
+{
+    static std::unordered_map<GUID, WarmingModel> models;
+    return models;
+}
+
+std::unordered_set<GUID>& WarmModels()
+{
+    static std::unordered_set<GUID> models;
+    return models;
+}
+
+// How long a first instance waits for its model's draws at most; after it, the instance is created
+// and a part whose pipeline still builds is drawn once it is ready, as before the warm.
+constexpr double kWarmLimitMs = 30000.0;
+
+// The calls (a script calls once a frame) after which a host none of whose views has declared a world
+// pass is taken to have none: a view declares it as it renders its first frame.
+constexpr uint32_t kCallsBeforeNoWorldPass = 3;
+
+// Whether the first instance of the loaded `model` may be created: once every draw of the model (each
+// submesh with the material the model draws it with) is warm, so no part of it, such as a face cover
+// that a clip shows only later, is skipped while its pipeline builds at its first draw. The first call
+// registers the model's meshes and materials and notes its draws with the scene warm
+// (SceneDrawWarm), which builds them over the next frames; the calls after it ask whether they are done.
+bool DrawsWarm(Engine::Renderer::RenderServices& renderServices, const ModelAsset& model, const GUID& guid)
+{
+    if (WarmModels().contains(guid))
+        return true;
+    Engine::Renderer::SceneDrawWarm& warm = renderServices.Materials().SceneWarm();
+    auto [found, first] = WarmingModels().try_emplace(guid);
+    WarmingModel& warming = found->second;
+    if (first)
+    {
+        const Engine::Renderer::ModelRenderResources resources =
+            Engine::Renderer::ModelEntityFactory::RegisterModelResources(renderServices, model, guid);
+        warming.Draws = Engine::Renderer::NoteModelDraws(warm, resources, /*watch=*/true);
+        warming.Since = std::chrono::steady_clock::now();
+        return false;
+    }
+    ++warming.Calls;
+    // A host whose views declare no world pass (none has rendered yet after a couple of calls, or its
+    // render graph has none) has nothing to warm, and waits no longer.
+    const bool nothingToWarm = warming.Calls >= kCallsBeforeNoWorldPass && !Engine::Renderer::SceneDrawWarm::HasWorldView(renderServices);
+    // A draw is ready once its pipelines are built and its material's textures are bound: an
+    // alpha-tested material's prepass waits for its textures, and its colour draw would cut its shape
+    // out of the default texture until then.
+    const bool ready = nothingToWarm || std::ranges::all_of(warming.Draws, [&](const Engine::Renderer::ModelDraw& draw) {
+        return warm.IsWarm(draw.Mesh, draw.Material, renderServices) &&
+               renderServices.Textures().IsMaterialTextureBindingComplete(draw.Material);
+    });
+    const double ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - warming.Since).count();
+    if (!ready && ms < kWarmLimitMs)
+        return false;
+    if (nothingToWarm)
+        Logger::Log::Debug("Models.Instantiate: no view declares a world pass, so model {} has no draws to warm",
+                           guid.ToString());
+    else if (ready)
+        Logger::Log::Info("Models.Instantiate: the {} draw(s) of model {} are warm {:.0f} ms after it loaded ({} calls); "
+                          "its first instance is created",
+                          warming.Draws.size(), guid.ToString(), ms, warming.Calls);
+    else
+        Logger::Log::Warning("Models.Instantiate: the draws of model {} are not all warm after {:.0f} ms; its first instance "
+                             "is created anyway, and a part whose pipeline still builds is drawn once it is ready",
+                             guid.ToString(), ms);
+    WarmModels().insert(guid);
+    WarmingModels().erase(found);
+    return true;
+}
+
+} // namespace
 
 ECS::EntityHandle Instantiate(ECS::World& world, std::string_view model)
 {
@@ -68,6 +158,9 @@ ECS::EntityHandle Instantiate(ECS::World& world, std::string_view model)
                                                 guid.ToString(), PathToUtf8(asset->GetPath())));
     const auto& loaded = static_cast<const ModelAsset&>(*asset);
     if (!loaded.IsLoaded())
+        return {};
+    // The model's draws are warmed before its first instance (DrawsWarm): no entity until they are.
+    if (!DrawsWarm(*renderServices, loaded, guid))
         return {};
 
     const Engine::Renderer::ModelEntityResult created = Engine::Renderer::ModelEntityFactory::CreateFromModel(
