@@ -438,6 +438,7 @@ if(BUILD_TESTING)
         target_compile_definitions(${target_name} PRIVATE UI_TEST_BUILD_DIR="${CMAKE_BINARY_DIR}")
         target_include_directories(${target_name} PRIVATE
             ${CMAKE_SOURCE_DIR}/Tests # TestTempDir.h
+            ${CMAKE_SOURCE_DIR}/Engine/Tests # EngineLogCapture.h
             ${CMAKE_CURRENT_SOURCE_DIR}/Source
             ${CMAKE_SOURCE_DIR}/Engine/Source
             ${CMAKE_CURRENT_SOURCE_DIR}/../Rendering/Tests)
