@@ -73,6 +73,8 @@ On a CPU, reading the prompt is the slow part: a small model reads a few dozen t
 
 ## Where it runs
 
-Models run on the CPU. x86-64 builds use AVX2, FMA and F16C (processors from about 2013 on). The desktop Players carry it; the Linux build is the one tested so far. On the web and mobile Players there are no on-device models yet: `OpenModel` returns 0 and `ModelError` says so.
+On Linux and Windows a model runs on a dedicated GPU when there is one with room for it and its context (its file size, a quarter more, and 512 MiB free), through llama.cpp's Vulkan backend, so any vendor's GPU will do; of several, the one with the most free memory takes the whole model. An integrated GPU is never used: it writes more slowly than the CPU. Otherwise, and on other platforms, models run on the CPU. Setting `GE_LANGUAGE_MODEL_GPU=0` in the environment keeps every model on the CPU. The log says where each model loaded ("on NVIDIA RTX A6000 (46821 MiB free)", "on the CPU (no dedicated GPU)"). On a dedicated GPU a small model reads its prompt in milliseconds and writes a few hundred tokens a second; a 1.7B-parameter model wrote 231 tokens a second on a laptop RTX 3080 Ti, against 16 on eight of its CPU threads.
+
+On the CPU, x86-64 builds use AVX2, FMA and F16C (processors from about 2013 on). The desktop Players carry it; the Linux build is the one tested so far. On the web and mobile Players there are no on-device models yet: `OpenModel` returns 0 and `ModelError` says so.
 
 `CloseModel` cancels the model's replies, forgets them, and frees the model's memory once its worker stops.

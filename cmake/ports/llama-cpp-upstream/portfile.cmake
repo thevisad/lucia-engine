@@ -1,7 +1,9 @@
 # llama.cpp pinned at build b8189: the commit the owner's PSDA fork and sovra build on, so a model that loads there
-# loads here. Only libllama and ggml's CPU backend are built (shared or static as the triplet links); no tools, server,
-# tests, CURL or OpenMP.
+# loads here. libllama and ggml's CPU backend are built (shared or static as the triplet links), and on Linux and Windows
+# ggml's Vulkan backend too, so a model can run on the GPU (any vendor's); no tools, server, tests, CURL or OpenMP.
 # x86-64 builds target AVX2/FMA/F16C (GGML_NATIVE off, so the library does not depend on the build machine's CPU).
+# The Vulkan backend compiles its shaders while it builds, with the glslc of the shaderc port (a host tool), against the
+# vulkan port's headers and loader. Other platforms keep ggml's own defaults, as before.
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO ggml-org/llama.cpp
@@ -10,9 +12,17 @@ vcpkg_from_github(
     HEAD_REF master
 )
 
+set(GPU_OPTIONS "")
+if(VCPKG_TARGET_IS_LINUX OR VCPKG_TARGET_IS_WINDOWS)
+    list(APPEND GPU_OPTIONS
+        -DGGML_VULKAN=ON
+        "-DVulkan_GLSLC_EXECUTABLE=${CURRENT_HOST_INSTALLED_DIR}/tools/shaderc/glslc${VCPKG_HOST_EXECUTABLE_SUFFIX}")
+endif()
+
 vcpkg_cmake_configure(
     SOURCE_PATH "${SOURCE_PATH}"
     OPTIONS
+        ${GPU_OPTIONS}
         -DLLAMA_BUILD_COMMON=OFF
         -DLLAMA_BUILD_TESTS=OFF
         -DLLAMA_BUILD_TOOLS=OFF

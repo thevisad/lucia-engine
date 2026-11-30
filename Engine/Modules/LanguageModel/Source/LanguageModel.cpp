@@ -2,12 +2,14 @@
 
 #include "Logger/Logger.h"
 
+#include <ggml-backend.h>
 #include <llama.h>
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdlib>
 #include <deque>
 #include <filesystem>
 #include <mutex>
@@ -47,6 +49,42 @@ std::uint32_t DefaultThreads()
 {
     const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
     return std::clamp(hardware / 2, 1u, 8u);
+}
+
+/// The dedicated GPU a model of modelBytes runs on: of the GPUs with room for it and its context (a
+/// quarter more, and 512 MiB), the one with the most free memory; null when there is none, or the environment says
+/// GE_LANGUAGE_MODEL_GPU=0. where says which, or why the CPU.
+ggml_backend_dev_t ChooseGpu(std::uintmax_t modelBytes, std::string& where)
+{
+    if (const char* setting = std::getenv("GE_LANGUAGE_MODEL_GPU"); setting != nullptr && std::string_view(setting) == "0")
+    {
+        where = "the CPU (GE_LANGUAGE_MODEL_GPU=0)";
+        return nullptr;
+    }
+    const std::uintmax_t needed = modelBytes + modelBytes / 4 + (512ull << 20);
+    ggml_backend_dev_t best = nullptr;
+    std::size_t bestFree = 0;
+    std::size_t gpus = 0;
+    for (std::size_t i = 0; i < ggml_backend_dev_count(); ++i)
+    {
+        ggml_backend_dev_t device = ggml_backend_dev_get(i);
+        if (ggml_backend_dev_type(device) != GGML_BACKEND_DEVICE_TYPE_GPU)
+            continue;
+        ++gpus;
+        std::size_t freeBytes = 0, totalBytes = 0;
+        ggml_backend_dev_memory(device, &freeBytes, &totalBytes);
+        if (freeBytes >= needed && freeBytes > bestFree)
+        {
+            best = device;
+            bestFree = freeBytes;
+        }
+    }
+    if (best != nullptr)
+        where = std::string(ggml_backend_dev_description(best)) + " (" + std::to_string(bestFree >> 20) + " MiB free)";
+    else
+        where = gpus == 0 ? "the CPU (no dedicated GPU)"
+                          : "the CPU (no dedicated GPU has " + std::to_string(needed >> 20) + " MiB free)";
+    return best;
 }
 
 } // namespace
@@ -264,7 +302,24 @@ bool Model::Impl::Load()
     InitializeBackendOnce();
     const auto started = std::chrono::steady_clock::now();
     llama_model_params modelParams = llama_model_default_params();
+    // The devices are always named: left out, llama.cpp would spread the model over every GPU it finds, integrated
+    // ones included. An empty list keeps it on the CPU.
+    ggml_backend_dev_t devices[2] = {nullptr, nullptr};
+    modelParams.devices = devices;
     modelParams.n_gpu_layers = 0;
+    std::string where = "the CPU";
+    std::error_code sizeError;
+    const std::uintmax_t modelBytes = std::filesystem::file_size(options.modelPath, sizeError);
+    if (options.gpu && !sizeError)
+    {
+        if (ggml_backend_dev_t gpu = ChooseGpu(modelBytes, where))
+        {
+            devices[0] = gpu;
+            modelParams.n_gpu_layers = -1; // every layer
+            modelParams.split_mode = LLAMA_SPLIT_MODE_NONE;
+            modelParams.main_gpu = 0;
+        }
+    }
     model = llama_model_load_from_file(options.modelPath.c_str(), modelParams);
     if (model == nullptr)
         return fail("cannot load the model " + options.modelPath + " (not a GGUF model llama.cpp b8189 can read?)");
@@ -289,10 +344,10 @@ bool Model::Impl::Load()
             return fail("cannot apply the adapter " + options.adapterPath);
     }
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-    Logger::Log::Info("LanguageModel: loaded {}{} in {:.1f} s ({} context tokens, {} threads)",
+    Logger::Log::Info("LanguageModel: loaded {}{} in {:.1f} s on {} ({} context tokens, {} threads)",
                       std::filesystem::path(options.modelPath).filename().string(),
                       adapter ? " + " + std::filesystem::path(options.adapterPath).filename().string() : std::string(), seconds,
-                      options.contextTokens, options.threads);
+                      where, options.contextTokens, options.threads);
     return true;
 }
 
