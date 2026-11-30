@@ -170,6 +170,128 @@ namespace GameEngine.Scripting
             public bool SetOffset(Vector2 offset)
                 => GE_UIElement_SetOffset(InstanceId, offset.X, offset.Y) == 0;
 
+            // ---- Runtime style. Each setter writes the element's own style: it wins over every stylesheet rule and
+            // over the element's `style` attribute, survives a .uxml reload, and stays until set or reset again. A
+            // reset hands the property back to the stylesheet. Use these for state known only at run time (which card
+            // art, where a dragged card is); state a stylesheet can express belongs in a class (AddClass). Each
+            // returns false if the element no longer exists or a value is out of range.
+
+            /// <summary>Show the element (<see cref="Display.Flex"/>) or hide it and its subtree
+            /// (<see cref="Display.None"/>), which then take no space and no input.</summary>
+            public bool SetDisplay(Display display)
+                => GE_UIElement_SetDisplay(InstanceId, (int)display) == 0;
+
+            /// <summary>Hand the element's display back to the stylesheet.</summary>
+            public bool ResetDisplay()
+                => GE_UIElement_SetDisplay(InstanceId, -1) == 0;
+
+            /// <summary>
+            /// Show an image as the element's background, by asset path relative to the project's asset root, as a
+            /// stylesheet's <c>url()</c> takes it (<c>"Cards/HO-001.jpg"</c>). Null or empty hands the background
+            /// image back to the stylesheet.
+            /// </summary>
+            /// <remarks>The texture loads on first draw, in the background; until it is in, the element draws without
+            /// it. Size and place it with <see cref="SetBackgroundSize"/> and <see cref="SetBackgroundPosition"/>.</remarks>
+            public bool SetBackgroundImage(string? assetPath)
+                => GE_UIElement_SetBackgroundImage(InstanceId, assetPath ?? string.Empty) == 0;
+
+            /// <summary>Set the background colour as <c>0xAARRGGBB</c> (opaque red is <c>0xFFFF0000</c>).</summary>
+            public bool SetBackgroundColor(uint argb)
+                => GE_UIElement_SetBackgroundColor(InstanceId, argb, 0) == 0;
+
+            /// <summary>Hand the background colour back to the stylesheet.</summary>
+            public bool ResetBackgroundColor()
+                => GE_UIElement_SetBackgroundColor(InstanceId, 0, 1) == 0;
+
+            /// <summary>
+            /// Size the background image, as CSS <c>background-size</c>. For <see cref="BackgroundSizeMode.Explicit"/>
+            /// each axis is pixels, or percent of the element's box when its flag is set; a negative axis is
+            /// <c>auto</c> and follows the image's aspect ratio. The other modes ignore the sizes.
+            /// </summary>
+            public bool SetBackgroundSize(BackgroundSizeMode mode, float width = -1f, bool widthIsPercent = false,
+                                          float height = -1f, bool heightIsPercent = false)
+                => GE_UIElement_SetBackgroundSize(InstanceId, (int)mode, width, widthIsPercent ? 1 : 0, height,
+                                                  heightIsPercent ? 1 : 0) == 0;
+
+            /// <summary>Hand the background size back to the stylesheet.</summary>
+            public bool ResetBackgroundSize()
+                => GE_UIElement_SetBackgroundSize(InstanceId, -1, -1f, 0, -1f, 0) == 0;
+
+            /// <summary>Place the background image, as CSS <c>background-position</c>: each axis pixels, or percent
+            /// when its flag is set (50 % and 50 % centre it).</summary>
+            public bool SetBackgroundPosition(float x, bool xIsPercent, float y, bool yIsPercent)
+                => GE_UIElement_SetBackgroundPosition(InstanceId, x, xIsPercent ? 1 : 0, y, yIsPercent ? 1 : 0, 0) == 0;
+
+            /// <summary>Hand the background position back to the stylesheet.</summary>
+            public bool ResetBackgroundPosition()
+                => GE_UIElement_SetBackgroundPosition(InstanceId, 0f, 0, 0f, 0, 1) == 0;
+
+            /// <summary>
+            /// Set one of the element's box lengths (CSS <c>left</c>, <c>top</c>, <c>width</c> or <c>height</c>) in
+            /// pixels, or in percent of its parent when <paramref name="isPercent"/> is set. A negative width or
+            /// height is refused.
+            /// </summary>
+            public bool SetLength(UiLength length, float value, bool isPercent = false)
+                => GE_UIElement_SetLength(InstanceId, (int)length, value, isPercent ? 1 : 0, 0) == 0;
+
+            /// <summary>Hand one of the element's box lengths back to the stylesheet.</summary>
+            public bool ResetLength(UiLength length)
+                => GE_UIElement_SetLength(InstanceId, (int)length, 0f, 0, 1) == 0;
+
+            /// <summary>Set the element's opacity, 0 (invisible) to 1; its subtree fades with it. An invisible
+            /// element still takes input: hide it with <see cref="SetDisplay"/> to stop that.</summary>
+            public bool SetOpacity(float opacity)
+                => GE_UIElement_SetOpacity(InstanceId, opacity, 0) == 0;
+
+            /// <summary>Hand the element's opacity back to the stylesheet.</summary>
+            public bool ResetOpacity()
+                => GE_UIElement_SetOpacity(InstanceId, 1f, 1) == 0;
+
+            /// <summary>Enable or disable the element. A disabled element and its subtree take no press, release,
+            /// key or focus input, and match <c>:disabled</c> in stylesheets.</summary>
+            public bool SetEnabled(bool enabled)
+                => GE_UIElement_SetEnabled(InstanceId, enabled ? 1 : 0) == 0;
+
+            // ---- The tree. Every element created here is added under this one at once, so it can be addressed
+            // straight away; build under a hidden element to show a subtree only when it is complete. A ScrollView's
+            // children are those of the content it scrolls.
+
+            /// <summary>
+            /// Create an element of a registered tag (<c>"uielement"</c>, <c>"label"</c>, <c>"button"</c>, ...) as this
+            /// element's last child. Null if this element no longer exists or nothing registered the tag. The wrapper
+            /// is typed from the tag, as <see cref="FindElement"/>'s is.
+            /// </summary>
+            public Element? CreateChild(string tag)
+                => GE_UIElement_CreateChild(InstanceId, tag ?? string.Empty, out ulong id) == 0
+                       ? ElementRegistry.Resolve(id)
+                       : null;
+
+            /// <summary>
+            /// Append a copy of a layout asset's elements to this element, and add the layout root's classes to it.
+            /// The path is relative to the project's asset root (<c>"UI/Card.uxml"</c>); the layout loads the first
+            /// time it is used. Find the new elements with <see cref="FindDescendant"/>. False if this element no
+            /// longer exists or the path names no layout.
+            /// </summary>
+            /// <remarks>A layout instantiated twice puts its ids in the tree twice; search from each copy's parent to
+            /// tell them apart.</remarks>
+            public bool InstantiateLayout(string assetPath)
+                => GE_UIElement_InstantiateLayout(InstanceId, assetPath ?? string.Empty) == 0;
+
+            /// <summary>The first element with this id in this element's subtree, itself included, depth first. Null
+            /// if there is none, if the id is empty, or if this element no longer exists.</summary>
+            public Element? FindDescendant(string id)
+                => GE_UIElement_FindDescendant(InstanceId, id ?? string.Empty, out ulong found) == 0
+                       ? ElementRegistry.Resolve(found)
+                       : null;
+
+            /// <summary>
+            /// Destroy every child of this element. Called from a UI event handler, the children go when the event
+            /// has been handled, so a handler may clear the list it was clicked in. Wrappers of the children stop
+            /// resolving (<see cref="IsAlive"/> turns false).
+            /// </summary>
+            public bool ClearChildren()
+                => GE_UIElement_ClearChildren(InstanceId) == 0;
+
             /// <summary>The element's box in window space, in UI pixels.</summary>
             /// <remarks>
             /// The box from the last layout: an element created or restyled this frame reports the box it had

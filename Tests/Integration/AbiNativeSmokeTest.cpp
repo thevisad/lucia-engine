@@ -241,6 +241,28 @@ TEST(ScriptingAbi, GameUiExportsAreSafeWithNoHost)
 	float rectX = 0.0f, rectY = 0.0f, rectWidth = 0.0f, rectHeight = 0.0f;
 	EXPECT_EQ(GE_UIElement_GetRect(1, &rectX, &rectY, &rectWidth, &rectHeight), GE_Result_NotFound);
 	EXPECT_EQ(GE_UIElement_GetRect(1, nullptr, &rectY, &rectWidth, &rectHeight), GE_Result_InvalidArg);
+
+	// Runtime UI from scripts: with no host every style and tree export is NotFound for a dead handle, and the
+	// argument errors that need no element are InvalidArg before any lookup.
+	EXPECT_EQ(GE_UIElement_SetDisplay(1, 0), GE_Result_NotFound);
+	EXPECT_EQ(GE_UIElement_SetDisplay(1, 9), GE_Result_InvalidArg);
+	EXPECT_EQ(GE_UIElement_SetBackgroundImage(1, "Cards/HO-001.jpg"), GE_Result_NotFound);
+	EXPECT_EQ(GE_UIElement_SetBackgroundColor(1, 0xFF000000u, 0), GE_Result_NotFound);
+	EXPECT_EQ(GE_UIElement_SetBackgroundSize(1, 1, 0.0f, 0, 0.0f, 0), GE_Result_NotFound);
+	EXPECT_EQ(GE_UIElement_SetBackgroundPosition(1, 50.0f, 1, 50.0f, 1, 0), GE_Result_NotFound);
+	EXPECT_EQ(GE_UIElement_SetLength(1, GE_UILength_Width, 10.0f, 0, 0), GE_Result_NotFound);
+	EXPECT_EQ(GE_UIElement_SetLength(1, 7, 10.0f, 0, 0), GE_Result_InvalidArg);
+	EXPECT_EQ(GE_UIElement_SetOpacity(1, 0.5f, 0), GE_Result_NotFound);
+	EXPECT_EQ(GE_UIElement_SetEnabled(1, 1), GE_Result_NotFound);
+	uint64_t created = 99;
+	EXPECT_EQ(GE_UIElement_CreateChild(1, "label", &created), GE_Result_NotFound);
+	EXPECT_EQ(created, 0u);
+	EXPECT_EQ(GE_UIElement_CreateChild(1, "", &created), GE_Result_InvalidArg);
+	EXPECT_EQ(GE_UIElement_InstantiateLayout(1, "UI/Card.uxml"), GE_Result_NotFound);
+	EXPECT_EQ(GE_UIElement_InstantiateLayout(1, nullptr), GE_Result_InvalidArg);
+	EXPECT_EQ(GE_UIElement_FindDescendant(1, "card", &created), GE_Result_NotFound);
+	EXPECT_EQ(GE_UIElement_FindDescendant(1, "card", nullptr), GE_Result_InvalidArg);
+	EXPECT_EQ(GE_UIElement_ClearChildren(1), GE_Result_NotFound);
 }
 
 

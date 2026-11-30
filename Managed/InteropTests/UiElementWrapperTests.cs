@@ -275,7 +275,8 @@ namespace GameEngine.ManagedInteropTests
 
         /// <summary>
         /// The two type rules the real element ABI enforces, asserted against the double that
-        /// claims to mirror them: text belongs to a Label, and only a Button dispatches a click.
+        /// claims to mirror them: text belongs to a Label or a Button, and only a Button
+        /// dispatches a click.
         /// <para>
         /// Driven through the raw exports rather than the wrappers, because the typed managed
         /// surface makes both rules unspellable — <c>SetText</c> exists only on
@@ -292,9 +293,9 @@ namespace GameEngine.ManagedInteropTests
             ulong button = AddElement("damage-btn", "button");
 
             Assert.That(GE_UIElement_SetLabelText(label, "100 / 100"), Is.EqualTo(kOk));
-            Assert.That(GE_UIElement_SetLabelText(button, "nope"), Is.EqualTo(kInvalidArg),
-                "SetLabelText on a live non-Label must be InvalidArg, not a silent success");
-            Assert.That(GE_UIElement_SetLabelText(panel, "nope"), Is.EqualTo(kInvalidArg));
+            Assert.That(GE_UIElement_SetLabelText(button, "Attack"), Is.EqualTo(kOk), "a Button shows text too");
+            Assert.That(GE_UIElement_SetLabelText(panel, "nope"), Is.EqualTo(kInvalidArg),
+                "SetLabelText on a live element without text of its own must be InvalidArg, not a silent success");
 
             Assert.That(GE_TestUI_RegisterNoopEvent(button, "UI.ButtonClick"), Is.EqualTo(kOk));
             Assert.That(GE_TestUI_RegisterNoopEvent(panel, "UI.ButtonClick"), Is.EqualTo(kInvalidArg),

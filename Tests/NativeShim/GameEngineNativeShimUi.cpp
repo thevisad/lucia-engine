@@ -63,6 +63,10 @@ struct ShimElement
     // current selection resolves to.
     std::string DropdownValue;
     std::string DropdownLabel;
+    // The runtime-UI tree double: an element's parent (0 for one GE_TestUI_AddElement made) and
+    // the text a Label or Button was last given.
+    std::uint64_t Parent = 0;
+    std::string Text;
 };
 
 struct ShimSubscription
@@ -75,6 +79,9 @@ struct ShimSubscription
 };
 
 std::unordered_map<std::uint64_t, ShimElement> g_Elements;
+// Layouts GE_UIElement_InstantiateLayout can copy in, seeded by GE_TestUI_AddLayout: path -> the
+// (id, tag) of each top-level element the layout holds.
+std::unordered_map<std::string, std::vector<std::pair<std::string, std::string>>> g_Layouts;
 std::vector<ShimSubscription> g_Subscriptions;
 std::uint64_t g_NextInstanceId = 1;
 // How many times the binding asked an element for its tag id. The binding's wrapper cache is
@@ -236,14 +243,184 @@ GE_API GE_Result GE_CDECL GE_UIElement_SetWidthPercent(uint64_t instanceId, floa
     return Resolve(instanceId) ? GE_Result_Ok : GE_Result_NotFound;
 }
 
-GE_API GE_Result GE_CDECL GE_UIElement_SetLabelText(uint64_t instanceId, const char* /*text*/)
+GE_API GE_Result GE_CDECL GE_UIElement_SetLabelText(uint64_t instanceId, const char* text)
 {
     ShimElement* el = Resolve(instanceId);
     if (!el)
         return GE_Result_NotFound;
-    // Alive but not a Label is a caller error, not a miss — the real export says so with
-    // dynamic_cast, and a script learns it resolved the wrong id.
-    return IsTag(*el, "label") ? GE_Result_Ok : GE_Result_InvalidArg;
+    // Alive but showing no text of its own (not a Label or Button) is a caller error, not a miss —
+    // the real export says so with dynamic_cast, and a script learns it resolved the wrong id.
+    if (!IsTag(*el, "label") && !IsTag(*el, "button"))
+        return GE_Result_InvalidArg;
+    el->Text = text ? text : "";
+    return GE_Result_Ok;
+}
+
+// ---- Runtime UI from scripts, doubled: the argument rules and result codes of
+// UIElementStyleABI.cpp and UIElementTreeABI.cpp. What the style does to a layout is the real
+// tree's business (GameUIElementHandleTests); here a binding learns which calls succeed. ----
+
+GE_API GE_Result GE_CDECL GE_UIElement_SetDisplay(uint64_t instanceId, int32_t mode)
+{
+    if (mode < -1 || mode > 3)
+        return GE_Result_InvalidArg;
+    return Resolve(instanceId) ? GE_Result_Ok : GE_Result_NotFound;
+}
+
+GE_API GE_Result GE_CDECL GE_UIElement_SetBackgroundImage(uint64_t instanceId, const char* /*assetPath*/)
+{
+    return Resolve(instanceId) ? GE_Result_Ok : GE_Result_NotFound;
+}
+
+GE_API GE_Result GE_CDECL GE_UIElement_SetBackgroundColor(uint64_t instanceId, uint32_t /*argb*/, int32_t /*reset*/)
+{
+    return Resolve(instanceId) ? GE_Result_Ok : GE_Result_NotFound;
+}
+
+GE_API GE_Result GE_CDECL GE_UIElement_SetBackgroundSize(uint64_t instanceId, int32_t mode, float width,
+                                                         int32_t /*widthIsPercent*/, float height,
+                                                         int32_t /*heightIsPercent*/)
+{
+    if (mode < -1 || mode > 3)
+        return GE_Result_InvalidArg;
+    if (mode == 3 && (!std::isfinite(width) || !std::isfinite(height)))
+        return GE_Result_InvalidArg;
+    return Resolve(instanceId) ? GE_Result_Ok : GE_Result_NotFound;
+}
+
+GE_API GE_Result GE_CDECL GE_UIElement_SetBackgroundPosition(uint64_t instanceId, float x, int32_t /*xIsPercent*/,
+                                                             float y, int32_t /*yIsPercent*/, int32_t reset)
+{
+    if (reset == 0 && (!std::isfinite(x) || !std::isfinite(y)))
+        return GE_Result_InvalidArg;
+    return Resolve(instanceId) ? GE_Result_Ok : GE_Result_NotFound;
+}
+
+GE_API GE_Result GE_CDECL GE_UIElement_SetLength(uint64_t instanceId, int32_t which, float value,
+                                                 int32_t /*isPercent*/, int32_t reset)
+{
+    if (which < GE_UILength_Left || which > GE_UILength_Height)
+        return GE_Result_InvalidArg;
+    const bool isSize = which == GE_UILength_Width || which == GE_UILength_Height;
+    if (reset == 0 && (!std::isfinite(value) || (isSize && value < 0.0f)))
+        return GE_Result_InvalidArg;
+    return Resolve(instanceId) ? GE_Result_Ok : GE_Result_NotFound;
+}
+
+GE_API GE_Result GE_CDECL GE_UIElement_SetOpacity(uint64_t instanceId, float opacity, int32_t reset)
+{
+    if (reset == 0 && !std::isfinite(opacity))
+        return GE_Result_InvalidArg;
+    return Resolve(instanceId) ? GE_Result_Ok : GE_Result_NotFound;
+}
+
+GE_API GE_Result GE_CDECL GE_UIElement_SetEnabled(uint64_t instanceId, int32_t /*enabled*/)
+{
+    return Resolve(instanceId) ? GE_Result_Ok : GE_Result_NotFound;
+}
+
+GE_API GE_Result GE_CDECL GE_UIElement_CreateChild(uint64_t parentInstanceId, const char* tagLower,
+                                                   uint64_t* outInstanceId)
+{
+    if (!outInstanceId)
+        return GE_Result_InvalidArg;
+    *outInstanceId = 0;
+    if (!tagLower || *tagLower == '\0')
+        return GE_Result_InvalidArg;
+    if (!Resolve(parentInstanceId))
+        return GE_Result_NotFound;
+    // The built-in tags the engine registers that a script is likely to create; anything else is
+    // a tag nothing registered, which the real factory refuses.
+    static const char* const kTags[] = {"uielement", "label", "button", "scrollview", "textfield", "toggle",
+                                        "checkbox", "slider", "dropdown", "progressbar", "markdowntext"};
+    bool known = false;
+    for (const char* tag : kTags)
+        known = known || std::strcmp(tag, tagLower) == 0;
+    if (!known)
+        return GE_Result_InvalidArg;
+    ShimElement child;
+    child.TagId = Fnv1a64(tagLower);
+    child.Alive = true;
+    child.Parent = parentInstanceId;
+    const std::uint64_t id = g_NextInstanceId++;
+    g_Elements[id] = child;
+    *outInstanceId = id;
+    return GE_Result_Ok;
+}
+
+GE_API GE_Result GE_CDECL GE_UIElement_InstantiateLayout(uint64_t parentInstanceId, const char* assetPath)
+{
+    if (!assetPath || *assetPath == '\0')
+        return GE_Result_InvalidArg;
+    if (!Resolve(parentInstanceId))
+        return GE_Result_NotFound;
+    auto layout = g_Layouts.find(assetPath);
+    if (layout == g_Layouts.end())
+        return GE_Result_NotFound;
+    for (const auto& [elementId, tag] : layout->second)
+    {
+        ShimElement child;
+        child.ElementId = elementId;
+        child.TagId = Fnv1a64(tag.c_str());
+        child.Alive = true;
+        child.Parent = parentInstanceId;
+        g_Elements[g_NextInstanceId++] = child;
+    }
+    return GE_Result_Ok;
+}
+
+GE_API GE_Result GE_CDECL GE_UIElement_FindDescendant(uint64_t rootInstanceId, const char* id, uint64_t* outInstanceId)
+{
+    if (!outInstanceId)
+        return GE_Result_InvalidArg;
+    *outInstanceId = 0;
+    if (!id || *id == '\0')
+        return GE_Result_InvalidArg;
+    if (!Resolve(rootInstanceId))
+        return GE_Result_NotFound;
+    // The double's elements carry no sibling order, so the first match is the oldest one in the
+    // subtree, which is document order for a tree built by appending.
+    std::uint64_t best = 0;
+    for (const auto& [instanceId, el] : g_Elements)
+    {
+        if (!el.Alive || el.ElementId != id || (best != 0 && instanceId > best))
+            continue;
+        for (std::uint64_t at = instanceId; at != 0; at = g_Elements[at].Parent)
+            if (at == rootInstanceId)
+            {
+                best = instanceId;
+                break;
+            }
+    }
+    if (best == 0)
+        return GE_Result_NotFound;
+    *outInstanceId = best;
+    return GE_Result_Ok;
+}
+
+GE_API GE_Result GE_CDECL GE_UIElement_ClearChildren(uint64_t instanceId)
+{
+    if (!Resolve(instanceId))
+        return GE_Result_NotFound;
+    // Every descendant stops resolving, children first in the walk but all of them in the end.
+    bool removed = true;
+    while (removed)
+    {
+        removed = false;
+        for (auto& [childId, el] : g_Elements)
+        {
+            if (!el.Alive || el.Parent == 0)
+                continue;
+            for (std::uint64_t at = el.Parent; at != 0; at = g_Elements[at].Parent)
+                if (at == instanceId)
+                {
+                    el.Alive = false;
+                    removed = true;
+                    break;
+                }
+        }
+    }
+    return GE_Result_Ok;
 }
 
 GE_API GE_Result GE_CDECL GE_UIElement_SetClass(uint64_t instanceId, const char* className, int32_t /*on*/)
@@ -613,6 +790,26 @@ GE_API GE_Result GE_CDECL GE_TestUI_SetDropdownData(uint64_t instanceId, const c
     return GE_Result_Ok;
 }
 
+// Seed a layout GE_UIElement_InstantiateLayout can copy in: one top-level element (id, tag) per
+// call, appended to the layout at `assetPath`.
+GE_API GE_Result GE_CDECL GE_TestUI_AddLayout(const char* assetPath, const char* elementId, const char* tagLower)
+{
+    if (!assetPath || !elementId || !tagLower)
+        return GE_Result_InvalidArg;
+    g_Layouts[assetPath].emplace_back(elementId, tagLower);
+    return GE_Result_Ok;
+}
+
+// The text a Label or Button was last given through GE_UIElement_SetLabelText, with the
+// string-out contract of the real text getters.
+GE_API GE_Result GE_CDECL GE_TestUI_GetText(uint64_t instanceId, char* buffer, int32_t bufferLen, int32_t* outLen)
+{
+    ShimElement* el = Resolve(instanceId);
+    if (!el)
+        return GE_Result_NotFound;
+    return CopyOut(el->Text, buffer, bufferLen, outLen);
+}
+
 GE_API GE_Result GE_CDECL GE_TestUI_AddElement(const char* elementId, const char* tagLower, uint64_t* outInstanceId)
 {
     if (!outInstanceId)
@@ -736,6 +933,7 @@ GE_API GE_Result GE_CDECL GE_TestUI_Reset()
 {
     g_Elements.clear();
     g_Subscriptions.clear();
+    g_Layouts.clear();
     g_GetTagIdCalls = 0;
     // Instance ids keep climbing: never reusing one is the property the whole handle model
     // rests on, so the double must not reset it either.
