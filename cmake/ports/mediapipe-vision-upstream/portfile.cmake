@@ -20,7 +20,9 @@ if(VCPKG_TARGET_IS_OSX)
     set(BAZEL_PLATFORM "darwin-arm64")
     set(BAZEL_SHA512 891e16510e0d781c49b2b703febb606bcdcb09c4b3a83a0e096f5842c8b73889229498db625c7b486c1c8559c6196353638c65423477cf523511b640f28e3670)
     set(LIBRARY "libmediapipe_vision.dylib")
-    set(PLATFORM_OPTIONS --cpu=darwin_arm64 "--macos_minimum_os=15.0" --noapple_generate_dsym)
+    # zlib's copy takes every Mac for one without fdopen, unless it is a macro.
+    set(PLATFORM_OPTIONS --cpu=darwin_arm64 "--macos_minimum_os=15.0" --noapple_generate_dsym
+        "--per_file_copt=external/zlib/.*@-Dfdopen=fdopen" "--host_per_file_copt=external/zlib/.*@-Dfdopen=fdopen")
 else()
     set(BAZEL_PLATFORM "linux-x86_64")
     set(BAZEL_SHA512 294189874c66521a4e6b40dc5cd761fbcbfda5a6a181acc1fcba51e66eacf94a684992d722f36a0a96fa0a6de0d37acee6c070aebc63d868ff24529db8ebb99d)
