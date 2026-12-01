@@ -12,10 +12,12 @@ set(GE_SCRIPT_SURFACE_MANAGED_DIRS
   Scripting.Bindings
   Platform.ABI
   TileMap.ABI
+  Updates
   Scripting.Runtime)
 set(GE_SCRIPT_SURFACE_ASSEMBLY_TARGETS
   EcsAbiAssembly
   ScriptingBindingsAssembly
   PlatformAbiAssembly
   TileMapAbiAssembly
+  UpdatesAssembly
   ScriptingRuntimeAssembly)

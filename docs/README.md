@@ -16,7 +16,7 @@ Welcome to the Game Engine documentation! This directory contains comprehensive 
 - [`audio/`](audio/): playing sounds, the audio formats a project can import, and the audio mute
 - [`ui/`](ui/): the UI API, game UI scaling, control defaults, text effects, and transforms
 - [`packages/`](packages/): the package data model
-- [`publishing/`](publishing/): game builds, Steam publishing, and the desktop Player's sources
+- [`publishing/`](publishing/): game builds, Steam publishing, updates of a shipped game, and the desktop Player's sources
 - [`contributing/`](contributing/): material for engine contributors, from the scripting ABI to editor guidelines
 - [`development/`](development/): maintained engineering guidance, such as how Lucia imports OpenEngine releases
 

@@ -1438,6 +1438,9 @@ endif()
 option(PLAYER_MOVIE_RECORDER "Compile the movie recorder (--write-movie capture/encode) into the Player" OFF)
 if(BUILD_PLAYER)
     add_subdirectory(Apps/Player) # Standalone Player runtime
+    if(NOT GE_MOBILE)
+        add_subdirectory(Apps/Starter) # Starts the newest installed version of a game
+    endif()
     # The editor's MovieRecorder + Build/export panels invoke the staged Player.exe, so building the
     # Editor must also produce the Player. Cheap in practice: the Player links Engine's import lib,
     # so it only relinks when Engine's exported-symbol set changes — not on every Engine edit.

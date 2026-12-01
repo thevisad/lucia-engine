@@ -32,12 +32,13 @@ inline constexpr std::string_view kScriptBindingsAssemblyFileName = "GameEngine.
 
 /// The assemblies scripts compile against, by file name: the generated bindings and the
 /// hand-written engine ABI surfaces, the editor's own (GameEngine.Editor.Scripting.ABI.dll)
-/// included. A list, not a pattern: a file the build no longer stages, left in an existing
+/// included, and the update client. A list, not a pattern: a file the build no longer stages, left in an existing
 /// output folder, is never referenced or shipped. Compile-server requests carry it
 /// (ScriptSurfaceRequestField), so the server holds no copy.
-inline constexpr std::array<std::string_view, 6> kScriptSurfaceAssemblyFileNames = {
+inline constexpr std::array<std::string_view, 7> kScriptSurfaceAssemblyFileNames = {
     kScriptBindingsAssemblyFileName, "GameEngine.Scripting.ABI.dll", "GameEngine.ECS.ABI.dll",
-    "GameEngine.Platform.ABI.dll", "GameEngine.TileMap.ABI.dll", "GameEngine.Editor.Scripting.ABI.dll"};
+    "GameEngine.Platform.ABI.dll", "GameEngine.TileMap.ABI.dll", "GameEngine.Editor.Scripting.ABI.dll",
+    "GameEngine.Updates.dll"};
 
 /// True for an assembly of kScriptSurfaceAssemblyFileNames.
 inline bool IsScriptSurfaceAssembly(std::string_view fileName)

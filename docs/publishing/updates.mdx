@@ -1,0 +1,136 @@
+---
+title: Updating a shipped game
+description: Let a game update itself from a static web folder, with signed indexes, small patches, parts with versions of their own, and a starter that goes back when a new version does not start.
+sidebar:
+  order: 3
+---
+
+A game can update itself without a store and without an account server. `GameEngine.Updates` checks a folder on any static web host, shows the player how big an update is, and installs it beside the version that runs. A small program, the **starter**, starts the newest version at the next start and goes back to the one before it when the new one does not start.
+
+`GameEngine.Updates` is a managed library without an engine reference. Scripts in a managed Player use it directly, and so can installers and release tools. NativeAOT and web Players do not carry it.
+
+## What a game does
+
+| Call | What it does |
+|---|---|
+| `StarterSession.FromEnvironment()` | The install and the version the starter started, or null without a starter. |
+| `StarterSession.Confirm()` | Says that this version started well. |
+| `StarterSession.StartAgain()` | Starts the newest version once this process has ended. |
+| `StarterSession.UpdateStarter(shipped)` | Replaces the installed starter with the one that came with this version. |
+| `UpdateClient.CheckAsync()` | Asks what the server offers. One small request. |
+| `UpdateClient.PlanAsync(index, extraParts)` | Works out what to install and how big it is. Fetches only file lists. |
+| `UpdateClient.InstallAsync(plan, progress)` | Fetches and installs. Continues a run that was cut off. |
+| `UpdateClient.CleanUp()` | Deletes versions, parts, and downloads that have no use any more. |
+| `InstallLayout.PartPath(version, part)` | The folder of a part, for example a model. |
+
+Every call runs on the caller's thread or on the thread pool, so a script awaits it on a task of its own. A client takes one call at a time.
+
+```csharp title="Check, show the size, and install with the player's consent"
+StarterSession? session = StarterSession.FromEnvironment();
+if (session is null)
+    return; // a development run
+
+session.Confirm(); // when the game has run for a while
+
+using var client = new UpdateClient(new UpdateOptions
+{
+    BaseAddress = new Uri("https://example.com/updates/"),
+    Channel = "stable",
+    Platform = UpdateOptions.CurrentPlatform,
+    TrustedKeys = [UpdateKey.Parse(currentKey), UpdateKey.Parse(nextKey)],
+    InstallDirectory = session.Install.Root,
+    RunningVersion = session.Version,
+});
+CheckResult check = await client.CheckAsync();
+if (check.Outcome != CheckOutcome.Available)
+    return;
+UpdatePlan plan = await client.PlanAsync(check.Index!);
+if (await AskPlayer(plan.DownloadBytes, plan.NeedsRestart))
+    await client.InstallAsync(plan, progress, cancellation);
+```
+
+A check sends one GET request with `If-None-Match` and nothing else: no account, no identifier, no version, and no agent name. Downloads add only `Range`.
+
+`CheckAsync` does not throw when the server cannot be reached or offers something that is refused. The result says which and why. `PlanAsync` and `InstallAsync` throw an `UpdateException`, whose `Problem` says what is wrong. What was installed before has then not changed, and the next try continues.
+
+## The web folder
+
+```text title="The files under the base address"
+{channel}/{platform}/index.json                              what is offered
+{channel}/{platform}/index.json.sig                          its signature
+{channel}/{platform}/root_patch_metadata.json                the game's versions
+{channel}/{platform}/z/...                                   its install package and patches
+{channel}/parts/{part}/{platform or any}/root_patch_metadata.json
+{channel}/parts/{part}/{platform or any}/z/... or w/...      a part
+```
+
+Upload the other files first, then each `root_patch_metadata.json`, then `index.json.sig`, then `index.json`. A client that checks while a release goes out then sees the old release or the new one.
+
+### The index
+
+| Field | Meaning |
+|---|---|
+| `format` | `1` |
+| `channel`, `platform` | Where the index belongs. A client refuses an index from another place. |
+| `sequence` | Rises with every index that is signed. |
+| `issuedAt`, `expiresAt` | UTC times. |
+| `minApp` | The oldest version that can take the index, or empty. |
+| `app` | `label` and `rootSha256`, the SHA-256 of the game's `root_patch_metadata.json`. |
+| `parts` | By name: `label`, `rootSha256`, `platform`, `size`, `required`, `appRange`, `licence`, `attribution`. |
+
+`appRange` is `FROM..TO`, with both ends included. Either end may be empty.
+
+`index.json.sig` holds `algorithm` (`ecdsa-p256-sha256`), `keyId`, and `signature`, the base64 of a DER signature over the exact bytes of `index.json`. A key id is the first 16 hex digits of the SHA-256 of the public key's SubjectPublicKeyInfo. A game carries two public keys, the current one and the next one. To change keys, sign with the next key and ship a version that carries a new next key.
+
+A client refuses an index that has a wrong signature, an unknown key, a lower sequence than one it accepted before, or an expiry date in the past. It keeps the last good one. Sign a new index before the old one expires, even when nothing changed.
+
+Nothing is read unless the index leads to it. The index fixes each root, the root fixes the metadata of each patch (`Zstd.MetadataHashes`) and the SHA-256 of every file of every version, and the metadata fixes each download.
+
+### Patches
+
+The game and its small parts use patch format 2. Each file of a patch is one zstd frame whose prefix is the bytes of files of the old version, found by their content. A patch therefore stays small when data moves between files. The client takes the shortest chain of patches or the install package, whichever leaves less to fetch, and it takes a file that is already on the computer instead of fetching it.
+
+A big part, such as a model, is published whole. Its root has a `Whole` section: for each file its `Path`, `Source`, `Size`, `Sha256`, `ChunkSize`, and the SHA-256 of each chunk. The client checks each chunk as it arrives and asks for a damaged one again.
+
+## On the player's computer
+
+```text title="The install folder"
+the starter
+versions/{label}/       a version, complete once it holds installed.txt
+versions/{label}/starter.conf
+parts/{name}/{label}/   a version of a part
+state/                  the last good index, and how each version started
+downloads/              kept until an update is complete
+```
+
+An update is built under the name `{label}.partial`, every file is checked, and the folder gets its name last. A power cut at any point leaves the installed versions as they were, and the next run continues. Player data does not belong in the install folder.
+
+## The starter
+
+The `Starter` target builds a program that needs only the C library. Put it in the install folder under the game's name, and make shortcuts to it. Each version has a `starter.conf`:
+
+```text title="versions/{label}/starter.conf"
+program=player/Player
+argument=--config
+argument={version}/game.config
+environment=DOTNET_ROOT={version}/dotnet
+confirm-seconds=180
+```
+
+`program` is inside the version's folder. `{version}` and `{install}` stand for the two folders. The starter starts the complete version with the highest index sequence that has not failed. It leaves a version that has confirmed before alone. A new version must call `StarterSession.Confirm` within `confirm-seconds`. When it crashes twice before that, or does not confirm in time, the starter marks it as failed and starts the version before it. A failed version is not offered again. The last version that is left is never given up.
+
+To take a release back, sign a new index with a higher sequence that names the older label. A client that still has that version uses it again without a download.
+
+## Try it
+
+```bash title="Run the client's tests"
+dotnet test Managed/UpdatesTests/UpdatesTests.csproj
+```
+
+The tests run against a web server on the same computer, with keys of their own.
+
+:::note[What is tested]
+
+The client, the starter, and their tests have run on Linux x64. Windows and macOS code is in place and has not run yet.
+
+:::

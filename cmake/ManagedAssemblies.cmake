@@ -220,6 +220,12 @@ ge_add_managed_assembly(PlatformAbiAssembly ALL
   OUTPUT  bin/$<CONFIG>/GameEngine.Platform.ABI.dll
   COMMENT "Building Platform ABI assembly (GameEngine.Platform.ABI.dll)")
 
+# No engine reference: it carries ZstdSharp.dll beside it.
+ge_add_managed_assembly(UpdatesAssembly ALL
+  CSPROJ  ${CMAKE_SOURCE_DIR}/Managed/Updates/GameEngine.Updates.csproj
+  OUTPUT  bin/$<CONFIG>/GameEngine.Updates.dll
+  COMMENT "Building the update client (GameEngine.Updates.dll)")
+
 ge_add_managed_assembly(EntitySystemGeneratorAssembly ALL
   CSPROJ  ${CMAKE_SOURCE_DIR}/Managed/SourceGenerators/EntitySystemGenerator/EntitySystemGenerator.csproj
   OUTPUT  bin/$<CONFIG>/netstandard2.0/EntitySystemGenerator.dll
