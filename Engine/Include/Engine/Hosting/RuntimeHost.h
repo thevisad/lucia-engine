@@ -31,6 +31,7 @@ class Application;
 class GameUIHost;
 class RuntimeFrameReadback;
 class WindowInputMaskReadback;
+class WindowLayeredPresent;
 
 /// The settings a RuntimeHost reads to bring up its window, its render device and its pipeline.
 struct RuntimeHostDesc
@@ -194,6 +195,10 @@ private:
     // The warning that the window's alpha does not composite is logged once.
     std::unique_ptr<WindowInputMaskReadback> m_InputMask;
     bool m_WarnedClickThroughOpaque = false;
+    // A transparent window whose swapchain composites no alpha, shown as a layered window (Windows).
+    std::unique_ptr<WindowLayeredPresent> m_LayeredPresent;
+    bool m_LayeredFrame = false;
+    bool m_WarnedLayeredPresent = false;
 
     // Game UI host: composites UIDocument entities over FinalColor before the
     // terminal encode — the runtime HUD. Lazy-created on first render.

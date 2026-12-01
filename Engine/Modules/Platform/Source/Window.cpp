@@ -250,6 +250,67 @@ namespace {
 #include <GLFW/glfw3native.h>
 #endif
 
+#include <cstring>
+
+namespace GameEngine::Platform
+{
+// The layered image (PresentLayered): a top-down 32-bit DIB section the pixels are copied into, selected
+// into a memory DC that UpdateLayeredWindow reads.
+struct Window::LayeredSurface
+{
+#if defined(_WIN32)
+    HDC Dc = nullptr;
+    HBITMAP Bitmap = nullptr;
+    HGDIOBJ Previous = nullptr;
+    void* Bits = nullptr;
+    std::uint32_t Width = 0;
+    std::uint32_t Height = 0;
+
+    ~LayeredSurface() { Release(); }
+    void Release()
+    {
+        if (Dc && Previous)
+            SelectObject(Dc, Previous);
+        if (Bitmap)
+            DeleteObject(Bitmap);
+        if (Dc)
+            DeleteDC(Dc);
+        Dc = nullptr;
+        Bitmap = nullptr;
+        Previous = nullptr;
+        Bits = nullptr;
+        Width = Height = 0;
+    }
+    bool Ensure(std::uint32_t width, std::uint32_t height)
+    {
+        if (Bits && Width == width && Height == height)
+            return true;
+        Release();
+        Dc = CreateCompatibleDC(nullptr);
+        if (!Dc)
+            return false;
+        BITMAPINFO info{};
+        info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        info.bmiHeader.biWidth = static_cast<LONG>(width);
+        info.bmiHeader.biHeight = -static_cast<LONG>(height); // top-down rows, as the frame is read back
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biCompression = BI_RGB;
+        Bitmap = CreateDIBSection(Dc, &info, DIB_RGB_COLORS, &Bits, nullptr, 0);
+        if (!Bitmap || !Bits)
+        {
+            Release();
+            return false;
+        }
+        Previous = SelectObject(Dc, Bitmap);
+        Width = width;
+        Height = height;
+        return true;
+    }
+#endif
+};
+} // namespace GameEngine::Platform
+
 #if defined(_WIN32)
 
 namespace
@@ -752,6 +813,8 @@ void Window::Destroy()
     }
     glfwDestroyWindow(m_Handle);
     m_Handle = nullptr;
+    delete m_Layered;
+    m_Layered = nullptr;
     m_MousePassthrough = false;
     m_InputMask = {};
     m_InputMaskPassesPointer = false;
@@ -1213,6 +1276,48 @@ void Window::FollowCursorOverInputMask()
         m_InputMaskPassesPointer = passes;
         glfwSetWindowAttrib(m_Handle, GLFW_MOUSE_PASSTHROUGH, passes ? GLFW_TRUE : GLFW_FALSE);
     }
+#endif
+}
+
+bool Window::SupportsLayeredPresentation()
+{
+#if defined(_WIN32)
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool Window::PresentLayered(const std::uint8_t* pixels, std::uint32_t width, std::uint32_t height, std::size_t rowPitch)
+{
+#if defined(_WIN32)
+    if (!m_Handle || !pixels || width == 0 || height == 0 || rowPitch < std::size_t{width} * 4)
+        return false;
+    HWND hwnd = glfwGetWin32Window(m_Handle);
+    if (!hwnd)
+        return false;
+    // A layered window drawn with UpdateLayeredWindow: SetLayeredWindowAttributes (GLFW's mouse
+    // passthrough uses it) must not be called on it afterwards, so the owner keeps passthrough off.
+    const LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+    if ((exStyle & WS_EX_LAYERED) == 0)
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle | WS_EX_LAYERED);
+    if (!m_Layered)
+        m_Layered = new LayeredSurface();
+    if (!m_Layered->Ensure(width, height))
+        return false;
+    auto* dst = static_cast<std::uint8_t*>(m_Layered->Bits);
+    for (std::uint32_t y = 0; y < height; ++y)
+        std::memcpy(dst + std::size_t{y} * width * 4, pixels + std::size_t{y} * rowPitch, std::size_t{width} * 4);
+    SIZE size{static_cast<LONG>(width), static_cast<LONG>(height)};
+    POINT source{0, 0};
+    BLENDFUNCTION blend{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    return UpdateLayeredWindow(hwnd, nullptr, nullptr, &size, m_Layered->Dc, &source, 0, &blend, ULW_ALPHA) != FALSE;
+#else
+    (void)pixels;
+    (void)width;
+    (void)height;
+    (void)rowPitch;
+    return false;
 #endif
 }
 
