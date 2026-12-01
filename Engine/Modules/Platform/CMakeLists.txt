@@ -13,6 +13,7 @@ set(PLATFORM_SOURCES
 if(NOT EMSCRIPTEN AND NOT GE_MOBILE)
 	list(APPEND PLATFORM_SOURCES
 		Source/Window.cpp
+		Source/DesktopWindows.cpp
 		Source/Display/Display.cpp
 		Source/Clipboard.cpp
 		Source/ControllerFeedback.cpp
@@ -77,6 +78,7 @@ elseif(EMSCRIPTEN)
 	# an executable must link -sWASMFS, or the link fails naming the backend.
 	list(APPEND PLATFORM_SOURCES
 		Source/Window.cpp
+		Source/DesktopWindows.cpp
 		Source/Display/Display.cpp
 		Source/Theme_Stub.cpp
 		Source/HttpClient_Emscripten.cpp
@@ -405,7 +407,7 @@ if(BUILD_TESTING)
     endif()
 
     # The kept monitor list: a frame does not read the OS again; a display change does.
-    # Linux has no display-change listener and reads the list every frame, so no suite.
+    # Linux has no display-change listener and reads the list once a second, so no suite.
     if ((WIN32 OR APPLE) AND NOT GE_MOBILE AND NOT EMSCRIPTEN)
         add_executable(PlatformDisplayTests Tests/MonitorCacheTests.cpp)
         target_include_directories(PlatformDisplayTests PRIVATE Source)
