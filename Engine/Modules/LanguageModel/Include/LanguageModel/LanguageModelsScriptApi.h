@@ -7,6 +7,7 @@
 // class (LanguageModel/LanguageModel.h).
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -49,6 +50,32 @@ ModelState GetModelState(std::uint64_t model);
 /// Why the model failed, or empty.
 // @ge-script @ge-any-thread
 std::string ModelError(std::uint64_t model);
+
+/// Gives a model that sees a vision projector, a GGUF mmproj file made for it: loaded on the model's worker, before the next
+/// reply. `index` (0 to 3) keeps several apart: one may read a picture as one tile, another a screen as many. Returns false
+/// for a model id that is not open, an index past 3 or a file that does not exist.
+// @ge-script @ge-any-thread
+bool SetProjector(std::uint64_t model, std::uint32_t index, std::string_view projectorPath);
+
+/// Whether the model has loaded the projector, and sees with it.
+// @ge-script @ge-any-thread
+bool Sees(std::uint64_t model, std::uint32_t index);
+
+/// Keeps a picture for a reply, and returns its id (0 for a size that does not fit the bytes): rows of 8-bit red, green and
+/// blue from the top left, copied. It is forgotten by ReleasePicture; a reply that was started with it keeps its own.
+// @ge-script @ge-any-thread
+std::uint64_t AddPicture(std::span<const std::uint8_t> pixels, std::int32_t width, std::int32_t height);
+
+/// Forgets a picture.
+// @ge-script @ge-any-thread
+void ReleasePicture(std::uint64_t picture);
+
+/// StartReply for a model that sees: `pictures` are ids from AddPicture, one for each marker `<__media__>` in the messages'
+/// content, in order, read with the projector `projector`. The reply fails when the model has no such projector, or a picture
+/// or a marker is missing.
+// @ge-script @ge-any-thread
+std::uint64_t StartPictureReply(std::uint64_t model, std::string_view messages, std::span<const std::uint64_t> pictures,
+                                std::uint32_t projector, std::string_view grammar, std::uint32_t maxTokens, float temperature);
 
 /// Queues a reply and returns its id (0 for a model id that is not open). `messages` is a JSON array of
 /// {"role": "system" | "user" | "assistant", "content": "..."}, formatted with the model's own chat template.

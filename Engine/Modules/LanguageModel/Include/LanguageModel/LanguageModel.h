@@ -27,6 +27,14 @@ struct ModelOptions
     bool gpu = true;
 };
 
+/// A picture for a model that sees: rows of 8-bit red, green and blue from the top left.
+struct Picture
+{
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    std::vector<std::uint8_t> pixels;
+};
+
 struct Message
 {
     std::string role;    // "system", "user" or "assistant"
@@ -36,6 +44,9 @@ struct Message
 struct ReplyRequest
 {
     std::vector<Message> messages; // formatted with the model's own chat template
+    // One for each marker (<__media__>) in the messages, in order; the model then needs its projector.
+    std::vector<std::shared_ptr<const Picture>> pictures;
+    std::uint32_t projector = 0;   // which of the model's projectors reads them
     std::string grammar;           // GBNF with a "root" rule, or empty for free text
     std::uint32_t maxTokens = 256;
     float temperature = 0.7f;
@@ -68,6 +79,12 @@ public:
     ModelState State() const;
     std::string Error() const;
 
+    /// How many projectors a model may have: they cut pictures differently, one tile for a face, many for a screen.
+    static constexpr std::uint32_t kProjectors = 4;
+    /// Gives the model a vision projector (a GGUF mmproj file made for it), loaded on the worker once the model is.
+    void SetProjector(std::uint32_t index, std::string path);
+    /// Whether the model has loaded the projector, and sees with it.
+    bool Sees(std::uint32_t index) const;
     /// Queues a reply and returns its id (never 0). It runs once the model is ready, after the replies before it.
     std::uint64_t StartReply(ReplyRequest request);
     /// Records a request refused before it reached the model: a reply that is Failed at once, with `why` as its error.

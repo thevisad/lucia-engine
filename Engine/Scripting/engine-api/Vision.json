@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "Vision",
-  "hash": "0xedcba803305e953f",
+  "hash": "0x4587f57d34cba8cb",
   "constants": [],
   "enums": [
     {
@@ -105,7 +105,7 @@
       "name": "CloseWatcher",
       "cpp": "GameEngine::Vision::Script::CloseWatcher",
       "header": "Vision/VisionScriptApi.h",
-      "line": 162,
+      "line": 169,
       "doc": "Closes the watcher: its camera goes off and what it saw is forgotten.",
       "thread": "any",
       "returns": {
@@ -123,7 +123,7 @@
       "name": "ExpressionNames",
       "cpp": "GameEngine::Vision::Script::ExpressionNames",
       "header": "Vision/VisionScriptApi.h",
-      "line": 140,
+      "line": 147,
       "doc": "The names of the face shapes ReadExpression weighs, as a JSON array; empty until a face has been seen.",
       "thread": "any",
       "returns": {
@@ -293,7 +293,7 @@
       "name": "ReadBodyPoints",
       "cpp": "GameEngine::Vision::Script::ReadBodyPoints",
       "header": "Vision/VisionScriptApi.h",
-      "line": 153,
+      "line": 160,
       "doc": "The points of the body in the latest picture: x, y, depth and visibility (0 to 1) of each of MediaPipe's 33. Returns how many floats; 0 when there is no body.",
       "thread": "any",
       "returns": {
@@ -319,7 +319,7 @@
       "name": "ReadExpression",
       "cpp": "GameEngine::Vision::Script::ReadExpression",
       "header": "Vision/VisionScriptApi.h",
-      "line": 136,
+      "line": 143,
       "doc": "The expression of a face (by its index in ReadFaces): the weights, 0 to 1, of the 52 face shapes ExpressionNames lists, in that order. Returns how many there are.",
       "thread": "any",
       "returns": {
@@ -349,7 +349,7 @@
       "name": "ReadFacePoints",
       "cpp": "GameEngine::Vision::Script::ReadFacePoints",
       "header": "Vision/VisionScriptApi.h",
-      "line": 131,
+      "line": 138,
       "doc": "The points of a face (by its index in ReadFaces): x, y and depth of each of MediaPipe's 478. Returns how many floats.",
       "thread": "any",
       "returns": {
@@ -379,7 +379,7 @@
       "name": "ReadFaces",
       "cpp": "GameEngine::Vision::Script::ReadFaces",
       "header": "Vision/VisionScriptApi.h",
-      "line": 127,
+      "line": 134,
       "doc": "The faces in the latest picture. Returns how many there are.",
       "thread": "any",
       "returns": {
@@ -406,7 +406,7 @@
       "name": "ReadHandPoints",
       "cpp": "GameEngine::Vision::Script::ReadHandPoints",
       "header": "Vision/VisionScriptApi.h",
-      "line": 148,
+      "line": 155,
       "doc": "The points of a hand (by its index in ReadHands): x, y and depth of each of MediaPipe's 21. Returns how many floats.",
       "thread": "any",
       "returns": {
@@ -436,7 +436,7 @@
       "name": "ReadHands",
       "cpp": "GameEngine::Vision::Script::ReadHands",
       "header": "Vision/VisionScriptApi.h",
-      "line": 144,
+      "line": 151,
       "doc": "The hands in the latest picture. Returns how many there are.",
       "thread": "any",
       "returns": {
@@ -463,7 +463,7 @@
       "name": "ReadObjects",
       "cpp": "GameEngine::Vision::Script::ReadObjects",
       "header": "Vision/VisionScriptApi.h",
-      "line": 158,
+      "line": 165,
       "doc": "The objects in the latest picture, as a JSON array of {\"name\", \"score\", \"x\", \"y\", \"width\", \"height\"}, boxes in fractions of the picture, the surest first.",
       "thread": "any",
       "returns": {
@@ -473,6 +473,44 @@
         {
           "name": "watcher",
           "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Vision.ReadPicture",
+      "name": "ReadPicture",
+      "cpp": "GameEngine::Vision::Script::ReadPicture",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 129,
+      "doc": "A part of the latest picture, for a model that sees: the square from `corner` with the side `size.x` of the picture's width and `size.y` of its height (fractions of the picture, as in Face), as `side` by `side` pixels of 8-bit red, green and blue. Returns how many bytes that is, or 0 before the first picture or for a part outside it.",
+      "thread": "any",
+      "returns": {
+        "kind": "Int32"
+      },
+      "params": [
+        {
+          "name": "watcher",
+          "kind": "UInt64"
+        },
+        {
+          "name": "corner",
+          "kind": "Vec2"
+        },
+        {
+          "name": "size",
+          "kind": "Vec2"
+        },
+        {
+          "name": "side",
+          "kind": "Int32"
+        },
+        {
+          "name": "pixels",
+          "kind": "Span",
+          "element": {
+            "kind": "UInt8"
+          },
+          "out": true
         }
       ]
     },

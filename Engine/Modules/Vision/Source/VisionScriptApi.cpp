@@ -126,6 +126,18 @@ float PictureBrightness(std::uint64_t watcher)
     return found ? found->Brightness() : 0.0f;
 }
 
+std::int32_t ReadPicture(std::uint64_t watcher, Mathematics::Vector2 corner, Mathematics::Vector2 size, std::int32_t side,
+                         std::span<std::uint8_t> pixels)
+{
+    constexpr std::int32_t kMostSide = 2048;
+    const std::shared_ptr<Watcher> found = Open().Find(watcher);
+    if (!found || side <= 0 || side > kMostSide)
+        return 0;
+    const std::vector<std::uint8_t> part = found->Part(corner, size, static_cast<std::uint32_t>(side));
+    std::copy_n(part.begin(), std::min(part.size(), pixels.size()), pixels.begin());
+    return static_cast<std::int32_t>(part.size());
+}
+
 std::int32_t ReadFaces(std::uint64_t watcher, std::span<Face> faces)
 {
     const std::shared_ptr<const Seen> seen = SeenBy(watcher);

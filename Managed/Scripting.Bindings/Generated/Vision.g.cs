@@ -103,7 +103,7 @@ namespace GameEngine.Scripting
     /// </summary>
     public static unsafe partial class Vision
     {
-        private static readonly BindingTable s_Table = BindingTable.Acquire("Vision", 0xEDCBA803305E953FUL, 19);
+        private static readonly BindingTable s_Table = BindingTable.Acquire("Vision", 0x4587F57D34CBA8CBUL, 20);
         private static readonly delegate* unmanaged[Cdecl]<ulong, int> s_CloseWatcher = (delegate* unmanaged[Cdecl]<ulong, int>)s_Table[0];
         private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int> s_ExpressionNames = (delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int>)s_Table[1];
         private static readonly delegate* unmanaged[Cdecl]<ulong, WatcherState*, int> s_GetWatcherState = (delegate* unmanaged[Cdecl]<ulong, WatcherState*, int>)s_Table[2];
@@ -121,8 +121,9 @@ namespace GameEngine.Scripting
         private static readonly delegate* unmanaged[Cdecl]<ulong, int, float*, int, int*, int> s_ReadHandPoints = (delegate* unmanaged[Cdecl]<ulong, int, float*, int, int*, int>)s_Table[14];
         private static readonly delegate* unmanaged[Cdecl]<ulong, Hand*, int, int*, int> s_ReadHands = (delegate* unmanaged[Cdecl]<ulong, Hand*, int, int*, int>)s_Table[15];
         private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int> s_ReadObjects = (delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int>)s_Table[16];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, int, int, byte*, int> s_ShowPicture = (delegate* unmanaged[Cdecl]<ulong, byte*, int, int, int, byte*, int>)s_Table[17];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int> s_WatcherError = (delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int>)s_Table[18];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, Vector2*, Vector2*, int, byte*, int, int*, int> s_ReadPicture = (delegate* unmanaged[Cdecl]<ulong, Vector2*, Vector2*, int, byte*, int, int*, int>)s_Table[17];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, int, int, byte*, int> s_ShowPicture = (delegate* unmanaged[Cdecl]<ulong, byte*, int, int, int, byte*, int>)s_Table[18];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int> s_WatcherError = (delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int>)s_Table[19];
 
         /// <summary>
         /// Closes the watcher: its camera goes off and what it saw is forgotten.
@@ -420,6 +421,21 @@ namespace GameEngine.Scripting
             {
                 resultUtf8.Dispose();
             }
+        }
+
+        /// <summary>
+        /// A part of the latest picture, for a model that sees: the square from `corner` with the side `size.x` of the picture's width and `size.y` of its height (fractions of the picture, as in Face), as `side` by `side` pixels of 8-bit red, green and blue. Returns how many bytes that is, or 0 before the first picture or for a part outside it.
+        /// </summary>
+        /// <remarks>Any thread may call it.</remarks>
+        public static int ReadPicture(ulong watcher, Vector2 corner, Vector2 size, int side, Span<byte> pixels)
+        {
+            int result = default;
+            int code;
+            fixed (byte* pixelsPointer = pixels)
+                code = s_ReadPicture(watcher, &corner, &size, side, pixelsPointer, pixels.Length, &result);
+            if (code != 0 && code != BindingErrors.NotInitialized)
+                BindingErrors.Throw(code, "Vision.ReadPicture");
+            return result;
         }
 
         /// <summary>

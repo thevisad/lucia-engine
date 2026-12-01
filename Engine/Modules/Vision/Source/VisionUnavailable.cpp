@@ -54,6 +54,11 @@ float PictureBrightness(std::uint64_t)
     return 0.0f;
 }
 
+std::int32_t ReadPicture(std::uint64_t, Mathematics::Vector2, Mathematics::Vector2, std::int32_t, std::span<std::uint8_t>)
+{
+    return 0;
+}
+
 std::int32_t ReadFaces(std::uint64_t, std::span<Face>)
 {
     return 0;

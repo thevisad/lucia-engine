@@ -4,8 +4,11 @@
 
 #include <ggml-backend.h>
 #include <llama.h>
+#include <mtmd-helper.h>
+#include <mtmd.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -16,6 +19,7 @@
 #include <random>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 
 namespace GameEngine::LanguageModel
 {
@@ -42,8 +46,14 @@ void InitializeBackendOnce()
                                    Logger::Log::Warning("LanguageModel: {}", std::string_view(text));
                            },
                            nullptr);
+                       mtmd_helper_log_set([](ggml_log_level level, const char* text, void*)
+                                           { if (level == GGML_LOG_LEVEL_ERROR) Logger::Log::Error("LanguageModel: {}", std::string_view(text)); },
+                                           nullptr);
                    });
 }
+
+// Stands in the memory's list of tokens for a picture's, which have no token: it is never another prompt's.
+constexpr llama_token kPictureToken = -1;
 
 std::uint32_t DefaultThreads()
 {
@@ -109,12 +119,16 @@ struct Model::Impl
     std::deque<std::uint64_t> queue;
     std::unordered_map<std::uint64_t, std::shared_ptr<Reply>> replies;
     bool stopping = false;
+    std::array<std::string, kProjectors> projectorPaths; // asked for, and not loaded yet
+    std::array<bool, kProjectors> sees{};
     std::thread worker;
 
     // Owned by the worker.
     llama_model* model = nullptr;
     llama_context* context = nullptr;
     llama_adapter_lora* adapter = nullptr;
+    std::array<mtmd_context*, kProjectors> projectors{};
+    bool onGpu = false;
     std::vector<llama_token> cached; // the tokens in the context's memory, in order
 
     void Run();
@@ -122,6 +136,16 @@ struct Model::Impl
     void Write(Reply& reply);
     std::string Template(const std::vector<Message>& messages, std::string& why) const;
     bool Decode(const llama_token* tokens, std::int32_t count, Reply& reply);
+    void LoadProjectors();
+    void LoadProjector(std::uint32_t index, const std::string& path);
+
+    bool ProjectorAsked() const
+    {
+        return std::any_of(projectorPaths.begin(), projectorPaths.end(), [](const std::string& path) { return !path.empty(); });
+    }
+    bool ReadPrompt(const std::string& prompt, Reply& reply);
+    bool ReadPicturePrompt(const std::string& prompt, Reply& reply);
+    bool EvaluateChunks(mtmd_context* projector, const mtmd_input_chunks* chunks, Reply& reply);
     void Free();
 
     void Fail(Reply& reply, std::string why)
@@ -170,6 +194,21 @@ std::string Model::Error() const
 {
     std::lock_guard guard(m_Impl->lock);
     return m_Impl->error;
+}
+
+void Model::SetProjector(std::uint32_t index, std::string path)
+{
+    {
+        std::lock_guard guard(m_Impl->lock);
+        m_Impl->projectorPaths[index] = std::move(path);
+    }
+    m_Impl->wake.notify_all();
+}
+
+bool Model::Sees(std::uint32_t index) const
+{
+    std::lock_guard guard(m_Impl->lock);
+    return index < kProjectors && m_Impl->sees[index];
 }
 
 std::uint64_t Model::StartReply(ReplyRequest request)
@@ -268,9 +307,15 @@ void Model::Impl::Run()
         std::shared_ptr<Reply> reply;
         {
             std::unique_lock guard(lock);
-            wake.wait(guard, [&] { return stopping || !queue.empty(); });
+            wake.wait(guard, [&] { return stopping || !queue.empty() || ProjectorAsked(); });
             if (stopping)
                 break;
+            if (ProjectorAsked())
+            {
+                guard.unlock();
+                LoadProjectors();
+                continue;
+            }
             const std::uint64_t id = queue.front();
             queue.pop_front();
             const auto it = replies.find(id);
@@ -318,6 +363,7 @@ bool Model::Impl::Load()
             modelParams.n_gpu_layers = -1; // every layer
             modelParams.split_mode = LLAMA_SPLIT_MODE_NONE;
             modelParams.main_gpu = 0;
+            onGpu = true;
         }
     }
     model = llama_model_load_from_file(options.modelPath.c_str(), modelParams);
@@ -395,14 +441,10 @@ bool Model::Impl::Decode(const llama_token* tokens, std::int32_t count, Reply& r
     return true;
 }
 
-void Model::Impl::Write(Reply& reply)
+// Reads a prompt of text into the context's memory.
+bool Model::Impl::ReadPrompt(const std::string& prompt, Reply& reply)
 {
     const ReplyRequest& request = reply.request;
-    std::string why;
-    const std::string prompt = Template(request.messages, why);
-    if (!why.empty())
-        return Fail(reply, why);
-
     const llama_vocab* vocab = llama_model_get_vocab(model);
     std::vector<llama_token> tokens(prompt.size() + 16);
     std::int32_t count = llama_tokenize(vocab, prompt.c_str(), static_cast<std::int32_t>(prompt.size()), tokens.data(),
@@ -416,15 +458,10 @@ void Model::Impl::Write(Reply& reply)
     tokens.resize(static_cast<std::size_t>(std::max(0, count)));
     const std::uint32_t room = llama_n_ctx(context);
     if (tokens.empty() || tokens.size() + request.maxTokens > room)
-        return Fail(reply, "the prompt (" + std::to_string(tokens.size()) + " tokens) and " + std::to_string(request.maxTokens) +
-                               " tokens of reply do not fit the context of " + std::to_string(room));
-
-    llama_sampler* sampler = nullptr;
-    if (!request.grammar.empty())
-    {
-        sampler = llama_sampler_init_grammar(vocab, request.grammar.c_str(), "root");
-        if (sampler == nullptr)
-            return Fail(reply, "the grammar does not parse (GBNF with a \"root\" rule)");
+        {
+        Fail(reply, "the prompt (" + std::to_string(tokens.size()) + " tokens) and " + std::to_string(request.maxTokens) +
+                        " tokens of reply do not fit the context of " + std::to_string(room));
+        return false;
     }
 
     // Keep what the context already holds of this prompt, and read the rest. At least the last token is read again,
@@ -435,9 +472,152 @@ void Model::Impl::Write(Reply& reply)
     common = std::min(common, tokens.size() - 1);
     llama_memory_seq_rm(llama_get_memory(context), 0, static_cast<llama_pos>(common), -1);
     cached.resize(common);
+    if (!Decode(tokens.data() + common, static_cast<std::int32_t>(tokens.size() - common), reply))
+        return false;
+    std::lock_guard guard(lock);
+    reply.stats.promptTokens = static_cast<std::int32_t>(tokens.size());
+    reply.stats.cachedTokens = static_cast<std::int32_t>(common);
+    return true;
+}
+
+// Reads a prompt with pictures into the context's memory: the text before the first picture is kept when it is there
+// already, as with text alone, and the rest is read in pieces of text and pictures.
+bool Model::Impl::ReadPicturePrompt(const std::string& prompt, Reply& reply)
+{
+    const ReplyRequest& request = reply.request;
+    mtmd_context* projector = request.projector < kProjectors ? projectors[request.projector] : nullptr;
+    if (projector == nullptr)
+    {
+        Fail(reply, "the model has no vision projector, so it sees no pictures");
+        return false;
+    }
+    std::vector<mtmd_bitmap*> bitmaps;
+    for (const std::shared_ptr<const Picture>& picture : request.pictures)
+        bitmaps.push_back(mtmd_bitmap_init(picture->width, picture->height, picture->pixels.data()));
+    mtmd_input_chunks* chunks = mtmd_input_chunks_init();
+    const mtmd_input_text text{prompt.c_str(), true, true};
+    const std::int32_t tokenized = mtmd_tokenize(projector, chunks, &text, const_cast<const mtmd_bitmap**>(bitmaps.data()), bitmaps.size());
+    for (mtmd_bitmap* bitmap : bitmaps)
+        mtmd_bitmap_free(bitmap);
+    const bool made = tokenized == 0 && EvaluateChunks(projector, chunks, reply);
+    if (tokenized != 0)
+        Fail(reply, tokenized == 1 ? "the messages have not one <__media__> marker for each picture" : "a picture could not be prepared for the model");
+    mtmd_input_chunks_free(chunks);
+    return made;
+}
+
+bool Model::Impl::EvaluateChunks(mtmd_context* projector, const mtmd_input_chunks* chunks, Reply& reply)
+{
+    const std::size_t count = mtmd_input_chunks_size(chunks);
+    const auto total = static_cast<std::size_t>(mtmd_helper_get_n_pos(chunks));
+    const std::uint32_t room = llama_n_ctx(context);
+    if (total + reply.request.maxTokens > room)
+    {
+        Fail(reply, "the prompt (" + std::to_string(total) + " tokens) and " + std::to_string(reply.request.maxTokens) +
+                        " tokens of reply do not fit the context of " + std::to_string(room));
+        return false;
+    }
+    std::size_t kept = 0;
+    for (std::size_t index = 0; index < count; ++index)
+    {
+        if (reply.cancel)
+            return false;
+        const mtmd_input_chunk* chunk = mtmd_input_chunks_get(chunks, index);
+        if (mtmd_input_chunk_get_type(chunk) == MTMD_INPUT_CHUNK_TYPE_TEXT)
+        {
+            std::size_t length = 0;
+            const llama_token* tokens = mtmd_input_chunk_get_tokens_text(chunk, &length);
+            std::size_t common = 0;
+            if (index == 0)
+            {
+                while (common < cached.size() && common < length && cached[common] == tokens[common])
+                    ++common;
+                common = std::min(common, length > 0 ? length - 1 : 0);
+                llama_memory_seq_rm(llama_get_memory(context), 0, static_cast<llama_pos>(common), -1);
+                cached.resize(common);
+                kept = common;
+            }
+            if (!Decode(tokens + common, static_cast<std::int32_t>(length - common), reply))
+                return false;
+            continue;
+        }
+        if (index == 0)
+        {
+            llama_memory_seq_rm(llama_get_memory(context), 0, 0, -1);
+            cached.clear();
+        }
+        llama_pos past = static_cast<llama_pos>(cached.size());
+        const llama_pos before = past;
+        if (mtmd_helper_eval_chunk_single(projector, context, chunk, past, 0, 512, index + 1 == count, &past) != 0)
+        {
+            // What the memory holds of the picture is unknown.
+            llama_memory_seq_rm(llama_get_memory(context), 0, before, -1);
+            Fail(reply, "the model could not read a picture");
+            return false;
+        }
+        cached.insert(cached.end(), static_cast<std::size_t>(past - before), kPictureToken);
+    }
+    std::lock_guard guard(lock);
+    reply.stats.promptTokens = static_cast<std::int32_t>(total);
+    reply.stats.cachedTokens = static_cast<std::int32_t>(kept);
+    return true;
+}
+
+void Model::Impl::LoadProjectors()
+{
+    std::array<std::string, kProjectors> paths;
+    {
+        std::lock_guard guard(lock);
+        paths = std::exchange(projectorPaths, {});
+    }
+    for (std::uint32_t index = 0; index < kProjectors; ++index)
+        if (model != nullptr && !paths[index].empty())
+            LoadProjector(index, paths[index]);
+}
+
+void Model::Impl::LoadProjector(std::uint32_t index, const std::string& path)
+{
+    const auto started = std::chrono::steady_clock::now();
+    mtmd_context_params parameters = mtmd_context_params_default();
+    parameters.use_gpu = onGpu;
+    parameters.print_timings = false;
+    parameters.n_threads = static_cast<int>(options.threads);
+    mtmd_context* loaded = mtmd_init_from_file(path.c_str(), model, parameters);
+    if (loaded == nullptr || !mtmd_support_vision(loaded))
+    {
+        Logger::Log::Warning("LanguageModel: {} is not a vision projector for this model", path);
+        if (loaded != nullptr)
+            mtmd_free(loaded);
+        return;
+    }
+    if (projectors[index] != nullptr)
+        mtmd_free(projectors[index]);
+    projectors[index] = loaded;
+    Logger::Log::Info("LanguageModel: loaded the vision projector {} in {:.1f} s", std::filesystem::path(path).filename().string(),
+                      std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
+    std::lock_guard guard(lock);
+    sees[index] = true;
+}
+
+void Model::Impl::Write(Reply& reply)
+{
+    const ReplyRequest& request = reply.request;
+    std::string why;
+    const std::string prompt = Template(request.messages, why);
+    if (!why.empty())
+        return Fail(reply, why);
+
+    const llama_vocab* vocab = llama_model_get_vocab(model);
+    llama_sampler* sampler = nullptr;
+    if (!request.grammar.empty())
+    {
+        sampler = llama_sampler_init_grammar(vocab, request.grammar.c_str(), "root");
+        if (sampler == nullptr)
+            return Fail(reply, "the grammar does not parse (GBNF with a \"root\" rule)");
+    }
 
     const auto promptStarted = std::chrono::steady_clock::now();
-    if (!Decode(tokens.data() + common, static_cast<std::int32_t>(tokens.size() - common), reply))
+    if (!(request.pictures.empty() ? ReadPrompt(prompt, reply) : ReadPicturePrompt(prompt, reply)))
     {
         if (sampler)
             llama_sampler_free(sampler);
@@ -451,8 +631,6 @@ void Model::Impl::Write(Reply& reply)
     const auto promptDone = std::chrono::steady_clock::now();
     {
         std::lock_guard guard(lock);
-        reply.stats.promptTokens = static_cast<std::int32_t>(tokens.size());
-        reply.stats.cachedTokens = static_cast<std::int32_t>(common);
         reply.stats.promptMilliseconds = std::chrono::duration<double, std::milli>(promptDone - promptStarted).count();
     }
 
@@ -504,6 +682,9 @@ void Model::Impl::Write(Reply& reply)
 void Model::Impl::Free()
 {
     // The adapter is freed with its model.
+    for (mtmd_context*& projector : projectors)
+        if (projector != nullptr)
+            mtmd_free(std::exchange(projector, nullptr));
     if (context != nullptr)
         llama_free(context);
     if (model != nullptr)

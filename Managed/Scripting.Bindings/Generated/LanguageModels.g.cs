@@ -37,18 +37,38 @@ namespace GameEngine.Scripting
     /// </summary>
     public static unsafe partial class LanguageModels
     {
-        private static readonly BindingTable s_Table = BindingTable.Acquire("LanguageModels", 0x6C1D690A2B900BAEUL, 11);
-        private static readonly delegate* unmanaged[Cdecl]<ulong, int> s_CancelReply = (delegate* unmanaged[Cdecl]<ulong, int>)s_Table[0];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, int> s_CloseModel = (delegate* unmanaged[Cdecl]<ulong, int>)s_Table[1];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, ModelState*, int> s_GetModelState = (delegate* unmanaged[Cdecl]<ulong, ModelState*, int>)s_Table[2];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, ReplyState*, int> s_GetReplyState = (delegate* unmanaged[Cdecl]<ulong, ReplyState*, int>)s_Table[3];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int> s_ModelError = (delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int>)s_Table[4];
-        private static readonly delegate* unmanaged[Cdecl]<byte*, int, byte*, int, uint, uint, ulong*, int> s_OpenModel = (delegate* unmanaged[Cdecl]<byte*, int, byte*, int, uint, uint, ulong*, int>)s_Table[5];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, int> s_ReleaseReply = (delegate* unmanaged[Cdecl]<ulong, int>)s_Table[6];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int> s_ReplyError = (delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int>)s_Table[7];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int> s_ReplyInfo = (delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int>)s_Table[8];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int> s_ReplyText = (delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int>)s_Table[9];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, byte*, int, uint, float, ulong*, int> s_StartReply = (delegate* unmanaged[Cdecl]<ulong, byte*, int, byte*, int, uint, float, ulong*, int>)s_Table[10];
+        private static readonly BindingTable s_Table = BindingTable.Acquire("LanguageModels", 0xE1E25C595A81E8A1UL, 16);
+        private static readonly delegate* unmanaged[Cdecl]<byte*, int, int, int, ulong*, int> s_AddPicture = (delegate* unmanaged[Cdecl]<byte*, int, int, int, ulong*, int>)s_Table[0];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, int> s_CancelReply = (delegate* unmanaged[Cdecl]<ulong, int>)s_Table[1];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, int> s_CloseModel = (delegate* unmanaged[Cdecl]<ulong, int>)s_Table[2];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, ModelState*, int> s_GetModelState = (delegate* unmanaged[Cdecl]<ulong, ModelState*, int>)s_Table[3];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, ReplyState*, int> s_GetReplyState = (delegate* unmanaged[Cdecl]<ulong, ReplyState*, int>)s_Table[4];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int> s_ModelError = (delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int>)s_Table[5];
+        private static readonly delegate* unmanaged[Cdecl]<byte*, int, byte*, int, uint, uint, ulong*, int> s_OpenModel = (delegate* unmanaged[Cdecl]<byte*, int, byte*, int, uint, uint, ulong*, int>)s_Table[6];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, int> s_ReleasePicture = (delegate* unmanaged[Cdecl]<ulong, int>)s_Table[7];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, int> s_ReleaseReply = (delegate* unmanaged[Cdecl]<ulong, int>)s_Table[8];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int> s_ReplyError = (delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int>)s_Table[9];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int> s_ReplyInfo = (delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int>)s_Table[10];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int> s_ReplyText = (delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int>)s_Table[11];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, uint, byte*, int> s_Sees = (delegate* unmanaged[Cdecl]<ulong, uint, byte*, int>)s_Table[12];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, uint, byte*, int, byte*, int> s_SetProjector = (delegate* unmanaged[Cdecl]<ulong, uint, byte*, int, byte*, int>)s_Table[13];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, ulong*, int, uint, byte*, int, uint, float, ulong*, int> s_StartPictureReply = (delegate* unmanaged[Cdecl]<ulong, byte*, int, ulong*, int, uint, byte*, int, uint, float, ulong*, int>)s_Table[14];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, byte*, int, uint, float, ulong*, int> s_StartReply = (delegate* unmanaged[Cdecl]<ulong, byte*, int, byte*, int, uint, float, ulong*, int>)s_Table[15];
+
+        /// <summary>
+        /// Keeps a picture for a reply, and returns its id (0 for a size that does not fit the bytes): rows of 8-bit red, green and blue from the top left, copied. It is forgotten by ReleasePicture; a reply that was started with it keeps its own.
+        /// </summary>
+        /// <remarks>Any thread may call it.</remarks>
+        public static ulong AddPicture(ReadOnlySpan<byte> pixels, int width, int height)
+        {
+            ulong result = default;
+            int code;
+            fixed (byte* pixelsPointer = pixels)
+                code = s_AddPicture(pixelsPointer, pixels.Length, width, height, &result);
+            if (code != 0 && code != BindingErrors.NotInitialized)
+                BindingErrors.Throw(code, "LanguageModels.AddPicture");
+            return result;
+        }
 
         /// <summary>
         /// Stops a queued or running reply; its text so far is kept.
@@ -155,6 +175,17 @@ namespace GameEngine.Scripting
         }
 
         /// <summary>
+        /// Forgets a picture.
+        /// </summary>
+        /// <remarks>Any thread may call it.</remarks>
+        public static void ReleasePicture(ulong picture)
+        {
+            int code = s_ReleasePicture(picture);
+            if (code != 0 && code != BindingErrors.NotInitialized)
+                BindingErrors.Throw(code, "LanguageModels.ReleasePicture");
+        }
+
+        /// <summary>
         /// Forgets a reply (a running one is cancelled first). Replies are kept until released or their model closes.
         /// </summary>
         /// <remarks>Any thread may call it.</remarks>
@@ -246,6 +277,72 @@ namespace GameEngine.Scripting
             finally
             {
                 resultUtf8.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// Whether the model has loaded the projector, and sees with it.
+        /// </summary>
+        /// <remarks>Any thread may call it.</remarks>
+        public static bool Sees(ulong model, uint index)
+        {
+            byte result = default;
+            int code = s_Sees(model, index, &result);
+            if (code != 0 && code != BindingErrors.NotInitialized)
+                BindingErrors.Throw(code, "LanguageModels.Sees");
+            return result != 0;
+        }
+
+        /// <summary>
+        /// Gives a model that sees a vision projector, a GGUF mmproj file made for it: loaded on the model's worker, before the next reply. `index` (0 to 3) keeps several apart: one may read a picture as one tile, another a screen as many. Returns false for a model id that is not open, an index past 3 or a file that does not exist.
+        /// </summary>
+        /// <remarks>Any thread may call it.</remarks>
+        public static bool SetProjector(ulong model, uint index, string projectorPath)
+        {
+            ArgumentNullException.ThrowIfNull(projectorPath);
+            ScriptText.In projectorPathUtf8 = new ScriptText.In(projectorPath, stackalloc byte[ScriptText.StackBytes]);
+            try
+            {
+                byte result = default;
+                int code;
+                fixed (byte* projectorPathPointer = projectorPathUtf8.Bytes)
+                    code = s_SetProjector(model, index, projectorPathPointer, projectorPathUtf8.Bytes.Length, &result);
+                if (code != 0 && code != BindingErrors.NotInitialized)
+                    BindingErrors.Throw(code, "LanguageModels.SetProjector");
+                return result != 0;
+            }
+            finally
+            {
+                projectorPathUtf8.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// StartReply for a model that sees: `pictures` are ids from AddPicture, one for each marker `&lt;__media__&gt;` in the messages' content, in order, read with the projector `projector`. The reply fails when the model has no such projector, or a picture or a marker is missing.
+        /// </summary>
+        /// <remarks>Any thread may call it.</remarks>
+        public static ulong StartPictureReply(ulong model, string messages, ReadOnlySpan<ulong> pictures, uint projector, string grammar, uint maxTokens, float temperature)
+        {
+            ArgumentNullException.ThrowIfNull(messages);
+            ScriptText.In messagesUtf8 = new ScriptText.In(messages, stackalloc byte[ScriptText.StackBytes]);
+            ArgumentNullException.ThrowIfNull(grammar);
+            ScriptText.In grammarUtf8 = new ScriptText.In(grammar, stackalloc byte[ScriptText.StackBytes]);
+            try
+            {
+                ulong result = default;
+                int code;
+                fixed (byte* messagesPointer = messagesUtf8.Bytes)
+                fixed (byte* grammarPointer = grammarUtf8.Bytes)
+                fixed (ulong* picturesPointer = pictures)
+                    code = s_StartPictureReply(model, messagesPointer, messagesUtf8.Bytes.Length, picturesPointer, pictures.Length, projector, grammarPointer, grammarUtf8.Bytes.Length, maxTokens, temperature, &result);
+                if (code != 0 && code != BindingErrors.NotInitialized)
+                    BindingErrors.Throw(code, "LanguageModels.StartPictureReply");
+                return result;
+            }
+            finally
+            {
+                messagesUtf8.Dispose();
+                grammarUtf8.Dispose();
             }
         }
 

@@ -238,6 +238,15 @@ TEST_F(VisionScriptApiTest, PicturesAreCountedAndTheirSizeChecked)
     EXPECT_EQ(Table().PictureSize(watcher, &size), GE_Result_Ok);
     EXPECT_EQ(size.x, 20.0f);
     EXPECT_EQ(size.y, 15.0f);
+    const auto readPart = [&](Mathematics::Vector2 corner, Mathematics::Vector2 partSize, std::vector<uint8_t>& pixels) {
+        int32_t bytes = 0;
+        EXPECT_EQ(Table().ReadPicture(watcher, &corner, &partSize, 8, pixels.data(), static_cast<int32_t>(pixels.size()), &bytes), GE_Result_Ok);
+        return bytes;
+    };
+    std::vector<uint8_t> part(8 * 8 * 3);
+    EXPECT_EQ(readPart({0.25f, 0.0f}, {0.75f, 1.0f}, part), 8 * 8 * 3);
+    EXPECT_EQ(part[0], 255);
+    EXPECT_EQ(readPart({0.5f, 0.0f}, {0.75f, 1.0f}, part), 0) << "a part outside the picture";
     EXPECT_TRUE(Faces(watcher).empty()) << "nothing is looked for yet";
     EXPECT_FALSE(ScriptLookFor(watcher, Sight::Faces, (m_Root / "missing.task").string()));
     EXPECT_FALSE(ScriptLookFor(watcher, static_cast<Sight>(9), ""));

@@ -99,6 +99,7 @@ struct Watcher::Implementation
     std::array<std::string, kSights> sightErrors;
     std::uint64_t pictures = 0;
     Mathematics::Vector2 size{0.0f, 0.0f};
+    Image::Image8 last;
     float brightness = 0.0f;
     std::shared_ptr<const Seen> latest = std::make_shared<const Seen>();
 
@@ -317,6 +318,7 @@ struct Watcher::Implementation
         std::lock_guard guard(lock);
         latest = std::move(published);
         size = pixels;
+        last = picture;
         brightness = BrightnessOf(picture);
         ++pictures;
     }
@@ -409,6 +411,46 @@ Mathematics::Vector2 Watcher::PictureSize() const
 {
     std::lock_guard guard(m_Implementation->lock);
     return m_Implementation->size;
+}
+
+std::vector<std::uint8_t> Watcher::Part(Mathematics::Vector2 corner, Mathematics::Vector2 part, std::uint32_t side) const
+{
+    std::lock_guard guard(m_Implementation->lock);
+    const Image::Image8& picture = m_Implementation->last;
+    const double left = static_cast<double>(corner.x) * picture.Width, top = static_cast<double>(corner.y) * picture.Height;
+    const double across = static_cast<double>(part.x) * picture.Width, down = static_cast<double>(part.y) * picture.Height;
+    if (!picture.Valid || side == 0 || !(across >= 1.0) || !(down >= 1.0) || !(left >= -0.5) || !(top >= -0.5) ||
+        !(left + across <= picture.Width + 0.5) || !(top + down <= picture.Height + 0.5))
+        return {};
+    // Each pixel is the mean of those it covers.
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(side) * side * 3u);
+    const auto edge = [](double from, double length, std::uint32_t index, std::uint32_t count, std::uint32_t limit)
+    { return std::min(static_cast<std::uint32_t>(std::max(0.0, from + length * index / count)), limit); };
+    for (std::uint32_t row = 0; row < side; ++row)
+    {
+        const std::uint32_t y0 = edge(top, down, row, side, picture.Height - 1);
+        const std::uint32_t y1 = std::max(y0 + 1, edge(top, down, row + 1, side, picture.Height));
+        for (std::uint32_t column = 0; column < side; ++column)
+        {
+            const std::uint32_t x0 = edge(left, across, column, side, picture.Width - 1);
+            const std::uint32_t x1 = std::max(x0 + 1, edge(left, across, column + 1, side, picture.Width));
+            std::uint64_t red = 0, green = 0, blue = 0;
+            for (std::uint32_t y = y0; y < y1; ++y)
+                for (std::uint32_t x = x0; x < x1; ++x)
+                {
+                    const std::uint8_t* from = picture.Pixels.data() + (static_cast<std::size_t>(y) * picture.Width + x) * 3u;
+                    red += from[0];
+                    green += from[1];
+                    blue += from[2];
+                }
+            const std::uint64_t count = static_cast<std::uint64_t>(y1 - y0) * (x1 - x0);
+            std::uint8_t* to = pixels.data() + (static_cast<std::size_t>(row) * side + column) * 3u;
+            to[0] = static_cast<std::uint8_t>(red / count);
+            to[1] = static_cast<std::uint8_t>(green / count);
+            to[2] = static_cast<std::uint8_t>(blue / count);
+        }
+    }
+    return pixels;
 }
 
 float Watcher::Brightness() const
