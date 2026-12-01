@@ -100,7 +100,7 @@ public abstract class UpdateTestBase
             ["bin/Game"] = [0x7F, (byte)'E', (byte)'L', (byte)'F', .. Noise(300_000, 1)], ["bin/lib engine.so"] = Noise(200_000, 2),
             ["assets/a.txt"] = "the same"u8.ToArray(), ["assets/old.txt"] = "gone"u8.ToArray(), ["empty"] = [],
         };
-        var changed = new Build(old) { ["bin/Game"] = With(old["bin/Game"], 1000, 1, 2, 3), ["assets/new.txt"] = "here"u8.ToArray() };
+        var changed = new Build(old) { ["bin/Game"] = [.. old["bin/Game"][..4], .. old["bin/Game"][150_000..], 1, 2, 3, .. old["bin/Game"][4..150_000]], ["assets/new.txt"] = "here"u8.ToArray() };
         changed.Remove("assets/old.txt");
         return (old, changed);
     }

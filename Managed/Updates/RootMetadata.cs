@@ -26,6 +26,7 @@ public sealed class RootMetadata
     /// <summary>Reads the root, every path and hash checked.</summary>
     public static RootMetadata Parse(ReadOnlySpan<byte> json)
     {
+        JsonLimits.Check(json, FileName);
         RootMetadata root;
         try
         {

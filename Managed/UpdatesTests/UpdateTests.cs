@@ -122,12 +122,12 @@ public sealed class UpdateTests : UpdateTestBase
         byte[] model = Noise(700_000, 7);
         Release.App(("1.0", old));
         Release.WholePart("brain", true, "b1", new Build { ["model.gguf"] = model, ["template.txt"] = "one"u8.ToArray() });
-        Release.Part("mate", true, "", ("m1", new Build { ["mate.json"] = Noise(90_000, 3) }));
+        Release.Part("mate", true, "any", ("m1", new Build { ["mate.json"] = Noise(90_000, 3) }));
         Release.Publish(1);
         await UpdateAsync(Client());
 
         var mate = new Build { ["mate.json"] = With(Noise(90_000, 3), 5, 9, 9), ["hat.png"] = Noise(10_000, 4) };
-        Release.Part("mate", true, "", ("m1", new Build { ["mate.json"] = Noise(90_000, 3) }), ("m2", mate));
+        Release.Part("mate", true, "any", ("m1", new Build { ["mate.json"] = Noise(90_000, 3) }), ("m2", mate));
         Release.WholePart("brain", true, "b2", new Build { ["model.gguf"] = model, ["template.txt"] = "two"u8.ToArray() });
         Release.Publish(2);
         UpdateClient client = Client("1.0");
@@ -148,7 +148,7 @@ public sealed class UpdateTests : UpdateTestBase
     {
         (Build old, _) = TwoBuilds();
         Release.App(("1.0", old));
-        Release.Part("eyes", false, "", ("e1", new Build { ["face.task"] = Noise(1000, 1) }));
+        Release.Part("eyes", false, "any", ("e1", new Build { ["face.task"] = Noise(1000, 1) }));
         Release.Part("later", true, "2.0..", ("l1", new Build { ["x"] = Noise(10, 1) }));
         Release.Publish(1);
         UpdateClient client = Client();

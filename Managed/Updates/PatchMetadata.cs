@@ -30,6 +30,7 @@ public sealed class PatchMetadata
     /// <summary>Reads a patch's metadata, every path checked.</summary>
     public static PatchMetadata Parse(ReadOnlySpan<byte> json)
     {
+        JsonLimits.Check(json, "a patch's metadata");
         PatchMetadata metadata;
         try
         {

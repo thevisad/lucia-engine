@@ -196,6 +196,10 @@ public sealed class RefusalTests : UpdateTestBase
     [TestCase("a/./b")]
     [TestCase("a/b.")]
     [TestCase("")]
+    [TestCase("NUL")]
+    [TestCase("a/com1.txt")]
+    [TestCase("a/Aux .tar.gz")]
+    [TestCase("a/b?")]
     public async Task APathThatLeavesTheFolderEvenWhenSigned(string path)
     {
         (Build old, _) = TwoBuilds();
@@ -213,6 +217,54 @@ public sealed class RefusalTests : UpdateTestBase
         CheckResult check = await client.CheckAsync();
         UpdateProblem problem = Throws(() => client.PlanAsync(check.Index! with { App = check.Index!.App with { Label = "1.1" } })).Problem;
         Assert.That(problem, Is.EqualTo(UpdateProblem.UnsafePath));
+    }
+
+    [Test]
+    public void APathThatLeavesTheFolderThroughALink()
+    {
+        string root = Folder("root"), outside = Folder("outside");
+        Directory.CreateSymbolicLink(Path.Combine(root, "link"), outside);
+        Assert.That(Assert.Throws<UpdateException>(() => SafePath.Combine(root, "link/evil"))!.Problem, Is.EqualTo(UpdateProblem.UnsafePath));
+        File.CreateSymbolicLink(Path.Combine(root, "file"), Path.Combine(outside, "not there"));
+        Assert.That(Assert.Throws<UpdateException>(() => SafePath.Combine(root, "file"))!.Problem, Is.EqualTo(UpdateProblem.UnsafePath));
+        Assert.That(SafePath.Combine(root, "auxiliary/console.txt"), Is.EqualTo(Path.Combine(root, "auxiliary", "console.txt")));
+    }
+
+    [TestCase("\"minApp\": \"any\"", "\"minApp\": \"\"")]
+    [TestCase("\"minApp\": \"any\"", "\"minApp\": \"newest\"")]
+    [TestCase("\"minApp\": \"any\",", "")]
+    [TestCase("\"appRange\": \"any\"", "\"appRange\": \"\"")]
+    [TestCase("\"appRange\": \"any\"", "\"appRange\": \"..\"")]
+    [TestCase("\"appRange\": \"any\"", "\"appRange\": \"1.0 to 2.0\"")]
+    [TestCase("\"appRange\": \"any\",", "")]
+    [TestCase("\"sequence\": 6", "\"sequence\": 0")]
+    [TestCase("\"label\": \"e1\"", "\"label\": \"../e1\"")]
+    public async Task AFieldThatCannotBeRead(string field, string wrong)
+    {
+        (Build old, _) = TwoBuilds();
+        Release.App(("1.0", old));
+        Release.Part("eyes", false, "any", ("e1", new Build { ["x"] = Noise(10, 1) }));
+        Release.Publish(6);
+        string text = File.ReadAllText(Release.IndexFile);
+        Assert.That(text, Does.Contain(field));
+        byte[] index = Encoding.UTF8.GetBytes(text.Replace(field, wrong));
+        File.WriteAllBytes(Release.IndexFile + ".sig", IndexSignature.Sign(index, Release.Key));
+        File.WriteAllBytes(Release.IndexFile, index);
+        await AssertRefused(UpdateProblem.Malformed);
+    }
+
+    [Test]
+    public void ARootThatListsTooManyFiles()
+    {
+        byte[] json = Encoding.UTF8.GetBytes("{\"FileHashes\": {}, \"More\": [" + string.Join(',', Enumerable.Repeat("0", 2_000_001)) + "]}");
+        Assert.That(Assert.Throws<UpdateException>(() => RootMetadata.Parse(json))!.Problem, Is.EqualTo(UpdateProblem.Malformed));
+    }
+
+    [Test]
+    public async Task AnAnswerThatIsTooLarge()
+    {
+        File.WriteAllBytes(Release.IndexFile, new byte[300 << 10]);
+        await AssertRefused(UpdateProblem.Malformed, "larger");
     }
 
     [TestCase("1.0/../../x")]
@@ -240,6 +292,9 @@ public sealed class RefusalTests : UpdateTestBase
     [TestCase("9", "1.0..", true)]
     [TestCase("0.9", "..1.0", true)]
     [TestCase("1.1", "1.1", true)]
-    [TestCase("1.1", "", true)]
+    [TestCase("1.1", "any", true)]
+    [TestCase("1.1", "", false)]
+    [TestCase("1.1", "..", false)]
+    [TestCase("1.1", "all", false)]
     public void Ranges(string label, string range, bool holds) => Assert.That(Labels.InRange(label, range), Is.EqualTo(holds));
 }

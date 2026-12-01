@@ -44,7 +44,7 @@ public sealed record UpdateIndex
     /// <summary>When it stops being taken as current.</summary>
     public required DateTimeOffset ExpiresAt { get; init; }
 
-    /// <summary>The oldest application version that can take it, or empty for any.</summary>
+    /// <summary>The oldest application version that can take it, or "any".</summary>
     public required string MinApp { get; init; }
 
     /// <summary>The application.</summary>
@@ -58,10 +58,8 @@ public sealed record UpdateIndex
     {
         try
         {
-            // A byte order mark is not part of the JSON.
-            if (json.StartsWith("﻿"u8))
-                json = json[3..];
-            var reader = new Utf8JsonReader(json, new JsonReaderOptions { MaxDepth = 16 });
+            JsonLimits.Check(json, "the index");
+            var reader = new Utf8JsonReader(json, new JsonReaderOptions { MaxDepth = JsonLimits.Depth });
             using JsonDocument document = JsonDocument.ParseValue(ref reader);
             JsonElement root = document.RootElement;
             int format = root.GetProperty("format").GetInt32();
@@ -79,7 +77,9 @@ public sealed record UpdateIndex
                 Sequence = root.GetProperty("sequence").GetInt64(),
                 IssuedAt = root.GetProperty("issuedAt").GetDateTimeOffset(),
                 ExpiresAt = root.GetProperty("expiresAt").GetDateTimeOffset(),
-                MinApp = Text(root, "minApp"),
+                MinApp = root.GetProperty("minApp").GetString() is { } oldest && (oldest == Labels.Any || Labels.IsLabel(oldest))
+                             ? oldest
+                             : throw new FormatException("minApp is neither a label nor \"any\""),
                 App = new IndexApp(Label(app, "label"), Hash(app, "rootSha256")),
                 Parts = parts,
             };
@@ -105,8 +105,11 @@ public sealed record UpdateIndex
         long size = part.GetProperty("size").GetInt64();
         if (size < 0)
             throw new FormatException($"{name}: size {size}");
+        string range = part.GetProperty("appRange").GetString() ?? "";
+        if (!Labels.IsRange(range))
+            throw new FormatException($"{name}: the appRange '{range}' cannot be read");
         return new IndexPart(name, platform, Label(part, "label"), Hash(part, "rootSha256"), size,
-                             part.TryGetProperty("required", out JsonElement required) && required.GetBoolean(), Text(part, "appRange"),
+                             part.TryGetProperty("required", out JsonElement required) && required.GetBoolean(), range,
                              Text(part, "licence"), Text(part, "attribution"));
     }
 

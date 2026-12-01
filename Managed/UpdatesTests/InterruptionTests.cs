@@ -230,6 +230,28 @@ public sealed class InterruptionTests : UpdateTestBase
     }
 
     [Test]
+    public async Task AFileThatChangedWhileTheVersionWasBuiltIsRefused()
+    {
+        (Build old, Build changed) = TwoBuilds();
+        Release.App(("1.0", old));
+        Release.Publish(1);
+        await UpdateAsync(Client());
+        Release.App(("1.0", old), ("1.1", changed));
+        Release.Publish(2);
+        UpdateClient client = Client("1.0");
+        UpdatePlan plan = await client.PlanAsync((await client.CheckAsync()).Index!);
+        UnitPlan unit = plan.Units.Single();
+        var installer = new UnitInstaller(unit, new Downloader(Options(), null), Options());
+        await installer.FetchAsync(_ => { }, default);
+        Assert.Throws<IOException>(() => installer.Install(_ => throw new IOException("the power went"), default));
+        File.WriteAllBytes(Path.Combine(unit.PartialFolder, "bin/lib engine.so"), new byte[200_000]); // what the power cut left of it
+        Assert.That(Throws(() => client.InstallAsync(plan)).Problem, Is.EqualTo(UpdateProblem.Damaged));
+        Assert.That(Install.Newest()!.Label, Is.EqualTo("1.0"));
+        await client.InstallAsync(await client.PlanAsync(client.LastGoodIndex!));
+        AssertVersion("1.1", changed);
+    }
+
+    [Test]
     public async Task AVersionFolderWithoutItsMarkerIsNotAVersion()
     {
         (Build old, _) = TwoBuilds();

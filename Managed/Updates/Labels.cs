@@ -30,13 +30,28 @@ public static partial class Labels
         return 0;
     }
 
-    /// <summary>Whether <paramref name="label"/> is in <paramref name="range"/>: "FROM..TO", both included, either end may
-    /// be empty. An empty range holds every label.</summary>
+    /// <summary>The range that holds every label.</summary>
+    public const string Any = "any";
+
+    /// <summary>Whether <paramref name="range"/> is a range: "any", one label, or "FROM..TO" with at least one end.</summary>
+    public static bool IsRange(string? range)
+    {
+        if (range is null)
+            return false;
+        string[] ends = range.Split("..", 2);
+        return range == Any || ends.Length == 1 && IsLabel(range)
+               || ends.Length == 2 && range != ".." && ends.All(end => end.Length == 0 || IsLabel(end));
+    }
+
+    /// <summary>Whether <paramref name="label"/> is in <paramref name="range"/>: "any", one label, or "FROM..TO" with both ends
+    /// included and either one left out. A range that cannot be read holds nothing.</summary>
     public static bool InRange(string label, string? range)
     {
-        if (string.IsNullOrEmpty(range))
+        if (!IsRange(range))
+            return false;
+        if (range == Any)
             return true;
-        string[] ends = range.Split("..", 2);
+        string[] ends = range!.Split("..", 2);
         if (ends.Length != 2)
             return Compare(label, range) == 0;
         return (ends[0].Length == 0 || Compare(label, ends[0]) >= 0) && (ends[1].Length == 0 || Compare(label, ends[1]) <= 0);

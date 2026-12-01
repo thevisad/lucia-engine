@@ -29,7 +29,7 @@ sealed class TestRelease(string webRoot)
     public ECDsa Key { get; set; } = ECDsa.Create(ECCurve.NamedCurves.nistP256);
     public DateTimeOffset IssuedAt { get; set; } = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
     public DateTimeOffset ExpiresAt { get; set; } = new(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
-    public string MinApp { get; set; } = "";
+    public string MinApp { get; set; } = "any";
     public string Channel { get; set; } = "stable";
 
     public string AppFolder => Path.Combine(webRoot, "updates", "stable", "linux-x64");
@@ -63,7 +63,7 @@ sealed class TestRelease(string webRoot)
             ["FileHashes"] = files.ToDictionary(file => $"{file.Key}_v{label}", file => Hash(file.Value)),
             ["Whole"] = new { Files = whole },
         };
-        Add(name, label, WriteRoot(folder, root), files, required, "");
+        Add(name, label, WriteRoot(folder, root), files, required, "any");
     }
 
     void Add(string name, string label, string root, Build files, bool required, string appRange) =>

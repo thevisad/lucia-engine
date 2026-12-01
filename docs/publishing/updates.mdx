@@ -74,15 +74,15 @@ Upload the other files first, then each `root_patch_metadata.json`, then `index.
 | `channel`, `platform` | Where the index belongs. A client refuses an index from another place. |
 | `sequence` | Rises with every index that is signed. |
 | `issuedAt`, `expiresAt` | UTC times. |
-| `minApp` | The oldest version that can take the index, or empty. |
+| `minApp` | The oldest version that can take the index, or `any`. A client refuses an index whose `minApp` it cannot read. |
 | `app` | `label` and `rootSha256`, the SHA-256 of the game's `root_patch_metadata.json`. |
 | `parts` | By name: `label`, `rootSha256`, `platform`, `size`, `required`, `appRange`, `licence`, `attribution`. |
 
-`appRange` is `FROM..TO`, with both ends included. Either end may be empty.
+`appRange` is `any`, one label, or `FROM..TO` with both ends included. One end may be left out. An empty range is refused, so a range is never open by accident. A label is never used twice: a changed build gets a new label.
 
 `index.json.sig` holds `algorithm` (`ecdsa-p256-sha256`), `keyId`, and `signature`, the base64 of a DER signature over the exact bytes of `index.json`. A key id is the first 16 hex digits of the SHA-256 of the public key's SubjectPublicKeyInfo. A game carries two public keys, the current one and the next one. To change keys, sign with the next key and ship a version that carries a new next key.
 
-A client refuses an index that has a wrong signature, an unknown key, a lower sequence than one it accepted before, or an expiry date in the past. It keeps the last good one. Sign a new index before the old one expires, even when nothing changed.
+A client refuses an index that has a wrong signature, an unknown key, a lower sequence than one it accepted before, an expiry date in the past, or a field it cannot read. It keeps the last good one. A wrong signature can also mean that a release goes out at that moment, so check again some minutes later before you tell the player. Sign a new index before the old one expires, even when nothing changed.
 
 Nothing is read unless the index leads to it. The index fixes each root, the root fixes the metadata of each patch (`Zstd.MetadataHashes`) and the SHA-256 of every file of every version, and the metadata fixes each download.
 
@@ -131,6 +131,6 @@ The tests run against a web server on the same computer, with keys of their own.
 
 :::note[What is tested]
 
-The client, the starter, and their tests have run on Linux x64. Windows and macOS code is in place and has not run yet.
+The client, the starter, and their tests have run on Linux x64. The Windows starter compiles with MinGW and has not run. The macOS code is in place and has not been compiled.
 
 :::

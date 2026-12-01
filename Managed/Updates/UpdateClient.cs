@@ -15,7 +15,7 @@ namespace GameEngine.Updates;
 /// </summary>
 public sealed class UpdateClient : IDisposable
 {
-    const int kIndexLimit = 1 << 20;
+    const int kIndexLimit = 256 << 10;
     const int kSignatureLimit = 16 << 10;
 
     readonly UpdateOptions m_Options;
@@ -58,7 +58,7 @@ public sealed class UpdateClient : IDisposable
         try
         {
             UpdateIndex index = await FetchIndexAsync(last, cancellation).ConfigureAwait(false);
-            if (m_Options.RunningVersion.Length > 0 && index.MinApp.Length > 0 && Labels.Compare(m_Options.RunningVersion, index.MinApp) < 0)
+            if (m_Options.RunningVersion.Length > 0 && index.MinApp != Labels.Any && Labels.Compare(m_Options.RunningVersion, index.MinApp) < 0)
                 throw new UpdateException(UpdateProblem.ApplicationTooOld,
                                           $"this version ({m_Options.RunningVersion}) is too old to update itself; the oldest that can is {index.MinApp}");
             return Compare(index);

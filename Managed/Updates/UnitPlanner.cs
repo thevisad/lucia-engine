@@ -5,7 +5,7 @@ namespace GameEngine.Updates;
 sealed class UnitPlanner(Downloader downloader, InstallLayout install, IReadOnlyList<string> adoptFrom)
 {
     /// <summary>A root lists every file of every version it has a patch for.</summary>
-    const int kMetadataLimit = 64 << 20;
+    const int kMetadataLimit = 32 << 20;
 
     /// <param name="name">The unit.</param>
     /// <param name="label">The version to get to.</param>
