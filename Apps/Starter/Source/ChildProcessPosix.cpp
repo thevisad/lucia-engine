@@ -4,7 +4,9 @@
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
+#include <fstream>
 #include <spawn.h>
+#include <string>
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
@@ -27,6 +29,26 @@ volatile std::sig_atomic_t s_EndRequested = 0;
 void OnEndRequest(int)
 {
     s_EndRequested = 1;
+}
+
+/// Whether the process is there and runs. One that has ended stays in the table until its parent asks about it, which
+/// nobody may do: the starter that was its parent has ended too.
+bool IsRunning(pid_t id)
+{
+    if (kill(id, 0) != 0 && errno != EPERM)
+        return false;
+#if defined(__linux__)
+    // "id (name) state ...": the name may hold spaces and parentheses.
+    std::ifstream stat("/proc/" + std::to_string(id) + "/stat");
+    std::string text;
+    if (std::getline(stat, text))
+    {
+        const auto name = text.rfind(')');
+        if (name != std::string::npos && name + 2 < text.size())
+            return text[name + 2] != 'Z' && text[name + 2] != 'X';
+    }
+#endif
+    return true;
 }
 
 class PosixChildProcess final : public ChildProcess
@@ -107,7 +129,7 @@ std::unique_ptr<ChildProcess> ChildProcess::Start(const fs::path& program, const
 bool WaitForProcess(unsigned long processId, int seconds)
 {
     const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
-    while (kill(static_cast<pid_t>(processId), 0) == 0 || errno == EPERM)
+    while (IsRunning(static_cast<pid_t>(processId)))
     {
         if (std::chrono::steady_clock::now() >= until)
             return false;

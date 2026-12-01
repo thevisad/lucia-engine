@@ -45,15 +45,15 @@ public sealed class StarterSession
     /// it when this one ends or hangs.</summary>
     public void Confirm() => Install.Confirm(Version);
 
-    /// <summary>Replaces the installed starter by the one that came with this version, when they differ. True when it was
-    /// replaced.</summary>
+    /// <summary>Replaces the installed starter by the one that came with this version, when they differ and no newer version
+    /// is installed: a version that is gone back to does not bring its older starter. True when it was replaced.</summary>
     /// <param name="shipped">The starter in the version's folder, as a relative path.</param>
     public bool UpdateStarter(string shipped)
     {
         string source = SafePath.Combine(Install.VersionFolder(Version), shipped);
         try
         {
-            if (!File.Exists(source) || !File.Exists(m_Program) || FileHash.Matches(source, FileHash.OfFile(m_Program)))
+            if (Install.Versions().FirstOrDefault()?.Label != Version || !File.Exists(source) || !File.Exists(m_Program) || FileHash.Matches(source, FileHash.OfFile(m_Program)))
                 return false;
             string next = m_Program + ".new", before = m_Program + ".old";
             File.Copy(source, next, overwrite: true);

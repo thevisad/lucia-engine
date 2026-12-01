@@ -12,6 +12,7 @@
 #ifdef _WIN32
 #    include <process.h>
 #else
+#    include <sys/wait.h>
 #    include <unistd.h>
 #endif
 
@@ -227,6 +228,14 @@ TEST_F(StarterTest, WaitsForTheProcessBefore)
     // This process does not end while it waits. One that has long ended is not waited for.
     EXPECT_FALSE(Starter::WaitForProcess(GetOwnProcessId(), 1));
     EXPECT_TRUE(Starter::WaitForProcess(0x7FFFFFF0, 1));
+#ifndef _WIN32
+    // One that has ended and that nobody has asked about.
+    const pid_t ended = fork();
+    if (ended == 0)
+        _exit(0);
+    EXPECT_TRUE(Starter::WaitForProcess(static_cast<unsigned long>(ended), 5));
+    waitpid(ended, nullptr, 0);
+#endif
 }
 
 TEST(StarterLabels, AreTheUpdateClientsLabels)

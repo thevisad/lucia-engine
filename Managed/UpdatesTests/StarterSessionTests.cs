@@ -38,10 +38,14 @@ public sealed class StarterSessionTests : UpdateTestBase
         string shipped = Path.Combine(Install.VersionFolder("1.0"), "starter", "game");
         Directory.CreateDirectory(Path.GetDirectoryName(shipped)!);
         File.WriteAllText(shipped, "#!new");
+        InstallLayout.WriteMarker(Install.VersionFolder("1.0"), "1.0", 1);
         Environment.SetEnvironmentVariable(StarterSession.InstallVariable, InstallFolder);
         Environment.SetEnvironmentVariable(StarterSession.VersionVariable, "1.0");
         Environment.SetEnvironmentVariable(StarterSession.ProgramVariable, program);
         StarterSession session = StarterSession.FromEnvironment()!;
+        InstallLayout.WriteMarker(Install.VersionFolder("1.1"), "1.1", 2); // a newer one that did not start
+        Assert.That(session.UpdateStarter("starter/game"), Is.False);
+        Directory.Delete(Install.VersionFolder("1.1"), recursive: true);
         Assert.That(session.UpdateStarter("starter/game"));
         Assert.That(File.ReadAllText(program), Is.EqualTo("#!new"));
         Assert.That(session.UpdateStarter("starter/game"), Is.False, "it is the same now");
