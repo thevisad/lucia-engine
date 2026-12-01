@@ -1246,7 +1246,7 @@ endif()
 # other ECS-ish modules; Editor.exe drops its direct Graph link to avoid
 # duplicate-state across the DLL boundary.
 set(GE_ENGINE_MODULES
-    Logger AssetCore AssetDatabase JobSystem ECS FileWatcher AssetRuntime Audio LanguageModel Vision Database Scripting NativeScripting
+    Logger AssetCore AssetDatabase JobSystem ECS FileWatcher AssetRuntime Audio LanguageModel Vision Speech Database Scripting NativeScripting
     Platform FileSystem FileSystemCore Memory GameEngineRendering RenderServices VolumetricFog HeightFog GPUFogParticles Particles ParticlesAuthoring ParticlesAssets ParticlesSystems ParticlesRendering Animation NumericExpression UI Physics PhysicsECS
     Pathfinding PathfindingECS AI AIECS SpatialGrid SpatialGridECS Terrain PageStreaming TerrainECS TerrainGrass CBTTerrain CBTTerrainECS Ocean Spline SplineGeometry SplineLayout SplineECS SplineRecipes MarkupECS Graph
     GenerationalVector Scheduler SceneLoadTracker Scene SceneBvh MeshPicking Text Input PluginAPI Image
@@ -3380,9 +3380,30 @@ endif()
 			    )
 			    ge_set_output_tests(VisionScriptApiTests)
 			    ge_stage_runtime_dependencies(VisionScriptApiTests)
-			    ge_stage_vision_runtime(VisionScriptApiTests)
+			    ge_stage_loaded_libraries(VisionScriptApiTests)
 			    add_test(NAME VisionScriptApiTests COMMAND $<TARGET_FILE:VisionScriptApiTests>)
 			    set_tests_properties(VisionScriptApiTests PROPERTIES
+			        WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+			endif()
+
+			# Engine tests: the Speech script API (a voice on this computer) through its generated table. The tests that speak
+			# run with LUCIA_TEST_VOICE set to a Kokoro voice's voice_part.json, and are skipped without it.
+			if(TARGET GameEngine.Native AND (GTest_FOUND OR TARGET GTest::gtest))
+			    add_executable(SpeechScriptApiTests
+			        Tests/SpeechScriptApiTests.cpp
+			        ${CMAKE_SOURCE_DIR}/Tests/EngineShutdownTestEnvironment.cpp
+			        )
+			    target_link_libraries(SpeechScriptApiTests PRIVATE Engine GameEngine.Native GTest::gtest GTest::gtest_main)
+			    set_target_properties(SpeechScriptApiTests PROPERTIES
+			        CXX_STANDARD 20
+			        CXX_STANDARD_REQUIRED ON
+			        FOLDER "Engine/Tests"
+			    )
+			    ge_set_output_tests(SpeechScriptApiTests)
+			    ge_stage_runtime_dependencies(SpeechScriptApiTests)
+			    ge_stage_loaded_libraries(SpeechScriptApiTests)
+			    add_test(NAME SpeechScriptApiTests COMMAND $<TARGET_FILE:SpeechScriptApiTests>)
+			    set_tests_properties(SpeechScriptApiTests PROPERTIES
 			        WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 			endif()
 

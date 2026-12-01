@@ -1,0 +1,55 @@
+---
+title: A voice on the player's computer
+description: Have a character speak any text, on the player's own computer, with the timing of every sound for its mouth.
+---
+
+A character can speak lines nobody recorded, without a server: the `Speech` script API runs a voice model on the player's own computer, and gives its samples and the timing of each sound. The text never leaves the computer.
+
+| Call | What it does |
+|---|---|
+| `Speech.OpenVoice(partPath, device)` | Starts loading a voice, and returns its id at once. |
+| `Speech.GetVoiceState(voice)`, `VoiceError(voice)`, `VoiceInfo(voice)` | Loading, Ready or Failed, why, and what it runs on. |
+| `Speech.Say(voice, text, speed)` | Queues a text to be said, and returns the speech's id at once. |
+| `Speech.GetSpeechState(speech)`, `SpeechError(speech)` | Where the speech is, and why it failed. |
+| `Speech.SpeechSamples(speech)`, `ReadSpeech(speech, from, samples)` | Its samples so far. |
+| `Speech.ReadSounds(speech, from, sounds)` | Its sounds so far, with their times, for a mouth. |
+| `Speech.StopSpeech(speech)`, `ReleaseSpeech(speech)`, `CloseVoice(voice)` | Stop a speech, forget it, close the voice. |
+| `Speech.Pronounce(voice, text)` | How the voice would say a text, in phonemes. |
+
+Nothing here blocks: a voice loads, and speaks, on its own worker thread, and every call may be made from any thread. `CloseVoice` may wait for the piece it is at.
+
+## Say a line
+
+```csharp title="Load the voice once"
+ulong voice = Speech.OpenVoice(partPath, SpeechDevice.Automatic);
+```
+
+```csharp title="Say a line, and play it as it comes"
+ulong stream = Audio.OpenStream(24000, 1);
+ulong speech = Speech.Say(voice, "Hello! It's 9:05, and the sun is out.", 1f);
+int read = 0;
+
+// Each frame:
+short[] block = new short[4800];
+int there = Speech.ReadSpeech(speech, read, block);
+if (there > 0)
+    read += Audio.PushStream(stream, block.AsSpan(0, Math.Min(there, block.Length)));
+```
+
+A long text is made in pieces, sentence by sentence, and the first of a long sentence is cut short, so the first sound is soon there. Lines are said in order; `StopSpeech` drops one, and keeps what it had.
+
+## Move the mouth
+
+`ReadSounds` gives every sound with its start and end in seconds from the speech's first sample: a phoneme of the International Phonetic Alphabet as the model writes it, or a space or a mark for a pause. Map the phonemes to the shapes of your character's mouth, and follow the stream's played frames.
+
+## The voice part
+
+A voice is a folder with a `voice_part.json` that names its files: the model (Kokoro, in ONNX form, with `input_ids`, `style` and `speed` in, `waveform` and `durations` out), the style, the vocabulary and the lexicons. The engine checks that they are there with the sizes the part names. Check their sha256 yourself before you open a voice that came from elsewhere.
+
+Text is read as American English: numbers, times, money, dates' ordinals and abbreviations in words, and a word no lexicon has from its letters.
+
+## What it runs on
+
+`SpeechDevice.Automatic` uses a dedicated GPU of any vendor where there is one, and the processor elsewhere; `SpeechDevice.Processor` uses the processor. `VoiceInfo` says which. The environment variable `GE_SPEECH_GPU=0` keeps every voice on the processor. The first run on a GPU takes a few seconds, while its programs are made.
+
+Speech works on Linux. On other platforms `OpenVoice` returns 0 and `VoiceError` says that it is not available.
