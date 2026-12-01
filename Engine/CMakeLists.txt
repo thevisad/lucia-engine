@@ -894,7 +894,8 @@ target_sources(Engine PRIVATE
 target_sources(Engine PRIVATE
     Source/Engine/Hosting/HudPointer.cpp
     Source/Engine/Hosting/RuntimeHost.cpp
-    Source/Engine/Hosting/WindowInputMaskReadback.cpp)
+    Source/Engine/Hosting/WindowInputMaskReadback.cpp
+    Source/Engine/Hosting/WindowLayeredPresent.cpp)
 target_sources(Engine PRIVATE
     Source/Engine/Loading/SceneLoader.cpp
     Source/Engine/Loading/SceneLoaderScriptApi.cpp

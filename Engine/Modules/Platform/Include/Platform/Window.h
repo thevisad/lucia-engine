@@ -3,7 +3,9 @@
 #include "Platform/WindowInputMask.h"
 
 #include <cstdint>
+#include <cstddef>
 #include <filesystem>
+#include <memory>
 #include <functional>
 #include <optional>
 #include <string>
@@ -146,6 +148,17 @@ class Window
 
     // True when the window was created Transparent and the platform composites its alpha.
     bool IsFramebufferTransparent() const;
+
+    // A transparent window whose swapchain cannot composite alpha (NVIDIA's Vulkan on Windows offers
+    // only an opaque one) can still show its frames over the desktop as a layered window: the image is
+    // given to the platform, which composites it with its alpha and lets the pointer through wherever
+    // alpha is 0. Only Windows has it.
+    static bool SupportsLayeredPresentation();
+    // Shows `pixels` as the window's layered image from now on: rows top-down, `rowPitch` bytes apart,
+    // four bytes a pixel in B, G, R, A order, the colour premultiplied by alpha. The window takes the
+    // image's size. Its swapchain presents are no longer seen. False where the platform has no layered
+    // windows or the call fails.
+    bool PresentLayered(const std::uint8_t* pixels, std::uint32_t width, std::uint32_t height, std::size_t rowPitch);
 
     // Windows-specific: make the window use a smaller tool-window nonclient style
     // (no-op on non-Windows platforms). Typically removes taskbar button and uses
@@ -344,6 +357,9 @@ class Window
     bool m_MousePassthrough = false;
     WindowInputMask m_InputMask;
     bool m_InputMaskPassesPointer = false;
+    // The layered image's memory device context and bitmap (PresentLayered, Windows only); Destroy frees it.
+    struct LayeredSurface;
+    LayeredSurface* m_Layered = nullptr;
 #if !defined(__EMSCRIPTEN__)
     // The windowed rectangle that leaving fullscreen restores; the browser's Fullscreen API keeps its own.
     int m_WindowedX = 0;

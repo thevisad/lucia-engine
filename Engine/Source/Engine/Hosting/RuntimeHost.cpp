@@ -17,6 +17,7 @@
 #include "Engine/Hosting/HudPointer.h"
 #include "Engine/Hosting/RuntimeFrameReadback.h"
 #include "Engine/Hosting/WindowInputMaskReadback.h"
+#include "Engine/Hosting/WindowLayeredPresent.h"
 #include "Engine/Rendering/Camera.h"
 #include "Engine/Rendering/CameraAntiAliasing.h"
 #include "Engine/Rendering/CameraAspectRatio.h"
@@ -552,8 +553,37 @@ void RuntimeHost::RenderFrameRG(Engine::Renderer::RenderServices& rs,
     Rendering::ViewClearConfig clear{};
     clear.clearColor = true;
     // A desktop-overlay window clears to transparent and keeps that alpha through tonemapping, but only
-    // when its swapchain composites alpha: otherwise the cleared background would present as black.
-    const bool transparent = m_Desc.Transparent && device.IsWindowTargetAlphaComposited();
+    // when its swapchain composites alpha, or when the platform shows the frame as a layered window
+    // instead (Windows, where NVIDIA's Vulkan swapchain is opaque): otherwise the cleared background
+    // would present as black.
+    const bool composited = device.IsWindowTargetAlphaComposited();
+    const bool layered = m_Desc.Transparent && !composited && Platform::Window::SupportsLayeredPresentation();
+    const bool transparent = m_Desc.Transparent && (composited || layered);
+    m_LayeredFrame = layered;
+    if (layered)
+    {
+        if (!m_LayeredPresent)
+        {
+            m_LayeredPresent = std::make_unique<WindowLayeredPresent>();
+            Logger::Log::Info("Runtime: the swapchain composites no alpha, so the transparent window is shown as a "
+                              "layered window (its frames read back; clicks pass where it is clear)");
+        }
+        Rendering::ViewReadbackResult shown;
+        if (m_LayeredPresent->TakeNewest(shown))
+        {
+            if (m_Window->PresentLayered(shown.pixels.data(), shown.width, shown.height, std::size_t{shown.width} * 4))
+            {
+                if (!m_LayeredShown)
+                    Logger::Log::Info("Runtime: the first layered frame is on the desktop ({}x{})", shown.width, shown.height);
+                m_LayeredShown = true;
+            }
+            else if (!m_WarnedLayeredPresent)
+            {
+                Logger::Log::Warning("Runtime: the layered window refused a frame; the overlay may not show");
+                m_WarnedLayeredPresent = true;
+            }
+        }
+    }
     clear.clearColorValue = transparent ? ColorLinear(0, 0, 0, 0)
                                         : (useBlackClear ? ColorLinear(0, 0, 0, 1) : ColorLinear(0.02f, 0.02f, 0.02f, 1));
     clear.keepAlpha = transparent;
@@ -562,9 +592,11 @@ void RuntimeHost::RenderFrameRG(Engine::Renderer::RenderServices& rs,
     rs.Views().SetViewClearConfig(m_ViewId, clear);
 
     // Click-through: the pointer follows the window's alpha. The newest mask the GPU has finished
-    // becomes the window's input region; this frame's mask is declared after the composite.
-    const bool clickThrough = transparent && m_Desc.ClickThroughTransparent;
-    if (m_Desc.ClickThroughTransparent && !clickThrough && !m_WarnedClickThroughOpaque)
+    // becomes the window's input region; this frame's mask is declared after the composite. A layered
+    // window needs none: the platform hit-tests its image per pixel, and the mask's passthrough toggle
+    // (SetLayeredWindowAttributes under GLFW) would stop the layered image.
+    const bool clickThrough = transparent && m_Desc.ClickThroughTransparent && !layered;
+    if (m_Desc.ClickThroughTransparent && !transparent && !m_WarnedClickThroughOpaque)
     {
         Logger::Log::Warning("Runtime: click-through needs a transparent window whose alpha the platform composites "
                              "over the desktop, and this window has none; the whole window takes the pointer");
@@ -787,6 +819,9 @@ void RuntimeHost::RenderFrameRG(Engine::Renderer::RenderServices& rs,
     // apply a second OETF.
     if (clickThrough && presentSrc.IsValid())
         m_InputMask->Declare(device, *m_RenderGraphStream.Frame, presentSrc, m_Desc.ClickThroughAlpha);
+    if (m_LayeredFrame && m_LayeredPresent)
+        m_LayeredPresent->Declare(device, *m_RenderGraphStream.Frame, presentSrc, finalizeInput, presentedFormat,
+                                  debandLsb);
 
     RuntimeFrameReadback readback(
         *m_RenderGraphStream.Frame, device,
@@ -876,6 +911,9 @@ void RuntimeHost::Shutdown()
     if (m_InputMask)
         m_InputMask->Shutdown();
     m_InputMask.reset();
+    if (m_LayeredPresent)
+        m_LayeredPresent->Shutdown();
+    m_LayeredPresent.reset();
     // RenderGraph frame objects die BEFORE the device context: ~RGFrame drains its
     // own queue timelines, then the ring/pools free their physicals against
     // the still-live device. Reap the RenderServices stream slot first so no
