@@ -3,7 +3,7 @@
 
   configs.py <output folder>
 spatial.json   one frame, no temporal pass: every sample count, filter and GTAO preset
-temporal.json  the temporal pass on, a subset
+motion.json    the temporal pass on, and off, a subset: still and moving runs
 timing.json    GPU time: with and without the filter, bent normals and the temporal pass
 """
 import json
@@ -33,6 +33,9 @@ spatial += [named(f"cortao_{n}_large_wide", cortao(n, "large", screenRadius=0.5)
 temporal = [named(f"gtao_{q}_t", gtao(q, True)) for q in ("medium", "high", "ultra")]
 temporal += [named(f"cortao_{n}_{f}_t", cortao(n, f, temporal=True)) for n in (4, 8, 16, 32) for f in ("none", "large", "engine")]
 
+motion = temporal + [named(f"gtao_{q}", gtao(q)) for q in ("medium", "high", "ultra")]
+motion += [named(f"cortao_{n}_{f}", cortao(n, f)) for n in (8, 16, 32) for f in ("none", "large", "engine")]
+
 timing = [named(f"gtao_{q}{'_t' if t else ''}", gtao(q, t)) for q in ("medium", "high", "ultra") for t in (False, True)]
 timing += [named(f"gtao_high_steps{n}", gtao("high", steps=n)) for n in (6, 12, 24)]
 for n in SAMPLES:
@@ -46,6 +49,6 @@ for n in SAMPLES:
 if __name__ == "__main__":
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
-    for name, configs in (("spatial", spatial), ("temporal", temporal), ("timing", timing)):
+    for name, configs in (("spatial", spatial), ("motion", motion), ("timing", timing)):
         (out / f"{name}.json").write_text(json.dumps(configs))
         print(name, len(configs))

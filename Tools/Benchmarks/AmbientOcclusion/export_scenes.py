@@ -264,12 +264,17 @@ def city(pose):
     return build
 
 
+# The benchmark project's own "street" pose stands inside a building, so the street is here.
+STREET = ((2.5, 1.7, -288), 14, 6)
+
+
 def city_walk():
     """Walking down the street at 1.4 m/s while looking round at 20 degrees a second."""
     s = Scene()
     city_geometry(s)
+    (x, y, z), yaw, pitch = STREET
     for k in range(96):
-        s.camera((18, 1.7, -270 + 1.4 * k / FPS), -10 + 20 * k / FPS, 2, far=2000)
+        s.camera((x, y, z + 1.4 * k / FPS), yaw - 10 + 20 * k / FPS, pitch, far=2000)
     return s
 
 
@@ -294,7 +299,8 @@ def thin():
             parts.append(box((x, 0, z), (x + 0.05, 0.72, z + 0.05)))
     parts.append(box((2.1, 0.72, 1.9), (4.05, 0.76, 3.05)))
     for k in range(7):
-        parts.append(cylinder((4.6, 0.3 + 0.3 * k, 4.4), (5.0, 0.3 + 0.3 * k, 4.4), 0.015))
+        y = 0.3 + 0.3 * k
+        parts.append(cylinder((4.6, y, 4.1 + y / 3), (5.0, y, 4.1 + y / 3), 0.015))
     parts += [cylinder((4.6, 0, 4.1), (4.6, 2.4, 4.9), 0.02), cylinder((5.0, 0, 4.1), (5.0, 2.4, 4.9), 0.02)]
     s.static("geometry", np.concatenate(parts).astype(np.float32))
     s.camera((0, 1.5, -2.2), 0, -8, far=100)
@@ -342,7 +348,7 @@ def poses(scene):
 SCENES = {"step": step, "dome": dome, "trench": trench, "corner": corner, "thin": thin, "foxes": foxes,
           "interior_objects": interior_objects, "interior_pan": interior_pan, "city_walk": city_walk}
 SCENES.update({f"interior_{name}": interior(pose) for name, pose in poses("Interior").items()})
-SCENES.update({f"city_{name}": city(pose) for name, pose in poses("City").items() if name != "aerial"})
+SCENES.update({"city_street": city(STREET), "city_rooftop": city(poses("City")["rooftop"])})
 
 if __name__ == "__main__":
     out = Path(sys.argv[1])

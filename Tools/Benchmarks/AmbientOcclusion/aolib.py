@@ -60,6 +60,8 @@ def edge_band(depth, proj, pixels=3, relative=0.04):
 
 
 def score(visibility, reference, mask):
+    if not mask.any():
+        return None
     e = (visibility - reference)[mask].astype(np.float64)
     a = np.abs(e)
     return {"occlusion": float(1 - visibility[mask].mean(dtype=np.float64)), "ref_occlusion": float(1 - reference[mask].mean(dtype=np.float64)),
