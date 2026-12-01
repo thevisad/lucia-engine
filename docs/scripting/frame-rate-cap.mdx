@@ -1,0 +1,18 @@
+# Cap the frame rate from a script
+
+A game can choose its own frame rate while it runs. Call `Application.SetFrameRateCap(framesPerSecond)` from C#, or `Platform::Script::SetFrameRateCap` from native code (include `Platform/ApplicationScriptApi.h`), on the main thread.
+
+After each frame, the main thread waits out the rest of that frame's time, so fewer frames cost less CPU and GPU. This suits a game that sometimes has little to move. For example, a desktop companion at rest can run at 20–30 frames a second and go back to 60 while it dances or talks.
+
+```csharp
+using GameEngine.Scripting;
+
+Application.SetFrameRateCap(petIsMoving ? 60f : 24f);
+float cap = Application.GetFrameRateCap();   // 0 when the game has set none
+```
+
+- The game's cap takes precedence over the `GE_FRAME_CAP` environment variable.
+- To remove the game's cap, pass 0, a negative number or a non-finite number. `GE_FRAME_CAP` then applies again; when it is unset, VSync paces the frames, or nothing does if VSync is off.
+- A fixed frame rate, such as a movie recording at a set rate, ignores the cap.
+- `GetFrameRateCap` returns the cap the game set. It ignores `GE_FRAME_CAP`.
+- With no application, both calls do nothing; `GetFrameRateCap` then returns 0.
