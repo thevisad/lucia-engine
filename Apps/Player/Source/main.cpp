@@ -318,6 +318,25 @@ std::optional<GameEngine::Video::VideoWriterOptions> ParseMovieOptions(int argc,
 }
 #endif // GE_PLAYER_MOVIE_RECORDER
 
+// The project's "performance" settings, as defaults of the environment the engine reads at startup: what the
+// environment already says stands.
+void ApplyPerformanceDefaults(const GameEngine::GameConfig& config)
+{
+    const auto setDefault = [](const char* name, const std::optional<uint32_t>& value)
+    {
+        if (!value || std::getenv(name) != nullptr)
+            return;
+#ifdef _WIN32
+        _putenv_s(name, std::to_string(*value).c_str());
+#else
+        setenv(name, std::to_string(*value).c_str(), 0);
+#endif
+    };
+    setDefault("GE_JOB_THREADS", config.jobThreads);
+    setDefault("GE_JOB_SPIN_US", config.jobSpinMicroseconds);
+    setDefault("GE_AUDIO_BUFFER_FRAMES", config.audioBufferFrames);
+}
+
 } // namespace
 
 static int PlayerMainImpl(int argc, char** argv)
@@ -394,6 +413,7 @@ static int PlayerMainImpl(int argc, char** argv)
         return 1;
     }
     ApplyWindowModeOverrides(argc, argv, gameConfig);
+    ApplyPerformanceDefaults(gameConfig);
 
     const GameEngine::PlayerHdrProjectSettings hdrProject{
         gameConfig.hdrEnabled, gameConfig.hdrMode, gameConfig.hdrSwapchainBitDepth};

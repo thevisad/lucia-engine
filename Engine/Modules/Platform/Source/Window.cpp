@@ -4,6 +4,7 @@
 #include "Logger/Logger.h"
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <string_view>
 #include <vector>
@@ -1257,7 +1258,18 @@ void Window::PollEvents()
         ~PollScope() { pollingWindowEvents = false; }
     } scope;
 #if !defined(_WIN32) && !defined(__APPLE__)
+#if defined(__EMSCRIPTEN__)
     OnDisplayConfigurationChanged();
+#else
+    // Enumerating the monitors asks the display server several times, so it is done once a second, not once a frame:
+    // a window that moves to another monitor is noticed as it moves (WindowPosThunk), with the monitors as last read.
+    static std::chrono::steady_clock::time_point s_NextDisplayCheck{};
+    if (const auto now = std::chrono::steady_clock::now(); now >= s_NextDisplayCheck)
+    {
+        s_NextDisplayCheck = now + std::chrono::seconds(1);
+        OnDisplayConfigurationChanged();
+    }
+#endif
 #endif
 #if defined(__APPLE__)
     const double timeoutSeconds = nextEventWaitSeconds;
@@ -1319,6 +1331,12 @@ void Window::PollGlobalMouseMonitors()
 
     // Global click monitoring: fire on LMB down edge.
     static bool s_PrevLmb = false;
+    if (!s_GlobalClickCallback)
+    {
+        // Nobody is listening: the button is not asked for, which costs a round trip to the display server.
+        s_PrevLmb = false;
+        return;
+    }
     const bool lmbDownNow = Window::IsLeftMouseButtonDown();
     if (s_GlobalClickCallback)
     {
@@ -1384,6 +1402,19 @@ void Window::FocusThunk(GLFWwindow* win, int focused)
     }
 }
 
+#if defined(__linux__)
+namespace
+{
+// The connection the pointer is asked for on, opened once: opening one is a socket, an authorization and several round
+// trips, and these are asked every frame.
+Display* PointerDisplay()
+{
+    static Display* s_Display = XOpenDisplay(nullptr);
+    return s_Display;
+}
+} // namespace
+#endif
+
 void Window::GetCursorScreenPosition(int& outX, int& outY)
 {
     outX = 0;
@@ -1398,8 +1429,7 @@ void Window::GetCursorScreenPosition(int& outX, int& outY)
 #elif defined(__APPLE__)
     GE_MacOS_GetCursorScreenPosition(&outX, &outY);
 #elif defined(__linux__)
-    Display* display = XOpenDisplay(nullptr);
-    if (display)
+    if (Display* display = PointerDisplay())
     {
         ::Window root = DefaultRootWindow(display);
         ::Window child;
@@ -1410,7 +1440,6 @@ void Window::GetCursorScreenPosition(int& outX, int& outY)
             outX = rootX;
             outY = rootY;
         }
-        XCloseDisplay(display);
     }
 #endif
 }
@@ -1422,15 +1451,13 @@ bool Window::IsLeftMouseButtonDown()
 #elif defined(__APPLE__)
     return GE_MacOS_IsLeftMouseButtonDown();
 #elif defined(__linux__)
-    Display* display = XOpenDisplay(nullptr);
-    if (display)
+    if (Display* display = PointerDisplay())
     {
         ::Window root = DefaultRootWindow(display);
         ::Window child;
         int rootX, rootY, winX, winY;
-        unsigned int mask;
+        unsigned int mask = 0;
         XQueryPointer(display, root, &root, &child, &rootX, &rootY, &winX, &winY, &mask);
-        XCloseDisplay(display);
         return (mask & Button1Mask) != 0;
     }
     return false;

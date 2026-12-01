@@ -54,7 +54,7 @@ void GetPrimaryMonitorWorkArea(int& outX, int& outY, int& outWidth, int& outHeig
 std::vector<MonitorInfo> EnumerateMonitors();
 
 /// Drops the kept monitor list, so the next query reads the OS again. The window
-/// layer calls it on a display change, and on Linux and the web every frame. Call it
+/// layer calls it on a display change, on Linux once a second and on the web every frame. Call it
 /// before a read of a setting that changes with no OS message, such as the SDR white level.
 void InvalidateMonitors();
 int GetActiveMonitorIndexForWindow(GLFWwindow* window);

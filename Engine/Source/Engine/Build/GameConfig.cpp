@@ -151,6 +151,23 @@ GameConfig LoadGameConfig(const std::filesystem::path& path)
         }
     }
 
+    if (doc.contains("performance") && doc["performance"].is_object())
+    {
+        const auto& p = doc["performance"];
+        const auto readCount = [&p](const char* key, uint32_t lowest, uint32_t highest, std::optional<uint32_t>& out)
+        {
+            if (!p.contains(key))
+                return;
+            if (p[key].is_number_unsigned() && p[key].get<uint64_t>() >= lowest && p[key].get<uint64_t>() <= highest)
+                out = p[key].get<uint32_t>();
+            else
+                Logger::Log::Warning("GameConfig: performance.{} must be {}..{}; ignored", key, lowest, highest);
+        };
+        readCount("jobThreads", 1, 256, cfg.jobThreads);
+        readCount("jobSpinMicroseconds", 0, 10000, cfg.jobSpinMicroseconds);
+        readCount("audioBufferFrames", 64, 8192, cfg.audioBufferFrames);
+    }
+
     if (doc.contains("hdr") && doc["hdr"].is_object())
     {
         const auto& h = doc["hdr"];
@@ -260,6 +277,16 @@ bool SaveGameConfig(const std::filesystem::path& path, const GameConfig& cfg)
         window["y"] = *cfg.windowY;
     }
     doc["window"] = window;
+
+    nlohmann::json performance = nlohmann::json::object();
+    if (cfg.jobThreads)
+        performance["jobThreads"] = *cfg.jobThreads;
+    if (cfg.jobSpinMicroseconds)
+        performance["jobSpinMicroseconds"] = *cfg.jobSpinMicroseconds;
+    if (cfg.audioBufferFrames)
+        performance["audioBufferFrames"] = *cfg.audioBufferFrames;
+    if (!performance.empty())
+        doc["performance"] = performance;
 
     json hdr = json::object();
     hdr["enabled"] = cfg.hdrEnabled;

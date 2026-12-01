@@ -88,6 +88,8 @@ bool AudioSystem::Capture::Open(const CaptureOptions& options)
     config.capture.channels = m_Channels;
     config.capture.pDeviceID = named ? &chosen : nullptr;
     config.sampleRate = options.sampleRate;
+    // Reads are at most once a frame, so the device need not wake every 10 ms (miniaudio's default).
+    config.periodSizeInMilliseconds = 30;
     config.dataCallback = &Capture::DataCallback;
     config.pUserData = this;
     const ma_result made = ma_device_init(&m_Context, &config, &m_Device);
