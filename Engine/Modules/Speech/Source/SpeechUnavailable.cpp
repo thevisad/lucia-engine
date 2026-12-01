@@ -67,6 +67,10 @@ void ReleaseSpeech(std::uint64_t)
 {
 }
 
+void CloseAll()
+{
+}
+
 void CloseVoice(std::uint64_t)
 {
 }

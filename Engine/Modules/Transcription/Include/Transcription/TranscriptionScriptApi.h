@@ -87,4 +87,7 @@ void ReleaseTranscript(std::uint64_t transcript);
 // @ge-script @ge-any-thread
 void CloseRecognizer(std::uint64_t recognizer);
 
+/// Closes every recognizer there is, with its thread: the engine's own, as it shuts down (no library is torn down under them).
+void CloseAll();
+
 } // namespace GameEngine::Transcription::Script

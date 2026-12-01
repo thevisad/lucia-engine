@@ -146,6 +146,17 @@ void ReleaseSpeech(std::uint64_t speech)
     registry.speechVoice.erase(speech);
 }
 
+void CloseAll()
+{
+    Registry& registry = Open();
+    decltype(registry.voices) closing;
+    {
+        std::lock_guard guard(registry.lock);
+        closing.swap(registry.voices);
+        registry.speechVoice.clear();
+    }
+}
+
 void CloseVoice(std::uint64_t voice)
 {
     std::shared_ptr<Voice> closing;

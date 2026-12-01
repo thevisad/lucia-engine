@@ -99,6 +99,10 @@ std::string ReadObjects(std::uint64_t)
     return "[]";
 }
 
+void CloseAll()
+{
+}
+
 void CloseWatcher(std::uint64_t)
 {
 }

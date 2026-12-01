@@ -116,4 +116,7 @@ void ReleaseReply(std::uint64_t reply);
 // @ge-script @ge-any-thread
 void CloseModel(std::uint64_t model);
 
+/// Closes every model there is, with its thread: the engine's own, as it shuts down (no library is torn down under them).
+void CloseAll();
+
 } // namespace GameEngine::LanguageModel

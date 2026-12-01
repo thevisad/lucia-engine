@@ -206,6 +206,16 @@ std::string ReadObjects(std::uint64_t watcher)
     return list.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
 
+void CloseAll()
+{
+    Registry& registry = Open();
+    decltype(registry.watchers) closing;
+    {
+        std::lock_guard guard(registry.lock);
+        closing.swap(registry.watchers);
+    }
+}
+
 void CloseWatcher(std::uint64_t watcher)
 {
     std::shared_ptr<Watcher> closing;
