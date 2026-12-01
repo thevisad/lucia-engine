@@ -42,13 +42,16 @@ public:
      * and re-registers the component if the registry was cleared between tests.
      */
     static void EnsureRegistered() {
-        // Touch the static to trigger first-time registration
-        (void)registered;
-
+        // Read the static, not only name it: MSVC's Release linker (/OPT:REF) drops a static nothing
+        // reads, and the initializer that registers the component with it. The component was then
+        // registered here, at its first use, by whatever job thread that was on, into a registry
+        // that only one thread at a time may change: several systems of the first frame did so at
+        // once, and corrupted it.
+        //
         // If the registry has been cleared after initial registration (e.g., in tests),
         // re-register the handler and metadata idempotently.
         const ComponentTypeId typeId = GetComponentTypeId<T>();
-        if (ComponentRegistry::GetHandler(typeId) == nullptr) {
+        if (!registered || ComponentRegistry::GetHandler(typeId) == nullptr) {
             ComponentRegistry::RegisterComponent<T>(std::string(kTypeName));
         }
     }
