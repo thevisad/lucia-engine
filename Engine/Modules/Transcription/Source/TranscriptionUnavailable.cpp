@@ -57,6 +57,10 @@ void ReleaseTranscript(std::uint64_t)
 {
 }
 
+void CloseAll()
+{
+}
+
 void CloseRecognizer(std::uint64_t)
 {
 }

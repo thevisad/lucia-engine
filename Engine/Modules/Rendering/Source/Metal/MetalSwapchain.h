@@ -25,7 +25,7 @@ class MetalSwapchain
     MetalSwapchain(const MetalSwapchain&) = delete;
     MetalSwapchain& operator=(const MetalSwapchain&) = delete;
 
-    bool Initialize(MetalDevice& device, void* glfwWindow, uint32_t width, uint32_t height, bool vsync);
+    bool Initialize(MetalDevice& device, void* glfwWindow, uint32_t width, uint32_t height, bool vsync, bool transparent = false);
     void Shutdown(MetalDevice& device);
 
     bool Resize(MetalDevice& device, uint32_t width, uint32_t height);

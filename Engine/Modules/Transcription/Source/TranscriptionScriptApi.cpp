@@ -134,6 +134,17 @@ void ReleaseTranscript(std::uint64_t transcript)
     registry.owners.erase(transcript);
 }
 
+void CloseAll()
+{
+    Registry& registry = Open();
+    decltype(registry.recognizers) closing;
+    {
+        std::lock_guard guard(registry.lock);
+        closing.swap(registry.recognizers);
+        registry.owners.clear();
+    }
+}
+
 void CloseRecognizer(std::uint64_t recognizer)
 {
     std::shared_ptr<Recognizer> closing;

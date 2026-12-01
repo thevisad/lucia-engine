@@ -6,12 +6,15 @@
 #include "Assets/ModelAsset.h"
 #include "Components/Animation/SkeletonRef.h"
 #include "Components/Hierarchy.h"
+#include "Components/Rendering/MeshRenderer.h"
 #include "Components/Rendering/MorphTargetWeights.h"
 #include "Core/Engine.h"
 #include "ECS/ECSTemplates.h"
 #include "ECS/Query.h"
 #include "ECS/World.h"
 #include "ECSModules/Rendering/SkeletonStore.h"
+#include "Engine/Rendering/Material.h"
+#include "Engine/Rendering/MaterialRegistry.h"
 #include "Engine/Rendering/MaterialSystem.h"
 #include "Engine/Rendering/ModelEntityFactory.h"
 #include "Engine/Rendering/RenderServices.h"
@@ -290,6 +293,41 @@ std::int32_t TurnBone(ECS::World& world, ECS::EntityHandle root, std::string_vie
             ++runtime->BoneTurnVersion;
         });
     return found;
+}
+
+std::int32_t SetMaterialColor(ECS::World& world, ECS::EntityHandle root, std::string_view material, Mathematics::Vector4 color)
+{
+    if (!root.IsValid() || !world.IsValid(root))
+        throw std::invalid_argument("the entity does not exist");
+    if (material.empty())
+        throw std::invalid_argument("the material name is empty");
+    const float rgba[4] = {color.x, color.y, color.z, color.w};
+    if (!std::ranges::all_of(rgba, [](float value) { return std::isfinite(value); }))
+        throw std::invalid_argument("the color is not finite");
+    Engine::Renderer::RenderServices* renderServices = EngineCore::GetInstance().GetRenderServices();
+    if (renderServices == nullptr)
+        return 0;
+
+    Engine::Renderer::MaterialRegistry& registry = renderServices->Materials().Registry();
+    std::unordered_set<GUID> done;
+    std::int32_t set = 0;
+    // A skinned mesh has its material in a MeshRenderer too.
+    world.Query<ECS::Read<Components::MeshRenderer>>().Each(
+        [&](ECS::EntityHandle entity, const Components::MeshRenderer& renderer)
+        {
+            const GUID guid = renderer.materialAssetGuid.ToGuid();
+            if (guid.IsNull() || done.contains(guid) || !IsUnder(world, entity, root))
+                return;
+            done.insert(guid);
+            Engine::Renderer::Material* found = registry.Find(guid);
+            if (found == nullptr || found->GetName() != material)
+                return;
+            ++set;
+            float current[4] = {};
+            if (!found->GetVector(HashStringId("baseColor"), current, 4) || !std::ranges::equal(current, rgba))
+                found->SetColor(HashStringId("baseColor"), rgba);
+        });
+    return set;
 }
 
 } // namespace GameEngine::Scene::Script

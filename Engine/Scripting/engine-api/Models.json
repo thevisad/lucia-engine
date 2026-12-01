@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "Models",
-  "hash": "0x6cb3bf44e6985244",
+  "hash": "0xf28bf854be2392b1",
   "constants": [],
   "enums": [],
   "events": [],
@@ -11,7 +11,7 @@
       "name": "Instantiate",
       "cpp": "GameEngine::Scene::Script::Instantiate",
       "header": "Scene/ModelsScriptApi.h",
-      "line": 25,
+      "line": 26,
       "doc": "Puts an instance of the model `model` into the world at its origin and returns the instance's root entity. `model` is a glTF or GLB asset's id, as Assets.Find gives it. The root is the model itself for a single mesh its node does not move, else a parent with a child for each mesh, skinned as the file is; an animated model's root carries the Animator that plays its clips by name. The first call starts loading the model, and every call returns no entity until it has loaded and, for its first instance, until the pipelines of all its meshes are built (at most 30 s), so no part of it, such as one a clip shows only later, is missing from a frame: call it again on a later frame. A host without a renderer, such as a headless run, returns no entity. An id that names no asset, an asset that is not a model, and a model that could not be loaded are refused.",
       "thread": "main",
       "context": "ECS::World",
@@ -26,11 +26,38 @@
       ]
     },
     {
+      "id": "Models.SetMaterialColor",
+      "name": "SetMaterialColor",
+      "cpp": "GameEngine::Scene::Script::SetMaterialColor",
+      "header": "Scene/ModelsScriptApi.h",
+      "line": 53,
+      "doc": "Sets the base color factor of the material named `material` (as the model's file names it) that `root` or a mesh under it is drawn with: a blush that comes and goes by its alpha, a light that changes color. Red, green, blue and alpha, the color linear, multiply the material's texture; the alpha fades a material whose alpha mode is BLEND. It holds until it is set again. Every instance of the model shares the material. Returns how many materials it set: 0 when no mesh there is drawn with one of that name, and in a host without a renderer. A color that is not finite, an empty name and an entity that does not exist are refused.",
+      "thread": "main",
+      "context": "ECS::World",
+      "returns": {
+        "kind": "Int32"
+      },
+      "params": [
+        {
+          "name": "root",
+          "kind": "Entity"
+        },
+        {
+          "name": "material",
+          "kind": "String"
+        },
+        {
+          "name": "color",
+          "kind": "Vec4"
+        }
+      ]
+    },
+    {
       "id": "Models.SetMorphWeight",
       "name": "SetMorphWeight",
       "cpp": "GameEngine::Scene::Script::SetMorphWeight",
       "header": "Scene/ModelsScriptApi.h",
-      "line": 35,
+      "line": 36,
       "doc": "Sets the morph target (shape key) named `target` to `weight` on `root` and on every mesh under it, such as the meshes of an instance Instantiate made, and returns how many targets it set: 0 when no mesh there has a target of that name. A face's viseme and expression targets usually span several meshes (lips, teeth, tongue), and all of them move together. The weight is usually 0..1 and holds until it is set again. A clip writes the targets it animates on every frame it plays, so set the targets your clips leave alone (a face's visemes while the clips blink its eyes). A weight that is not a finite number, an empty name and an entity that does not exist are refused.",
       "thread": "main",
       "context": "ECS::World",
@@ -57,7 +84,7 @@
       "name": "TurnBone",
       "cpp": "GameEngine::Scene::Script::TurnBone",
       "header": "Scene/ModelsScriptApi.h",
-      "line": 43,
+      "line": 44,
       "doc": "Turns the bone named `bone` of the instance under `root` by `rotation` about its joint, on top of whatever clip plays: a head that follows something, an arm that waves along. The rotation is in the model's own axes, whatever way the bone lies, and the bones below it go with it. It holds through clips until it is set again; the identity lets the bone go. Returns how many skeletons had the bone (an instance of several meshes may have several), 0 when none has. A rotation that is not finite or is zero, an empty name and an entity that does not exist are refused.",
       "thread": "main",
       "context": "ECS::World",

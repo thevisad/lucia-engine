@@ -892,16 +892,22 @@ function(ge_add_dotnet_hosting_runtime target_name)
   endif()
 endfunction()
 
-# Helper: copy the libraries that modules load at run time next to an executable that uses them (MediaPipe for
-# Engine/Modules/Vision, ONNX Runtime for Engine/Modules/Speech): the import-table scan of ge_stage_runtime_dependencies
-# does not see them.
+# Helper: copy the libraries that modules load at run time next to the engine's own library (MediaPipe for
+# Engine/Modules/Vision, ONNX Runtime for Engine/Modules/Speech), which is where they look: beside the executable, or in a
+# macOS bundle's Frameworks. The import-table scan of ge_stage_runtime_dependencies does not see them.
 find_package(mediapipe-vision CONFIG QUIET)
 find_package(onnxruntime-upstream CONFIG QUIET)
 function(ge_stage_loaded_libraries target_name)
+  set(_ge_folder "$<TARGET_FILE_DIR:${target_name}>")
+  get_target_property(_ge_bundle ${target_name} MACOSX_BUNDLE)
+  if(APPLE AND _ge_bundle)
+    set(_ge_folder "$<TARGET_BUNDLE_CONTENT_DIR:${target_name}>/Frameworks")
+  endif()
   foreach(_ge_library IN LISTS MEDIAPIPE_VISION_LIBRARY ONNXRUNTIME_LIBRARIES)
     if(EXISTS "${_ge_library}")
       add_custom_command(TARGET ${target_name} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_ge_library}" "$<TARGET_FILE_DIR:${target_name}>"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_ge_folder}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_ge_library}" "${_ge_folder}"
         COMMENT "Staging a library ${target_name} loads at run time"
         VERBATIM)
     endif()

@@ -22,6 +22,8 @@ if(MTMD_PROGRAMS EQUAL -1)
 endif()
 string(SUBSTRING "${MTMD_LISTS}" 0 ${MTMD_PROGRAMS} MTMD_LISTS)
 file(WRITE "${SOURCE_PATH}/tools/mtmd/CMakeLists.txt" "${MTMD_LISTS}")
+# Its own copy of stb_image stays its own where libmtmd is a static library: the engine's Image module has one too.
+vcpkg_replace_string("${SOURCE_PATH}/tools/mtmd/mtmd-helper.cpp" "#define STB_IMAGE_IMPLEMENTATION" "#define STB_IMAGE_STATIC\n#define STB_IMAGE_IMPLEMENTATION")
 
 set(GPU_OPTIONS "")
 if(VCPKG_TARGET_IS_LINUX OR VCPKG_TARGET_IS_WINDOWS)

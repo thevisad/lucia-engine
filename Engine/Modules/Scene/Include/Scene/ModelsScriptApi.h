@@ -7,6 +7,7 @@
 
 #include "ECS/ECS.h"
 #include "Mathematics/Quaternion.h"
+#include "Mathematics/Vector4.h"
 
 #include <cstdint>
 #include <string_view>
@@ -41,5 +42,14 @@ std::int32_t SetMorphWeight(ECS::World& world, ECS::EntityHandle root, std::stri
 /// that is not finite or is zero, an empty name and an entity that does not exist are refused.
 // @ge-script @ge-context
 std::int32_t TurnBone(ECS::World& world, ECS::EntityHandle root, std::string_view bone, Mathematics::Quaternion rotation);
+
+/// Sets the base color factor of the material named `material` (as the model's file names it) that `root` or a mesh under
+/// it is drawn with: a blush that comes and goes by its alpha, a light that changes color. Red, green, blue and alpha, the
+/// color linear, multiply the material's texture; the alpha fades a material whose alpha mode is BLEND. It holds until it is
+/// set again. Every instance of the model shares the material. Returns how many materials it set: 0 when no mesh there is
+/// drawn with one of that name, and in a host without a renderer. A color that is not finite, an empty name and an entity
+/// that does not exist are refused.
+// @ge-script @ge-context
+std::int32_t SetMaterialColor(ECS::World& world, ECS::EntityHandle root, std::string_view material, Mathematics::Vector4 color);
 
 } // namespace GameEngine::Scene::Script

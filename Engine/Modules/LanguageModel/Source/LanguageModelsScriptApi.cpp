@@ -227,6 +227,18 @@ void ReleaseReply(std::uint64_t reply)
     registry.replyModel.erase(reply);
 }
 
+void CloseAll()
+{
+    Registry& registry = Open();
+    decltype(registry.models) closing;
+    {
+        std::lock_guard guard(registry.lock);
+        closing.swap(registry.models);
+        registry.replyModel.clear();
+        registry.pictures.clear();
+    }
+}
+
 void CloseModel(std::uint64_t model)
 {
     std::shared_ptr<Model> closing;

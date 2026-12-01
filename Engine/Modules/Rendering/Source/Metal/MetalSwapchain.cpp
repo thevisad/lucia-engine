@@ -12,7 +12,7 @@ namespace GameEngine
 namespace Rendering
 {
 
-bool MetalSwapchain::Initialize(MetalDevice& device, void* glfwWindow, uint32_t width, uint32_t height, bool vsync)
+bool MetalSwapchain::Initialize(MetalDevice& device, void* glfwWindow, uint32_t width, uint32_t height, bool vsync, bool transparent)
 {
     m_GlfwWindow = glfwWindow;
     m_Width = width;
@@ -37,6 +37,8 @@ bool MetalSwapchain::Initialize(MetalDevice& device, void* glfwWindow, uint32_t 
     m_Layer->setDrawableSize(CGSize{static_cast<double>(width), static_cast<double>(height)});
     MetalLayerBridge::SetLayerDisplaySyncEnabled(m_Layer, vsync);
     MetalLayerBridge::SetLayerMaximumDrawableCount(m_Layer, kImageCount);
+    // A desktop overlay's frames are composited over the desktop by their alpha (the window is made transparent too).
+    MetalLayerBridge::SetLayerOpaque(m_Layer, !transparent);
 
     // No frames are in flight during initialization, so no drain is needed.
     SyncDrawableSizeToLayerBounds(nullptr);

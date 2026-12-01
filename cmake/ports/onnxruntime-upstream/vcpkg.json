@@ -1,8 +1,9 @@
 {
   "name": "onnxruntime-upstream",
   "version": "1.28.0",
+  "port-version": 1,
   "description": "ONNX Runtime and its WebGPU provider, pinned at the last builds without usage reports, for GameEngine's Speech module.",
   "homepage": "https://onnxruntime.ai",
   "license": "MIT",
-  "supports": "linux & x64"
+  "supports": "(linux & x64) | (windows & x64) | (osx & arm64)"
 }

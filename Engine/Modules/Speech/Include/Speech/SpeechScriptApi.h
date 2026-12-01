@@ -111,4 +111,7 @@ void ReleaseSpeech(std::uint64_t speech);
 // @ge-script @ge-any-thread
 void CloseVoice(std::uint64_t voice);
 
+/// Closes every voice there is, with its thread: the engine's own, as it shuts down (no library is torn down under them).
+void CloseAll();
+
 } // namespace GameEngine::Speech::Script

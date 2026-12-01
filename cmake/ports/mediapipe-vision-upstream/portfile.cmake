@@ -16,14 +16,35 @@ vcpkg_from_github(
         opencv-core-only.patch
 )
 
+if(VCPKG_TARGET_IS_OSX)
+    set(BAZEL_PLATFORM "darwin-arm64")
+    set(BAZEL_SHA512 891e16510e0d781c49b2b703febb606bcdcb09c4b3a83a0e096f5842c8b73889229498db625c7b486c1c8559c6196353638c65423477cf523511b640f28e3670)
+    set(LIBRARY "libmediapipe_vision.dylib")
+    # zlib's copy takes every Mac for one without fdopen, unless it is a macro.
+    set(PLATFORM_OPTIONS --cpu=darwin_arm64 "--macos_minimum_os=15.0" --noapple_generate_dsym
+        "--per_file_copt=external/zlib/.*@-Dfdopen=fdopen" "--host_per_file_copt=external/zlib/.*@-Dfdopen=fdopen")
+else()
+    set(BAZEL_PLATFORM "linux-x86_64")
+    set(BAZEL_SHA512 294189874c66521a4e6b40dc5cd761fbcbfda5a6a181acc1fcba51e66eacf94a684992d722f36a0a96fa0a6de0d37acee6c070aebc63d868ff24529db8ebb99d)
+    set(LIBRARY "libmediapipe_vision.so")
+    set(PLATFORM_OPTIONS --linkopt=-s)
+endif()
 vcpkg_download_distfile(BAZEL
-    URLS "https://github.com/bazelbuild/bazel/releases/download/${BAZEL_VERSION}/bazel-${BAZEL_VERSION}-linux-x86_64"
-    FILENAME "bazel-${BAZEL_VERSION}-linux-x86_64"
-    SHA512 294189874c66521a4e6b40dc5cd761fbcbfda5a6a181acc1fcba51e66eacf94a684992d722f36a0a96fa0a6de0d37acee6c070aebc63d868ff24529db8ebb99d
+    URLS "https://github.com/bazelbuild/bazel/releases/download/${BAZEL_VERSION}/bazel-${BAZEL_VERSION}-${BAZEL_PLATFORM}"
+    FILENAME "bazel-${BAZEL_VERSION}-${BAZEL_PLATFORM}"
+    SHA512 ${BAZEL_SHA512}
 )
 set(BAZEL_COMMAND "${CURRENT_BUILDTREES_DIR}/bazel")
 file(COPY_FILE "${BAZEL}" "${BAZEL_COMMAND}")
 file(CHMOD "${BAZEL_COMMAND}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+
+if(VCPKG_TARGET_IS_OSX)
+    # macOS has no librt, its zlib is the system's (OpenCV's copy takes every Mac for one without fdopen), and OpenCV's
+    # routines for Arm are a library of their own that the rule does not know.
+    vcpkg_replace_string("${SOURCE_PATH}/third_party/BUILD" "\"BUILD_ZLIB\": \"ON\"" "\"BUILD_ZLIB\": \"OFF\"")
+    vcpkg_replace_string("${SOURCE_PATH}/third_party/BUILD" "        \"-lrt\",\n" "        \"-lz\",\n")
+    vcpkg_replace_string("${SOURCE_PATH}/third_party/BUILD" "\"WITH_OPENCL\": \"OFF\"," "\"WITH_OPENCL\": \"OFF\",\n        \"WITH_CAROTENE\": \"OFF\",")
+endif()
 
 set(TARGET_DIR "${SOURCE_PATH}/mediapipe/tasks/c/engine_vision")
 file(MAKE_DIRECTORY "${TARGET_DIR}")
@@ -32,14 +53,14 @@ file(COPY_FILE "${CMAKE_CURRENT_LIST_DIR}/vision.BUILD" "${TARGET_DIR}/BUILD")
 set(BAZEL_ROOT "${CURRENT_BUILDTREES_DIR}/bazel-root")
 vcpkg_execute_required_process(
     COMMAND "${BAZEL_COMMAND}" "--output_user_root=${BAZEL_ROOT}" build
-        -c opt --strip=always --linkopt=-s --copt=-DNDEBUG
+        -c opt --strip=always --copt=-DNDEBUG ${PLATFORM_OPTIONS}
         --define=MEDIAPIPE_DISABLE_GPU=1 --define=OPENCV=source --define=BUILD_FOR_3P=1
         "--jobs=${VCPKG_CONCURRENCY}"
-        //mediapipe/tasks/c/engine_vision:libmediapipe_vision.so
+        //mediapipe/tasks/c/engine_vision:${LIBRARY}
     WORKING_DIRECTORY "${SOURCE_PATH}"
     LOGNAME "bazel-${TARGET_TRIPLET}"
 )
-file(INSTALL "${SOURCE_PATH}/bazel-bin/mediapipe/tasks/c/engine_vision/libmediapipe_vision.so"
+file(INSTALL "${SOURCE_PATH}/bazel-bin/mediapipe/tasks/c/engine_vision/${LIBRARY}"
      DESTINATION "${CURRENT_PACKAGES_DIR}/lib" FOLLOW_SYMLINK_CHAIN
      FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
 vcpkg_execute_required_process(
@@ -58,7 +79,7 @@ endforeach()
 
 file(WRITE "${CURRENT_PACKAGES_DIR}/share/mediapipe-vision/mediapipe-vision-config.cmake" [[
 get_filename_component(_mediapipe_vision_root "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
-set(MEDIAPIPE_VISION_LIBRARY "${_mediapipe_vision_root}/lib/libmediapipe_vision.so")
+file(GLOB MEDIAPIPE_VISION_LIBRARY "${_mediapipe_vision_root}/lib/libmediapipe_vision.*")
 if(NOT TARGET mediapipe::vision-headers)
     add_library(mediapipe::vision-headers INTERFACE IMPORTED)
     target_include_directories(mediapipe::vision-headers INTERFACE "${_mediapipe_vision_root}/include")

@@ -168,4 +168,7 @@ std::string ReadObjects(std::uint64_t watcher);
 // @ge-script @ge-any-thread
 void CloseWatcher(std::uint64_t watcher);
 
+/// Closes every watcher there is, with its thread: the engine's own, as it shuts down (no library is torn down under them).
+void CloseAll();
+
 } // namespace GameEngine::Vision::Script

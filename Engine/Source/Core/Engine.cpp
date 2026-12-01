@@ -61,6 +61,10 @@
 
 // Audio
 #include "Audio/AudioSystem.h"
+#include "LanguageModel/LanguageModelsScriptApi.h"
+#include "Speech/SpeechScriptApi.h"
+#include "Transcription/TranscriptionScriptApi.h"
+#include "Vision/VisionScriptApi.h"
 #include "ECSModules/Audio/Systems/RegisterAudioSystems.h"
 
 // PhysicsECS (module)
@@ -1210,6 +1214,13 @@ void EngineCore::Shutdown()
         m_NativeScriptManager.reset();
         Logger::Log::Info("Native script manager shutdown");
     }
+
+    // What scripts left open of the models on this computer: their threads and GPU memory, before the libraries they are in
+    // go away at exit.
+    LanguageModel::CloseAll();
+    Transcription::Script::CloseAll();
+    Speech::Script::CloseAll();
+    Vision::Script::CloseAll();
 
     // Join the async audio init before tearing audio down: the init job must
     // not outlive the AudioSystem it is initializing.

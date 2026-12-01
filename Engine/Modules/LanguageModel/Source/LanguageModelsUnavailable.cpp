@@ -82,6 +82,10 @@ void ReleaseReply(std::uint64_t)
 {
 }
 
+void CloseAll()
+{
+}
+
 void CloseModel(std::uint64_t)
 {
 }
