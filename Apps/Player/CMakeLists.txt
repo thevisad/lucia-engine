@@ -136,6 +136,7 @@ ge_set_output_app(Player "Player")
 
 # Stage runtime DLLs (vcpkg, nethost, etc.) next to Player.exe
 ge_stage_runtime_dependencies(Player)
+ge_stage_vision_runtime(Player)
 ge_register_application_directory(Player)
 
 # First-party packages (Packages/eztree, ...) staged next to Player.exe

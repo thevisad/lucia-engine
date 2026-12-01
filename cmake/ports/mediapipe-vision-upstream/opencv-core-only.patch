@@ -1,0 +1,73 @@
+diff --git a/third_party/BUILD b/third_party/BUILD
+index 2ab0a7d..823f97c 100644
+--- a/third_party/BUILD
++++ b/third_party/BUILD
+@@ -202,7 +202,7 @@ OPENCV_MODULES = [
+ # still only builds the shared libraries, so we have to choose one or the
+ # other. We build shared libraries by default, but this variable can be used
+ # to switch to static libraries.
+-OPENCV_SHARED_LIBS = True
++OPENCV_SHARED_LIBS = False
+ 
+ OPENCV_SO_VERSION = "3.4"
+ 
+@@ -221,9 +221,26 @@ cmake(
+         "BUILD_SHARED_LIBS": "ON" if OPENCV_SHARED_LIBS else "OFF",
+         "WITH_ITT": "OFF",
+         "WITH_JASPER": "OFF",
+-        "WITH_JPEG": "ON",
+-        "WITH_PNG": "ON",
+-        "WITH_TIFF": "ON",
++        "WITH_JPEG": "OFF",
++        "WITH_PNG": "OFF",
++        "WITH_TIFF": "OFF",
++        "WITH_OPENEXR": "OFF",
++        "WITH_FFMPEG": "OFF",
++        "WITH_GSTREAMER": "OFF",
++        "WITH_1394": "OFF",
++        "WITH_V4L": "OFF",
++        "WITH_LIBV4L": "OFF",
++        "WITH_GTK": "OFF",
++        "WITH_QT": "OFF",
++        "WITH_OPENGL": "OFF",
++        "WITH_VTK": "OFF",
++        "WITH_IPP": "OFF",
++        "WITH_LAPACK": "OFF",
++        "WITH_TBB": "OFF",
++        "WITH_GDAL": "OFF",
++        "WITH_PROTOBUF": "OFF",
++        "WITH_QUIRC": "OFF",
++        "BUILD_ZLIB": "ON",
+         "WITH_OPENCL": "OFF",
+         "WITH_WEBP": "OFF",
+         # Optimization flags
+@@ -253,6 +270,7 @@ cmake(
+         # In any case, Bazel does its own caching of the rule's outputs.
+         "ENABLE_CCACHE": "OFF",
+     },
++    build_args = ["--parallel 16"],
+     lib_source = "@opencv//:all",
+     linkopts = [] if OPENCV_SHARED_LIBS else [
+         # When using static libraries, the binary that eventually depends on the
+@@ -262,21 +280,6 @@ cmake(
+         # the build, and so depends on what is installed on the local system.
+         # After building, the linkopts for the current setup can be extracted
+         # from lib/pkgconfig/opencv.pc in bazel-out
+-        "-ljpeg",
+-        "-lpng",
+-        "-lz",
+-        "-ltiff",
+-        "-lImath",
+-        "-lIlmImf",
+-        "-lIex",
+-        "-lHalf",
+-        "-lIlmThread",
+-        "-ldc1394",
+-        "-lavcodec",
+-        "-lavformat",
+-        "-lavutil",
+-        "-lswscale",
+-        "-lavresample",
+         "-ldl",
+         "-lm",
+         "-lpthread",

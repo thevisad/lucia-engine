@@ -38,6 +38,11 @@
       "$note": "The LanguageModel module (on-device language models). Desktop first; mobile follows with the mobile Players."
     },
     {
+      "name": "mediapipe-vision-upstream",
+      "platform": "linux & x64",
+      "$note": "The Vision module (what a camera shows). Linux first; Windows and macOS follow with their camera capture."
+    },
+    {
       "name": "nvtx3-upstream",
       "platform": "!wasm32"
     },
