@@ -110,7 +110,7 @@ if(VCPKG_TARGET_IS_WINDOWS)
     vcpkg_replace_string("${SOURCE_PATH}/WORKSPACE" [[path = "C:\\opencv\\build"]] "path = \"${OPENCV_PATH}\"")
 
     # What Bazel's rules look for: the compilers, a shell with the usual tools, a Python.
-    vcpkg_acquire_msys(MSYS_ROOT PACKAGES bash coreutils unzip patch grep sed)
+    vcpkg_acquire_msys(MSYS_ROOT PACKAGES bash coreutils unzip patch grep sed perl)
     vcpkg_find_acquire_program(PYTHON3)
     get_filename_component(PYTHON3_PATH "${PYTHON3}" DIRECTORY)
     set(ENV{BAZEL_VC} "$ENV{VCINSTALLDIR}")
