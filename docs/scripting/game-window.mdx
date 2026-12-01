@@ -7,6 +7,9 @@ A script reads and changes the game window with the `Window` script API: where i
 | `Window.GetWindowRect()` | The window's top-left corner and the size of its client area (without the title bar and borders), as a `WindowRect`. |
 | `Window.SetWindowRect(x, y, width, height)` | Moves and resizes the window in one call, so the corner lands where it is told while the size changes. A width or height that is not positive is ignored. |
 | `Window.GetWorkArea()` | The work area of the display the window is on: the desktop without task bars, docks and panels. |
+| `Window.GetDisplayCount()`, `Window.GetDisplayWorkArea(index)` | Every display's work area. |
+| `Window.GetPointerPosition()` | Where the pointer is on the desktop, over the game's window or not. |
+| `Window.RefreshDesktopWindows()`, `Window.GetDesktopWindow(index)` | Where the windows of other applications are, the top one first, as of the last refresh. |
 
 Positions and sizes are in screen coordinates, the operating system's points: on a display scaled to 200 %, a point is two pixels. On a desktop of several displays a position may be negative. The operating system can hold a window to its own limits, so read the rectangle back rather than assume the size you asked for.
 
@@ -27,5 +30,7 @@ void OpenTable(int width, int height)
 
 void CloseTable() => Window.SetWindowRect(m_Before.X, m_Before.Y, m_Before.Width, m_Before.Height);
 ```
+
+The system is asked at each `RefreshDesktopWindows`, so call it a few times a second rather than every frame. A Wayland session tells an X11 game (the Player runs under Xwayland there) only about the windows of other X11 applications, and the pointer only while it is over one of them.
 
 The calls work on the standalone Player's own window. A game without a window of its own reads zeros and moves nothing: a headless run, and play in the editor, whose window is the editor's. Call them on the main thread. In C++, include `Platform/WindowScriptApi.h`; an application host says which window is the game's by overriding `Application::GetGameWindow`.

@@ -103,6 +103,63 @@ TEST_F(WindowScriptApi, AGameWithoutAWindowOfItsOwnReadsZerosAndMovesNothing)
     EXPECT_EQ(Table().SetWindowRect(10, 10, 300, 200), GE_Result_Ok);
 }
 
+TEST_F(WindowScriptApi, TheDesktopIsNotReadWithoutAWindow)
+{
+    WindowedApplication application(Config());
+    std::int32_t count = -1;
+    EXPECT_EQ(Table().GetDisplayCount(&count), GE_Result_Ok);
+    EXPECT_EQ(count, 0);
+    EXPECT_EQ(Table().RefreshDesktopWindows(&count), GE_Result_Ok);
+    EXPECT_EQ(count, 0);
+    WindowRect rect{1, 1, 1, 1};
+    EXPECT_EQ(Table().GetDesktopWindow(0, &rect), GE_Result_Ok);
+    EXPECT_TRUE(IsZero(rect));
+    EXPECT_EQ(Table().GetDisplayWorkArea(0, &rect), GE_Result_Ok);
+    EXPECT_TRUE(IsZero(rect));
+}
+
+TEST_F(WindowScriptApi, TheDesktopsDisplaysAndWindowsAreReadByIndex)
+{
+    if (!GameEngine::Platform::Window::Initialize())
+        GTEST_SKIP() << "no window system (run under a display or Xvfb)";
+    GameEngine::Platform::Window window;
+    GameEngine::Platform::WindowDesc desc;
+    desc.Title = "WindowScriptApiTests";
+    desc.Width = 320;
+    desc.Height = 200;
+    ASSERT_TRUE(window.Create(desc));
+    WindowedApplication application(Config());
+    application.Window = &window;
+    Settle();
+
+    std::int32_t displays = 0;
+    EXPECT_EQ(Table().GetDisplayCount(&displays), GE_Result_Ok);
+    ASSERT_GE(displays, 1);
+    WindowRect work{};
+    EXPECT_EQ(Table().GetDisplayWorkArea(0, &work), GE_Result_Ok);
+    EXPECT_GT(work.width, 0);
+    EXPECT_EQ(Table().GetDisplayWorkArea(displays, &work), GE_Result_Ok);
+    EXPECT_TRUE(IsZero(work));
+    EXPECT_EQ(Table().GetDisplayWorkArea(-1, &work), GE_Result_Ok);
+    EXPECT_TRUE(IsZero(work));
+
+    std::int32_t windows = -1;
+    EXPECT_EQ(Table().RefreshDesktopWindows(&windows), GE_Result_Ok);
+    ASSERT_GE(windows, 0);
+    for (std::int32_t i = 0; i < windows; ++i)
+    {
+        WindowRect rect{};
+        EXPECT_EQ(Table().GetDesktopWindow(i, &rect), GE_Result_Ok);
+        EXPECT_GT(rect.width, 0);
+        EXPECT_GT(rect.height, 0);
+    }
+    WindowRect past{};
+    EXPECT_EQ(Table().GetDesktopWindow(windows, &past), GE_Result_Ok);
+    EXPECT_TRUE(IsZero(past));
+
+    window.Destroy();
+}
+
 TEST_F(WindowScriptApi, TheGamesWindowMovesAndResizesAsToldAndStaysInItsWorkArea)
 {
     if (!GameEngine::Platform::Window::Initialize())

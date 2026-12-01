@@ -11,6 +11,25 @@ using System.Runtime.InteropServices;
 namespace GameEngine.Scripting
 {
     /// <summary>
+    /// A point on the desktop, in screen coordinates.
+    /// </summary>
+    [StructLayout(LayoutKind.Explicit, Size = 8)]
+    public struct WindowPoint
+    {
+        /// <summary>
+        /// Creates the record with the default of every field.
+        /// </summary>
+        public WindowPoint()
+        {
+        }
+
+        [FieldOffset(0)]
+        public int X;
+        [FieldOffset(4)]
+        public int Y;
+    }
+
+    /// <summary>
     /// A rectangle on the desktop, in screen coordinates (the operating system's points: on a display scaled to 200 % a point is two pixels). x and y are the top-left corner; on a desktop of several displays they may be negative.
     /// </summary>
     [StructLayout(LayoutKind.Explicit, Size = 16)]
@@ -38,10 +57,67 @@ namespace GameEngine.Scripting
     /// </summary>
     public static unsafe partial class Window
     {
-        private static readonly BindingTable s_Table = BindingTable.Acquire("Window", 0xE516C68FA0B7D120UL, 3);
-        private static readonly delegate* unmanaged[Cdecl]<WindowRect*, int> s_GetWindowRect = (delegate* unmanaged[Cdecl]<WindowRect*, int>)s_Table[0];
-        private static readonly delegate* unmanaged[Cdecl]<WindowRect*, int> s_GetWorkArea = (delegate* unmanaged[Cdecl]<WindowRect*, int>)s_Table[1];
-        private static readonly delegate* unmanaged[Cdecl]<int, int, int, int, int> s_SetWindowRect = (delegate* unmanaged[Cdecl]<int, int, int, int, int>)s_Table[2];
+        private static readonly BindingTable s_Table = BindingTable.Acquire("Window", 0x6ED2739D80DB4AF9UL, 8);
+        private static readonly delegate* unmanaged[Cdecl]<int, WindowRect*, int> s_GetDesktopWindow = (delegate* unmanaged[Cdecl]<int, WindowRect*, int>)s_Table[0];
+        private static readonly delegate* unmanaged[Cdecl]<int*, int> s_GetDisplayCount = (delegate* unmanaged[Cdecl]<int*, int>)s_Table[1];
+        private static readonly delegate* unmanaged[Cdecl]<int, WindowRect*, int> s_GetDisplayWorkArea = (delegate* unmanaged[Cdecl]<int, WindowRect*, int>)s_Table[2];
+        private static readonly delegate* unmanaged[Cdecl]<WindowPoint*, int> s_GetPointerPosition = (delegate* unmanaged[Cdecl]<WindowPoint*, int>)s_Table[3];
+        private static readonly delegate* unmanaged[Cdecl]<WindowRect*, int> s_GetWindowRect = (delegate* unmanaged[Cdecl]<WindowRect*, int>)s_Table[4];
+        private static readonly delegate* unmanaged[Cdecl]<WindowRect*, int> s_GetWorkArea = (delegate* unmanaged[Cdecl]<WindowRect*, int>)s_Table[5];
+        private static readonly delegate* unmanaged[Cdecl]<int*, int> s_RefreshDesktopWindows = (delegate* unmanaged[Cdecl]<int*, int>)s_Table[6];
+        private static readonly delegate* unmanaged[Cdecl]<int, int, int, int, int> s_SetWindowRect = (delegate* unmanaged[Cdecl]<int, int, int, int, int>)s_Table[7];
+
+        /// <summary>
+        /// A window of another application as RefreshDesktopWindows last read it, 0 the top one; all zero for an index out of range.
+        /// </summary>
+        /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
+        public static WindowRect GetDesktopWindow(int index)
+        {
+            WindowRect result = default;
+            int code = s_GetDesktopWindow(index, &result);
+            if (code != 0 && code != BindingErrors.NotInitialized)
+                BindingErrors.Throw(code, "Window.GetDesktopWindow");
+            return result;
+        }
+
+        /// <summary>
+        /// How many displays the desktop has; 0 when the game has no window of its own.
+        /// </summary>
+        /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
+        public static int GetDisplayCount()
+        {
+            int result = default;
+            int code = s_GetDisplayCount(&result);
+            if (code != 0 && code != BindingErrors.NotInitialized)
+                BindingErrors.Throw(code, "Window.GetDisplayCount");
+            return result;
+        }
+
+        /// <summary>
+        /// A display's work area by its index, 0 to GetDisplayCount() - 1; all zero for another index.
+        /// </summary>
+        /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
+        public static WindowRect GetDisplayWorkArea(int index)
+        {
+            WindowRect result = default;
+            int code = s_GetDisplayWorkArea(index, &result);
+            if (code != 0 && code != BindingErrors.NotInitialized)
+                BindingErrors.Throw(code, "Window.GetDisplayWorkArea");
+            return result;
+        }
+
+        /// <summary>
+        /// Where the pointer is on the desktop, over the game window or not. In a Wayland session it is known only while it is over a window of an X11 application, the game's own included; elsewhere it stays where it was last. Zero in a headless run.
+        /// </summary>
+        /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
+        public static WindowPoint GetPointerPosition()
+        {
+            WindowPoint result = default;
+            int code = s_GetPointerPosition(&result);
+            if (code != 0 && code != BindingErrors.NotInitialized)
+                BindingErrors.Throw(code, "Window.GetPointerPosition");
+            return result;
+        }
 
         /// <summary>
         /// The game window's place and size: its top-left corner and its client area, without the title bar and borders. All zero when the game has no window of its own: a headless run, or play in the editor.
@@ -66,6 +142,19 @@ namespace GameEngine.Scripting
             int code = s_GetWorkArea(&result);
             if (code != 0 && code != BindingErrors.NotInitialized)
                 BindingErrors.Throw(code, "Window.GetWorkArea");
+            return result;
+        }
+
+        /// <summary>
+        /// Reads where the windows of other applications are now, and returns how many there are; GetDesktopWindow then gives each. Not minimized ones, docks or menus, and none of the game's own. In a Wayland session only those of X11 applications are known; 0 when the game has no window of its own. It asks the system at each call: a few times a second is plenty.
+        /// </summary>
+        /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
+        public static int RefreshDesktopWindows()
+        {
+            int result = default;
+            int code = s_RefreshDesktopWindows(&result);
+            if (code != 0 && code != BindingErrors.NotInitialized)
+                BindingErrors.Throw(code, "Window.RefreshDesktopWindows");
             return result;
         }
 

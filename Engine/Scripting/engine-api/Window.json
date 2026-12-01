@@ -1,11 +1,76 @@
 {
   "format": 1,
   "name": "Window",
-  "hash": "0xe516c68fa0b7d120",
+  "hash": "0x6ed2739d80db4af9",
   "constants": [],
   "enums": [],
   "events": [],
   "functions": [
+    {
+      "id": "Window.GetDesktopWindow",
+      "name": "GetDesktopWindow",
+      "cpp": "GameEngine::Platform::Script::GetDesktopWindow",
+      "header": "Platform/WindowScriptApi.h",
+      "line": 72,
+      "doc": "A window of another application as RefreshDesktopWindows last read it, 0 the top one; all zero for an index out of range.",
+      "thread": "main",
+      "returns": {
+        "kind": "Record",
+        "type": "Window.WindowRect"
+      },
+      "params": [
+        {
+          "name": "index",
+          "kind": "Int32"
+        }
+      ]
+    },
+    {
+      "id": "Window.GetDisplayCount",
+      "name": "GetDisplayCount",
+      "cpp": "GameEngine::Platform::Script::GetDisplayCount",
+      "header": "Platform/WindowScriptApi.h",
+      "line": 56,
+      "doc": "How many displays the desktop has; 0 when the game has no window of its own.",
+      "thread": "main",
+      "returns": {
+        "kind": "Int32"
+      },
+      "params": []
+    },
+    {
+      "id": "Window.GetDisplayWorkArea",
+      "name": "GetDisplayWorkArea",
+      "cpp": "GameEngine::Platform::Script::GetDisplayWorkArea",
+      "header": "Platform/WindowScriptApi.h",
+      "line": 60,
+      "doc": "A display's work area by its index, 0 to GetDisplayCount() - 1; all zero for another index.",
+      "thread": "main",
+      "returns": {
+        "kind": "Record",
+        "type": "Window.WindowRect"
+      },
+      "params": [
+        {
+          "name": "index",
+          "kind": "Int32"
+        }
+      ]
+    },
+    {
+      "id": "Window.GetPointerPosition",
+      "name": "GetPointerPosition",
+      "cpp": "GameEngine::Platform::Script::GetPointerPosition",
+      "header": "Platform/WindowScriptApi.h",
+      "line": 52,
+      "doc": "Where the pointer is on the desktop, over the game window or not. In a Wayland session it is known only while it is over a window of an X11 application, the game's own included; elsewhere it stays where it was last. Zero in a headless run.",
+      "thread": "main",
+      "returns": {
+        "kind": "Record",
+        "type": "Window.WindowPoint"
+      },
+      "params": []
+    },
     {
       "id": "Window.GetWindowRect",
       "name": "GetWindowRect",
@@ -31,6 +96,19 @@
       "returns": {
         "kind": "Record",
         "type": "Window.WindowRect"
+      },
+      "params": []
+    },
+    {
+      "id": "Window.RefreshDesktopWindows",
+      "name": "RefreshDesktopWindows",
+      "cpp": "GameEngine::Platform::Script::RefreshDesktopWindows",
+      "header": "Platform/WindowScriptApi.h",
+      "line": 67,
+      "doc": "Reads where the windows of other applications are now, and returns how many there are; GetDesktopWindow then gives each. Not minimized ones, docks or menus, and none of the game's own. In a Wayland session only those of X11 applications are known; 0 when the game has no window of its own. It asks the system at each call: a few times a second is plenty.",
+      "thread": "main",
+      "returns": {
+        "kind": "Int32"
       },
       "params": []
     },
@@ -67,6 +145,30 @@
   ],
   "handles": [],
   "records": [
+    {
+      "id": "Window.WindowPoint",
+      "name": "WindowPoint",
+      "cpp": "GameEngine::Platform::Script::WindowPoint",
+      "header": "Platform/WindowScriptApi.h",
+      "line": 42,
+      "doc": "A point on the desktop, in screen coordinates.",
+      "size": 8,
+      "align": 4,
+      "fields": [
+        {
+          "name": "x",
+          "kind": "Int32",
+          "offset": 0,
+          "default": "0"
+        },
+        {
+          "name": "y",
+          "kind": "Int32",
+          "offset": 4,
+          "default": "0"
+        }
+      ]
+    },
     {
       "id": "Window.WindowRect",
       "name": "WindowRect",
