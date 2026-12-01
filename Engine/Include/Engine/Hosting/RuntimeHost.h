@@ -199,6 +199,7 @@ private:
     std::unique_ptr<WindowLayeredPresent> m_LayeredPresent;
     bool m_LayeredFrame = false;
     bool m_WarnedLayeredPresent = false;
+    bool m_LayeredShown = false;
 
     // Game UI host: composites UIDocument entities over FinalColor before the
     // terminal encode — the runtime HUD. Lazy-created on first render.

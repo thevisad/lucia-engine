@@ -569,12 +569,19 @@ void RuntimeHost::RenderFrameRG(Engine::Renderer::RenderServices& rs,
                               "layered window (its frames read back; clicks pass where it is clear)");
         }
         Rendering::ViewReadbackResult shown;
-        if (m_LayeredPresent->TakeNewest(shown) &&
-            !m_Window->PresentLayered(shown.pixels.data(), shown.width, shown.height, std::size_t{shown.width} * 4) &&
-            !m_WarnedLayeredPresent)
+        if (m_LayeredPresent->TakeNewest(shown))
         {
-            Logger::Log::Warning("Runtime: the layered window refused a frame; the overlay may not show");
-            m_WarnedLayeredPresent = true;
+            if (m_Window->PresentLayered(shown.pixels.data(), shown.width, shown.height, std::size_t{shown.width} * 4))
+            {
+                if (!m_LayeredShown)
+                    Logger::Log::Info("Runtime: the first layered frame is on the desktop ({}x{})", shown.width, shown.height);
+                m_LayeredShown = true;
+            }
+            else if (!m_WarnedLayeredPresent)
+            {
+                Logger::Log::Warning("Runtime: the layered window refused a frame; the overlay may not show");
+                m_WarnedLayeredPresent = true;
+            }
         }
     }
     clear.clearColorValue = transparent ? ColorLinear(0, 0, 0, 0)
