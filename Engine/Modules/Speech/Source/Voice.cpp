@@ -15,6 +15,7 @@
 #include <condition_variable>
 #include <cstdlib>
 #include <deque>
+#include <format>
 #include <mutex>
 #include <thread>
 #include <unordered_map>
@@ -30,6 +31,8 @@ constexpr float kSlowest = 0.5f;
 constexpr float kFastest = 2.0f;
 // Of the silence the model makes before a piece, the frames that are kept.
 constexpr std::int64_t kKeptLeadFrames = 1;
+// A GPU slower than this, in seconds of work for a second of speech, is not worth using.
+constexpr double kSlowestGpu = 0.7;
 // The first run of each length makes the GPU's programs: these make them before the first real line.
 constexpr const char* kWarmUps[] = {"Hi!", "Hi there, how are you?", "Let me think about that for a little while, all right?"};
 
@@ -157,7 +160,18 @@ struct Voice::Implementation
         for (const char* text : kWarmUps)
             if (model && !model->Make(phonemes.Read(text), part.speed, made, why))
                 model.reset();
-        return model != nullptr;
+        if (!model || !gpu)
+            return model != nullptr;
+        // A GPU without a driver for this is drawn in software, far slower than the processor.
+        const auto began = std::chrono::steady_clock::now();
+        if (!model->Make(phonemes.Read(kWarmUps[1]), part.speed, made, why))
+            return false;
+        const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+        const double heard = static_cast<double>(made.samples.size()) / part.sampleRate;
+        if (seconds < kSlowestGpu * heard)
+            return true;
+        why = std::format("it takes {:.1f} s to make {:.1f} s of speech", seconds, heard);
+        return false;
     }
 
     void Run()
