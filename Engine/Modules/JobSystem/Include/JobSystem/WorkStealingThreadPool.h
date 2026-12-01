@@ -180,7 +180,8 @@ bool ParallelFor(WorkStealingThreadPool* pool, size_t count, Body&& body, const 
  *   lock is shared between workers. Up to m_MaxSpinners workers spin before
  *   they park (100 us by default), and every dequeue passes one wake along
  *   while a backlog and idle workers remain. A parked worker also wakes on a
- *   backstop timeout (1 ms by default), as a liveness rescue.
+ *   backstop timeout (50 ms by default, GE_JOB_BACKSTOP_US), as a liveness
+ *   rescue; the protocol does not rely on it.
  * - Blocking threads run the jobs of JobChannels (JobChannel.h): work whose
  *   thread is off-CPU for most of the job (another process, the OS, a
  *   driver). They are created on a channel's first dispatch, up to the sum of
@@ -676,9 +677,10 @@ class WorkStealingThreadPool
     /**
      * @brief Test hook: override the sleep backstop timeout.
      *
-     * The 1 ms default backstop is a liveness rescue that can mask a protocol
-     * bug; the lost-wakeup stress test raises it so a lost wakeup shows as a
-     * spike of hundreds of milliseconds instead of a 1 ms rescue.
+     * The backstop (50 ms by default, GE_JOB_BACKSTOP_US) is a liveness rescue
+     * that can mask a protocol bug; the lost-wakeup stress test raises it so a
+     * lost wakeup shows as a spike of hundreds of milliseconds instead of a
+     * quick rescue.
      */
     void SetSleepBackstopForTest(uint32 backstopUs);
 
@@ -1114,10 +1116,10 @@ class WorkStealingThreadPool
     // SetSpinConfigForTest.
     std::atomic<uint32> m_SpinWindowUs{0};
     std::atomic<uint32> m_MaxSpinners{0};
-    // Sleep backstop (liveness rescue) in microseconds; test-overridable so
-    // the lost-wakeup stress test can prove the protocol without the rescue
-    // masking a bug.
-    std::atomic<uint32> m_SleepBackstopUs{1000};
+    // Sleep backstop (liveness rescue) in microseconds: GE_JOB_BACKSTOP_US at
+    // construction (50 ms by default), test-overridable so the lost-wakeup
+    // stress test can prove the protocol without the rescue masking a bug.
+    std::atomic<uint32> m_SleepBackstopUs{50000};
 
     // Topology census (see JobSystemStatistics), in two contention classes:
     //  - Per-task counters (pushes and pops): one relaxed read-modify-write per

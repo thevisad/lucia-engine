@@ -35,6 +35,12 @@ namespace
     constexpr uint32 kDefaultSpinWindowUs = 100;
     constexpr uint32 kDefaultMaxSpinners = 2;
 
+    // A parked worker's backstop timeout (overridable via GE_JOB_BACKSTOP_US / test hook). The
+    // wake protocol does not rely on it (the lost-wakeup stress test proves it with the backstop
+    // raised), so it is long: at 1 ms each idle worker woke about 1000 times a second, and an
+    // idle application with eight workers spent a third of a core in the kernel doing it.
+    constexpr uint32 kDefaultSleepBackstopUs = 50000;
+
     // Spin-loop shape: the steal ring is polled only every Nth iteration (it
     // touches other workers' queue cache lines); the pause ramp caps at
     // kSpinPauseMax back-to-back pause instructions; a scheduler yield is
@@ -297,6 +303,8 @@ WorkStealingThreadPool::WorkStealingThreadPool(size_t numThreads, size_t blockin
     // SetSpinConfigForTest instead of mutating process env.
     m_SpinWindowUs.store(ReadEnvU32("GE_JOB_SPIN_US", kDefaultSpinWindowUs), std::memory_order_relaxed);
     m_MaxSpinners.store(ReadEnvU32("GE_JOB_MAX_SPINNERS", kDefaultMaxSpinners), std::memory_order_relaxed);
+    const uint32 backstopUs = ReadEnvU32("GE_JOB_BACKSTOP_US", kDefaultSleepBackstopUs);
+    m_SleepBackstopUs.store(backstopUs > 0 ? backstopUs : kDefaultSleepBackstopUs, std::memory_order_relaxed);
 
     m_DependencyGraph = MakeUnique<TaskDependencyGraph>();
     m_BlockingThreads = MakeUnique<Detail::BlockingThreads>(*this, blockingThreadBudget);
