@@ -32,6 +32,36 @@ public sealed class UpdateTests : UpdateTestBase
     }
 
     [Test]
+    public async Task AVersionWithTheSameFilesNeedsNoDownload()
+    {
+        (Build old, _) = TwoBuilds();
+        Release.App(("1.0", old));
+        Release.Publish(1);
+        await UpdateAsync(Client());
+        Release.App(("1.0", old), ("1.1", new Build(old)));
+        Release.Publish(2);
+        UpdatePlan plan = await UpdateAsync(Client("1.0"));
+        Assert.That(plan.DownloadBytes, Is.Zero);
+        AssertVersion("1.1", old);
+    }
+
+    [Test]
+    public async Task AVersionWithOneFileLessNeedsNoDownload()
+    {
+        (Build old, _) = TwoBuilds();
+        var less = new Build(old);
+        less.Remove("assets/old.txt");
+        Release.App(("1.0", old));
+        Release.Publish(1);
+        await UpdateAsync(Client());
+        Release.App(("1.0", old), ("1.1", less));
+        Release.Publish(2);
+        UpdatePlan plan = await UpdateAsync(Client("1.0"));
+        Assert.That(plan.DownloadBytes, Is.Zero);
+        AssertVersion("1.1", less);
+    }
+
+    [Test]
     public async Task SaysHowBigItIsBeforeItFetchesIt()
     {
         (Build old, _) = TwoBuilds();

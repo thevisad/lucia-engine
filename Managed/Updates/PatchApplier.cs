@@ -37,6 +37,7 @@ static class PatchApplier
     public static void Stage(string targetDirectory, PatchMetadata metadata, string metadataSha256, string workDirectory, CancellationToken cancellation)
     {
         string marker = Path.Combine(workDirectory, CommitMarker);
+        Directory.CreateDirectory(workDirectory); // a patch without files fetched nothing into it
         File.Delete(marker); // of another patch: this one starts from staging
         foreach (PatchFile file in metadata.Files)
         {
