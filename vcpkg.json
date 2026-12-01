@@ -44,8 +44,8 @@
     },
     {
       "name": "onnxruntime-upstream",
-      "platform": "linux & x64",
-      "$note": "The Speech module (a voice on the player's own computer). Linux first."
+      "platform": "(linux & x64) | (windows & x64) | (osx & arm64)",
+      "$note": "The Speech module (a voice on the player's own computer)."
     },
     {
       "name": "whisper-cpp-upstream",
