@@ -98,6 +98,12 @@ public sealed class InstallLayout
     /// <summary>Whether the starter gave up on <paramref name="version"/>: it did not start.</summary>
     public bool HasFailed(string version) => File.Exists(HealthFile(version, "failed"));
 
+    /// <summary>The versions the starter gave up on, also those that are no longer on disk.</summary>
+    public IReadOnlyList<string> FailedVersions() =>
+        Directory.Exists(HealthFolder)
+            ? Directory.EnumerateFiles(HealthFolder, "*.failed").Select(file => Path.GetFileNameWithoutExtension(file)!).Where(Labels.IsLabel).ToList()
+            : [];
+
     /// <summary>Marks <paramref name="version"/> as started well.</summary>
     public void Confirm(string version) => AtomicFile.Write(HealthFile(version, "confirmed"), "");
 

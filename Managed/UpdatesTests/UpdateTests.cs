@@ -214,6 +214,7 @@ public sealed class UpdateTests : UpdateTestBase
         Install.Confirm("1.0");
         client.CleanUp();
         Assert.That(Install.Versions().Select(version => version.Label), Is.EqualTo(new[] { "1.0" }));
+        Assert.That(Install.FailedVersions(), Is.EqualTo(new[] { "1.1" }));
 
         Release.App(("1.0", old), ("1.2", changed));
         Release.Publish(3);
