@@ -33,3 +33,10 @@ cc_binary(
     linkstatic = True,
     deps = DEPS,
 )
+
+cc_binary(
+    name = "mediapipe_vision.dll",
+    linkshared = True,
+    linkstatic = True,
+    deps = DEPS,
+)

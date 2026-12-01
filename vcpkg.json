@@ -39,8 +39,8 @@
     },
     {
       "name": "mediapipe-vision-upstream",
-      "platform": "(linux & x64) | (osx & arm64)",
-      "$note": "The Vision module (what a camera shows). Windows follows: its camera capture is there, MediaPipe's build is not."
+      "platform": "(linux & x64) | (windows & x64) | (osx & arm64)",
+      "$note": "The Vision module (what a camera shows)."
     },
     {
       "name": "onnxruntime-upstream",
