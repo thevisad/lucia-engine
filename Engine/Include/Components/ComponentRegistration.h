@@ -8,6 +8,7 @@
 //   * ComponentFieldRegistry  — field table + canonical type name (drives the
 //     default inspector drawer and the editor's derived display name)
 //   * ComponentFactory         — default-construct/add by type id (scene load + Add menu)
+//   * ComponentRegistry        — the type itself, which a scene's bytes are read and written by
 //
 // This replaces a hand-maintained central registration list: adding a component
 // is one macro line next to its fields. A build-time header scanner emits these
@@ -26,6 +27,7 @@
 // headers avoids an engine-wide recompile.
 
 #include "Components/ComponentRegistrationCommon.h"  // metadata helpers + strategy-free macros
+#include "ECS/AutoRegistration.h"       // AutoComponentRegistrar<T>
 #include "ECS/ECS.h"                    // GetComponentTypeId<T>, Component concept, ComponentTypeId
 #include "ECS/Component/ComponentTypeName.h"      // ComponentTypeName<T>
 #include "ECS/Component/ComponentFactory.h"       // ComponentFactory::RegisterDefaultBytes
@@ -52,6 +54,10 @@ inline bool RegisterReflectedComponent(bool addable)
     ECS::ComponentFieldRegistry::Register(id, ECS::GetReflectedFields<T>(), ECS::ComponentTypeName<T>());
     if constexpr (ECS::Component<T> && std::is_default_constructible_v<T>)
     {
+        // The type's own static registers it where code uses the type with its templates. A type only scenes use has
+        // none, and MSVC's Release linker drops that of one nothing in the library calls (UIDocument): a scene then
+        // could not read it.
+        ECS::AutoComponentRegistrar<T>::EnsureRegistered();
         const T defaults{};
         ECS::ComponentFactory::RegisterDefaultBytes(id, &defaults, sizeof(T), addable);
     }
