@@ -38,6 +38,12 @@ set(BAZEL_COMMAND "${CURRENT_BUILDTREES_DIR}/bazel")
 file(COPY_FILE "${BAZEL}" "${BAZEL_COMMAND}")
 file(CHMOD "${BAZEL_COMMAND}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
 
+if(VCPKG_TARGET_IS_OSX)
+    # macOS has no librt, and OpenCV's routines for Arm are a library of their own that the rule does not know.
+    vcpkg_replace_string("${SOURCE_PATH}/third_party/BUILD" "        \"-lrt\",\n" "")
+    vcpkg_replace_string("${SOURCE_PATH}/third_party/BUILD" "\"WITH_OPENCL\": \"OFF\"," "\"WITH_OPENCL\": \"OFF\",\n        \"WITH_CAROTENE\": \"OFF\",")
+endif()
+
 set(TARGET_DIR "${SOURCE_PATH}/mediapipe/tasks/c/engine_vision")
 file(MAKE_DIRECTORY "${TARGET_DIR}")
 file(COPY_FILE "${CMAKE_CURRENT_LIST_DIR}/vision.BUILD" "${TARGET_DIR}/BUILD")
