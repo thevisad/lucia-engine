@@ -15,8 +15,23 @@ namespace GameEngine.Scripting
     /// </summary>
     public static unsafe partial class Application
     {
-        private static readonly BindingTable s_Table = BindingTable.Acquire("Application", 0xB282003F3E9B92C2UL, 1);
-        private static readonly delegate* unmanaged[Cdecl]<int, int> s_RequestExit = (delegate* unmanaged[Cdecl]<int, int>)s_Table[0];
+        private static readonly BindingTable s_Table = BindingTable.Acquire("Application", 0x7C8F8F17C717155BUL, 3);
+        private static readonly delegate* unmanaged[Cdecl]<float*, int> s_GetFrameRateCap = (delegate* unmanaged[Cdecl]<float*, int>)s_Table[0];
+        private static readonly delegate* unmanaged[Cdecl]<int, int> s_RequestExit = (delegate* unmanaged[Cdecl]<int, int>)s_Table[1];
+        private static readonly delegate* unmanaged[Cdecl]<float, int> s_SetFrameRateCap = (delegate* unmanaged[Cdecl]<float, int>)s_Table[2];
+
+        /// <summary>
+        /// The cap SetFrameRateCap set, or 0 when the game has none (GE_FRAME_CAP is not counted).
+        /// </summary>
+        /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
+        public static float GetFrameRateCap()
+        {
+            float result = default;
+            int code = s_GetFrameRateCap(&result);
+            if (code != 0 && code != BindingErrors.NotInitialized)
+                BindingErrors.Throw(code, "Application.GetFrameRateCap");
+            return result;
+        }
 
         /// <summary>
         /// Ends the game after the current frame. A standalone game runs its normal shutdown, scripts' OnDestroy included, and the process exits with exitCode; a later request replaces the code. In the editor, play stops the way the Stop button stops it, change review included; the editor stays open and the code is unused. With no application, or in the editor outside play, the call does nothing.
@@ -27,6 +42,17 @@ namespace GameEngine.Scripting
             int code = s_RequestExit(exitCode);
             if (code != 0 && code != BindingErrors.NotInitialized)
                 BindingErrors.Throw(code, "Application.RequestExit");
+        }
+
+        /// <summary>
+        /// Holds the game to at most framesPerSecond frames a second: after each frame the main thread waits out the rest of the frame's time, so a game that has little to move (a desktop companion at rest) spends a fraction of the CPU and GPU, and raises the rate again when it moves. It takes precedence over the GE_FRAME_CAP environment variable; 0, a negative or a non-finite value removes the game's cap, and GE_FRAME_CAP applies again. A fixed frame rate (a recording) ignores it. With no application the call does nothing.
+        /// </summary>
+        /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
+        public static void SetFrameRateCap(float framesPerSecond)
+        {
+            int code = s_SetFrameRateCap(framesPerSecond);
+            if (code != 0 && code != BindingErrors.NotInitialized)
+                BindingErrors.Throw(code, "Application.SetFrameRateCap");
         }
     }
 }

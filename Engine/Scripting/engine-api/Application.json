@@ -1,11 +1,24 @@
 {
   "format": 1,
   "name": "Application",
-  "hash": "0xb282003f3e9b92c2",
+  "hash": "0x7c8f8f17c717155b",
   "constants": [],
   "enums": [],
   "events": [],
   "functions": [
+    {
+      "id": "Application.GetFrameRateCap",
+      "name": "GetFrameRateCap",
+      "cpp": "GameEngine::Platform::Script::GetFrameRateCap",
+      "header": "Platform/ApplicationScriptApi.h",
+      "line": 30,
+      "doc": "The cap SetFrameRateCap set, or 0 when the game has none (GE_FRAME_CAP is not counted).",
+      "thread": "main",
+      "returns": {
+        "kind": "Float"
+      },
+      "params": []
+    },
     {
       "id": "Application.RequestExit",
       "name": "RequestExit",
@@ -22,6 +35,24 @@
           "name": "exitCode",
           "kind": "Int32",
           "default": "0"
+        }
+      ]
+    },
+    {
+      "id": "Application.SetFrameRateCap",
+      "name": "SetFrameRateCap",
+      "cpp": "GameEngine::Platform::Script::SetFrameRateCap",
+      "header": "Platform/ApplicationScriptApi.h",
+      "line": 26,
+      "doc": "Holds the game to at most framesPerSecond frames a second: after each frame the main thread waits out the rest of the frame's time, so a game that has little to move (a desktop companion at rest) spends a fraction of the CPU and GPU, and raises the rate again when it moves. It takes precedence over the GE_FRAME_CAP environment variable; 0, a negative or a non-finite value removes the game's cap, and GE_FRAME_CAP applies again. A fixed frame rate (a recording) ignores it. With no application the call does nothing.",
+      "thread": "main",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "framesPerSecond",
+          "kind": "Float"
         }
       ]
     }

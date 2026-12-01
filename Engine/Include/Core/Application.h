@@ -207,6 +207,8 @@ public:
     /// Caps wall-clock frames without fixing the simulation step. A non-positive or
     /// non-finite value clears the cap and restores the GE_FRAME_CAP policy.
     void SetFrameRateCap(double fps);
+    /// The cap SetFrameRateCap set, 0 for none (GE_FRAME_CAP is not counted).
+    double GetFrameRateCap() const { return m_FrameRateCapFps; }
 
     void SetFixedFrameRate(double fps);
     void ClearFixedFrameRate();

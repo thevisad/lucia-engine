@@ -171,6 +171,18 @@ void Platform::Script::RequestExit(std::int32_t exitCode)
         application->RequestGameExit(exitCode);
 }
 
+void Platform::Script::SetFrameRateCap(float framesPerSecond)
+{
+    if (Application* application = Application::Get())
+        application->SetFrameRateCap(static_cast<double>(framesPerSecond));
+}
+
+float Platform::Script::GetFrameRateCap()
+{
+    const Application* application = Application::Get();
+    return application ? static_cast<float>(application->GetFrameRateCap()) : 0.0f;
+}
+
 void Application::RunPlatformLoop() {
     while (PollEventsAndTick()) {
     }
