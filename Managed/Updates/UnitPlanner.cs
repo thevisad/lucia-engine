@@ -19,7 +19,7 @@ sealed class UnitPlanner(Downloader downloader, InstallLayout install, IReadOnly
     {
         RootMetadata root = RootMetadata.Parse(await FetchCheckedAsync(new Uri(address, RootMetadata.FileName), rootSha256, cancellation).ConfigureAwait(false));
         IReadOnlyDictionary<string, string> files = root.FilesOf(label);
-        string work = Path.Combine(install.DownloadsFolder, name == UnitPlan.AppName ? UnitPlan.AppName : Path.Combine("parts", name), label);
+        string work = WorkFolder(install, name, label);
         var adoption = new AdoptionIndex(installed.Select(version => version.Folder).Concat(adoptFrom));
 
         UnitPlan? best = null;
@@ -62,6 +62,10 @@ sealed class UnitPlanner(Downloader downloader, InstallLayout install, IReadOnly
         CheckWhole(best);
         return best;
     }
+
+    /// <summary>Where the downloads and the staging of a unit's version go.</summary>
+    public static string WorkFolder(InstallLayout install, string name, string label) =>
+        Path.Combine(install.DownloadsFolder, name == UnitPlan.AppName ? UnitPlan.AppName : Path.Combine("parts", name), label);
 
     /// <summary>A metadata file that must have the SHA-256 the signed index leads to.</summary>
     async Task<byte[]> FetchCheckedAsync(Uri address, string sha256, CancellationToken cancellation)

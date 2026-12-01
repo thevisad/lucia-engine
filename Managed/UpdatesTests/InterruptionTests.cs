@@ -39,6 +39,7 @@ public sealed class InterruptionTests : UpdateTestBase
         Assert.That(Install.Versions(), Is.Empty);
 
         UpdateClient second = Client();
+        second.CleanUp(); // the next start's, before it goes on
         UpdatePlan rest = await second.PlanAsync(second.LastGoodIndex!);
         Assert.That(rest.Items.Single(item => item.Name == "brain").DownloadBytes, Is.EqualTo(150_000 + 2));
         await second.InstallAsync(rest);
@@ -156,7 +157,7 @@ public sealed class InterruptionTests : UpdateTestBase
         Assert.That(Throws(() => client.InstallAsync(plan)).Problem, Is.EqualTo(UpdateProblem.DiskFull));
         Assert.That(client.Install.Newest()!.Label, Is.EqualTo("1.0"));
         AssertFolder(client.Install.VersionFolder("1.0"), old);
-        client.CleanUp(); // the space comes back
+        // The disk is not left full.
         Assert.That(new DriveInfo(small!).AvailableFreeSpace, Is.GreaterThan(bigger["bin/big"].Length / 2));
         Directory.Delete(root, recursive: true);
     }
@@ -249,6 +250,57 @@ public sealed class InterruptionTests : UpdateTestBase
         Assert.That(Install.Newest()!.Label, Is.EqualTo("1.0"));
         await client.InstallAsync(await client.PlanAsync(client.LastGoodIndex!));
         AssertVersion("1.1", changed);
+    }
+
+    [Test]
+    public async Task APartThatWaitsForItsVersionIsNotCleanedUp()
+    {
+        (Build old, Build changed) = TwoBuilds();
+        Release.App(("1.0", old));
+        Release.Publish(1);
+        await UpdateAsync(Client());
+        Release.App(("1.0", old), ("1.1", changed));
+        Release.WholePart("brain", true, "b1", Brain());
+        Release.Publish(2);
+        Server.Status["z/patch_1.0_to_1.1/bin/Game.zst"] = 503;
+        UpdateClient client = Client("1.0");
+        UpdatePlan plan = await client.PlanAsync((await client.CheckAsync()).Index!);
+        Assert.That(Throws(() => client.InstallAsync(plan)).Problem, Is.EqualTo(UpdateProblem.Network));
+        UnitPlan brain = plan.Units.First(unit => unit.Name == "brain");
+        new UnitInstaller(brain, new Downloader(Options(), null), Options()).Install(folder => InstallLayout.WriteMarker(folder, "b1", 2), default);
+        Server.Status.Clear();
+        UpdateClient next = Client("1.0");
+        next.CleanUp();
+        await next.InstallAsync(await next.PlanAsync(next.LastGoodIndex!));
+        Assert.That(Server.Count("model.gguf"), Is.EqualTo(1));
+        AssertFolder(Install.PartPath("1.1", "brain")!, Brain());
+    }
+
+    [Test]
+    public async Task WhatIsNoLongerOfferedIsCleanedUp()
+    {
+        (Build old, Build changed) = TwoBuilds();
+        Release.App(("1.0", old));
+        Release.Publish(1);
+        await UpdateAsync(Client());
+        Release.App(("1.0", old), ("1.1", changed));
+        Release.Publish(2);
+        UpdateClient client = Client("1.0");
+        UpdatePlan plan = await client.PlanAsync((await client.CheckAsync()).Index!);
+        UnitPlan unit = plan.Units.Single();
+        var installer = new UnitInstaller(unit, new Downloader(Options(), null), Options());
+        await installer.FetchAsync(_ => { }, default);
+        Assert.Throws<IOException>(() => installer.Install(_ => throw new IOException("the power went"), default));
+        client.CleanUp();
+        Assert.That(Directory.Exists(unit.PartialFolder) && Directory.Exists(unit.WorkFolder), "it may go on");
+
+        Release.App(("1.0", old), ("1.2", changed));
+        Release.Publish(3);
+        await client.CheckAsync();
+        client.CleanUp();
+        Assert.That(Directory.Exists(unit.PartialFolder), Is.False);
+        Assert.That(Directory.Exists(Path.Combine(InstallFolder, "downloads")), Is.False);
+        Assert.That(Install.Newest()!.Label, Is.EqualTo("1.0"));
     }
 
     [Test]

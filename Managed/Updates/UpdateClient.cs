@@ -115,35 +115,58 @@ public sealed class UpdateClient : IDisposable
             long free = FreeSpace.Of(m_Options, Install.Root);
             if (plan.DiskBytes > 0 && free < plan.DiskBytes + FreeSpace.Margin)
                 throw FreeSpace.Full(plan.DiskBytes + FreeSpace.Margin, free);
-            long total = plan.FetchBytes, fetched = 0;
-            var installers = plan.Units.Select(unit => (Unit: unit, Installer: new UnitInstaller(unit, m_Downloader, m_Options))).ToList();
-            foreach ((UnitPlan unit, UnitInstaller installer) in installers)
+            try
             {
-                await installer.FetchAsync(bytes =>
-                {
-                    long now = Interlocked.Add(ref fetched, bytes);
-                    progress?.Report(new UpdateProgress(UpdatePhase.Download, unit.Name, Math.Clamp(now, 0, total), total));
-                }, cancellation).ConfigureAwait(false);
+                await InstallUnitsAsync(plan, progress, cancellation).ConfigureAwait(false);
             }
-            // The parts come first: an application version is complete only with its parts in place.
-            foreach ((UnitPlan unit, UnitInstaller installer) in installers)
+            catch (IOException error) when (FreeSpace.IsFull(error))
             {
-                progress?.Report(new UpdateProgress(UpdatePhase.Install, unit.Name, total, total));
-                await Task.Run(() => installer.Install(folder => Complete(plan, unit, folder), cancellation), cancellation).ConfigureAwait(false);
+                // The disk is not left full.
+                foreach (UnitPlan unit in plan.Units)
+                {
+                    Discard(unit.WorkFolder);
+                    Discard(unit.PartialFolder);
+                }
+                throw;
             }
             Activate(plan);
             return true;
         }).ConfigureAwait(false);
     }
 
+    async Task InstallUnitsAsync(UpdatePlan plan, IProgress<UpdateProgress>? progress, CancellationToken cancellation)
+    {
+        long total = plan.FetchBytes, fetched = 0;
+        var installers = plan.Units.Select(unit => (Unit: unit, Installer: new UnitInstaller(unit, m_Downloader, m_Options))).ToList();
+        foreach ((UnitPlan unit, UnitInstaller installer) in installers)
+        {
+            await installer.FetchAsync(bytes =>
+            {
+                long now = Interlocked.Add(ref fetched, bytes);
+                progress?.Report(new UpdateProgress(UpdatePhase.Download, unit.Name, Math.Clamp(now, 0, total), total));
+            }, cancellation).ConfigureAwait(false);
+        }
+        // The parts come first: an application version is complete only with its parts in place.
+        foreach ((UnitPlan unit, UnitInstaller installer) in installers)
+        {
+            progress?.Report(new UpdateProgress(UpdatePhase.Install, unit.Name, total, total));
+            await Task.Run(() => installer.Install(folder => Complete(plan, unit, folder), cancellation), cancellation).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>Deletes what no longer has a use: versions other than the running one, the newest and the one to fall back
-    /// to, the parts only they used, and downloads that were left behind. What is in use elsewhere stays for the next
-    /// time. Call it once the running version has proved itself.</summary>
+    /// to, the parts only they used, and downloads of what is no longer offered. A download that was cut off stays, so it
+    /// continues. What is in use elsewhere stays for the next time. Call it once the running version has proved itself.</summary>
     public void CleanUp()
     {
         try
         {
             using FileStream installing = Lock();
+            // What the last good index offers may be under way.
+            List<(string WorkFolder, string FinalFolder)> offered = LastGoodIndex is not { } index ? [] :
+                [(UnitPlanner.WorkFolder(Install, UnitPlan.AppName, index.App.Label), Install.VersionFolder(index.App.Label)),
+                 .. index.Parts.Values.Select(part => (UnitPlanner.WorkFolder(Install, part.Name, part.Label), Install.PartFolder(part.Name, part.Label)))];
+            bool IsOffered(string folder) => offered.Any(unit => folder == unit.FinalFolder || folder == unit.FinalFolder + InstallLayout.PartialSuffix);
             IReadOnlyList<InstalledVersion> versions = Install.Versions();
             var keep = new HashSet<string>(StringComparer.Ordinal) { m_Options.RunningVersion };
             if (Install.Newest() is { } newest)
@@ -156,9 +179,16 @@ public sealed class UpdateClient : IDisposable
             string partsFolder = Path.Combine(Install.Root, "parts");
             if (Directory.Exists(partsFolder))
                 foreach (string folder in Directory.EnumerateDirectories(partsFolder).SelectMany(Directory.EnumerateDirectories).ToList())
-                    if (!parts.Contains(folder))
+                    if (!parts.Contains(folder) && !IsOffered(folder))
                         Discard(folder);
-            Discard(Install.DownloadsFolder);
+            foreach (string partial in Directory.EnumerateDirectories(Path.Combine(Install.Root, "versions"), "*" + InstallLayout.PartialSuffix).ToList())
+                if (!IsOffered(partial))
+                    Discard(partial);
+            foreach (string download in Directory.Exists(Install.DownloadsFolder) ? Directory.EnumerateFiles(Install.DownloadsFolder, "*", SearchOption.AllDirectories).ToList() : [])
+                if (!offered.Any(unit => download.StartsWith(unit.WorkFolder + Path.DirectorySeparatorChar, StringComparison.Ordinal)))
+                    File.Delete(download);
+            if (Directory.Exists(Install.DownloadsFolder) && !Directory.EnumerateFiles(Install.DownloadsFolder, "*", SearchOption.AllDirectories).Any())
+                Directory.Delete(Install.DownloadsFolder, recursive: true);
         }
         catch (Exception error) when (error is UpdateException or IOException or UnauthorizedAccessException)
         {
