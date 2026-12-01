@@ -1,0 +1,413 @@
+{
+  "format": 1,
+  "name": "Speech",
+  "hash": "0x4df230d01f71fa2d",
+  "constants": [],
+  "enums": [
+    {
+      "id": "Speech.SpeechDevice",
+      "name": "SpeechDevice",
+      "cpp": "GameEngine::Speech::Script::SpeechDevice",
+      "header": "Speech/SpeechScriptApi.h",
+      "line": 39,
+      "doc": "What the model runs on: the GPU where there is one it can use and the processor elsewhere, or the processor.",
+      "underlying": "Int32",
+      "values": [
+        {
+          "name": "Automatic",
+          "value": 0
+        },
+        {
+          "name": "Processor",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "Speech.SpeechState",
+      "name": "SpeechState",
+      "cpp": "GameEngine::Speech::Script::SpeechState",
+      "header": "Speech/SpeechScriptApi.h",
+      "line": 28,
+      "doc": "Where a speech is: waiting behind others, being made, finished, failed (SpeechError says why), or stopped. Done, Failed and Stopped are final.",
+      "underlying": "Int32",
+      "values": [
+        {
+          "name": "Queued",
+          "value": 0
+        },
+        {
+          "name": "Making",
+          "value": 1
+        },
+        {
+          "name": "Done",
+          "value": 2
+        },
+        {
+          "name": "Failed",
+          "value": -1
+        },
+        {
+          "name": "Stopped",
+          "value": -2
+        }
+      ]
+    },
+    {
+      "id": "Speech.VoiceState",
+      "name": "VoiceState",
+      "cpp": "GameEngine::Speech::Script::VoiceState",
+      "header": "Speech/SpeechScriptApi.h",
+      "line": 18,
+      "doc": "Where a voice is: loading on its worker, ready to speak, or failed (VoiceError says why).",
+      "underlying": "Int32",
+      "values": [
+        {
+          "name": "Loading",
+          "value": 0
+        },
+        {
+          "name": "Ready",
+          "value": 1
+        },
+        {
+          "name": "Failed",
+          "value": -1
+        }
+      ]
+    }
+  ],
+  "events": [],
+  "functions": [
+    {
+      "id": "Speech.CloseVoice",
+      "name": "CloseVoice",
+      "cpp": "GameEngine::Speech::Script::CloseVoice",
+      "header": "Speech/SpeechScriptApi.h",
+      "line": 112,
+      "doc": "Closes the voice: its speeches are stopped and forgotten, and its memory is freed once its worker stops.",
+      "thread": "any",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "voice",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Speech.GetSpeechState",
+      "name": "GetSpeechState",
+      "cpp": "GameEngine::Speech::Script::GetSpeechState",
+      "header": "Speech/SpeechScriptApi.h",
+      "line": 83,
+      "doc": "Where the speech is; Failed for an id that is not known.",
+      "thread": "any",
+      "returns": {
+        "kind": "Enum",
+        "type": "Speech.SpeechState"
+      },
+      "params": [
+        {
+          "name": "speech",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Speech.GetVoiceState",
+      "name": "GetVoiceState",
+      "cpp": "GameEngine::Speech::Script::GetVoiceState",
+      "header": "Speech/SpeechScriptApi.h",
+      "line": 62,
+      "doc": "Where the voice is; Failed for an id that is not open.",
+      "thread": "any",
+      "returns": {
+        "kind": "Enum",
+        "type": "Speech.VoiceState"
+      },
+      "params": [
+        {
+          "name": "voice",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Speech.OpenVoice",
+      "name": "OpenVoice",
+      "cpp": "GameEngine::Speech::Script::OpenVoice",
+      "header": "Speech/SpeechScriptApi.h",
+      "line": 58,
+      "doc": "Starts loading the voice whose description is the voice_part.json at `partPath` (its model, style, and lexicons, with their sizes and sha256, beside it), and returns its id at once. Returns 0 when the file does not exist.",
+      "thread": "any",
+      "returns": {
+        "kind": "UInt64"
+      },
+      "params": [
+        {
+          "name": "partPath",
+          "kind": "String"
+        },
+        {
+          "name": "device",
+          "kind": "Enum",
+          "type": "Speech.SpeechDevice"
+        }
+      ]
+    },
+    {
+      "id": "Speech.Pronounce",
+      "name": "Pronounce",
+      "cpp": "GameEngine::Speech::Script::Pronounce",
+      "header": "Speech/SpeechScriptApi.h",
+      "line": 74,
+      "doc": "How the voice would say a text, in phonemes; empty until it is ready.",
+      "thread": "any",
+      "returns": {
+        "kind": "String"
+      },
+      "params": [
+        {
+          "name": "voice",
+          "kind": "UInt64"
+        },
+        {
+          "name": "text",
+          "kind": "String"
+        }
+      ]
+    },
+    {
+      "id": "Speech.ReadSounds",
+      "name": "ReadSounds",
+      "cpp": "GameEngine::Speech::Script::ReadSounds",
+      "header": "Speech/SpeechScriptApi.h",
+      "line": 100,
+      "doc": "The speech's sounds from the one at `from` on, in order: for a mouth that moves with it. Returns how many there are from there so far. A sound is there before its samples are read.",
+      "thread": "any",
+      "returns": {
+        "kind": "Int32"
+      },
+      "params": [
+        {
+          "name": "speech",
+          "kind": "UInt64"
+        },
+        {
+          "name": "from",
+          "kind": "Int32"
+        },
+        {
+          "name": "sounds",
+          "kind": "Span",
+          "element": {
+            "kind": "Record",
+            "type": "Speech.SpeechSound"
+          },
+          "out": true
+        }
+      ]
+    },
+    {
+      "id": "Speech.ReadSpeech",
+      "name": "ReadSpeech",
+      "cpp": "GameEngine::Speech::Script::ReadSpeech",
+      "header": "Speech/SpeechScriptApi.h",
+      "line": 95,
+      "doc": "The speech's samples from the one at `from` on, 16-bit. Returns how many there are from there so far.",
+      "thread": "any",
+      "returns": {
+        "kind": "Int32"
+      },
+      "params": [
+        {
+          "name": "speech",
+          "kind": "UInt64"
+        },
+        {
+          "name": "from",
+          "kind": "Int32"
+        },
+        {
+          "name": "samples",
+          "kind": "Span",
+          "element": {
+            "kind": "Int16"
+          },
+          "out": true
+        }
+      ]
+    },
+    {
+      "id": "Speech.ReleaseSpeech",
+      "name": "ReleaseSpeech",
+      "cpp": "GameEngine::Speech::Script::ReleaseSpeech",
+      "header": "Speech/SpeechScriptApi.h",
+      "line": 108,
+      "doc": "Forgets a speech (a running one is stopped first). Speeches are kept until released or their voice closes.",
+      "thread": "any",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "speech",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Speech.Say",
+      "name": "Say",
+      "cpp": "GameEngine::Speech::Script::Say",
+      "header": "Speech/SpeechScriptApi.h",
+      "line": 79,
+      "doc": "Queues a text to be said and returns the speech's id (0 for a voice that is not open). Its samples come as they are made, the first of them soon: a long text is made in pieces. `speed` is 1 for the voice's own.",
+      "thread": "any",
+      "returns": {
+        "kind": "UInt64"
+      },
+      "params": [
+        {
+          "name": "voice",
+          "kind": "UInt64"
+        },
+        {
+          "name": "text",
+          "kind": "String"
+        },
+        {
+          "name": "speed",
+          "kind": "Float"
+        }
+      ]
+    },
+    {
+      "id": "Speech.SpeechError",
+      "name": "SpeechError",
+      "cpp": "GameEngine::Speech::Script::SpeechError",
+      "header": "Speech/SpeechScriptApi.h",
+      "line": 87,
+      "doc": "Why the speech failed, or empty.",
+      "thread": "any",
+      "returns": {
+        "kind": "String"
+      },
+      "params": [
+        {
+          "name": "speech",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Speech.SpeechSamples",
+      "name": "SpeechSamples",
+      "cpp": "GameEngine::Speech::Script::SpeechSamples",
+      "header": "Speech/SpeechScriptApi.h",
+      "line": 91,
+      "doc": "How many samples the speech has so far (mono, at the voice's rate).",
+      "thread": "any",
+      "returns": {
+        "kind": "Int32"
+      },
+      "params": [
+        {
+          "name": "speech",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Speech.StopSpeech",
+      "name": "StopSpeech",
+      "cpp": "GameEngine::Speech::Script::StopSpeech",
+      "header": "Speech/SpeechScriptApi.h",
+      "line": 104,
+      "doc": "Stops a queued or running speech; its samples so far are kept.",
+      "thread": "any",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "speech",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Speech.VoiceError",
+      "name": "VoiceError",
+      "cpp": "GameEngine::Speech::Script::VoiceError",
+      "header": "Speech/SpeechScriptApi.h",
+      "line": 66,
+      "doc": "Why the voice failed, or empty.",
+      "thread": "any",
+      "returns": {
+        "kind": "String"
+      },
+      "params": [
+        {
+          "name": "voice",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Speech.VoiceInfo",
+      "name": "VoiceInfo",
+      "cpp": "GameEngine::Speech::Script::VoiceInfo",
+      "header": "Speech/SpeechScriptApi.h",
+      "line": 70,
+      "doc": "The voice, as JSON: {\"id\", \"sample_rate\", \"device\"}; the device says what it runs on.",
+      "thread": "any",
+      "returns": {
+        "kind": "String"
+      },
+      "params": [
+        {
+          "name": "voice",
+          "kind": "UInt64"
+        }
+      ]
+    }
+  ],
+  "handles": [],
+  "records": [
+    {
+      "id": "Speech.SpeechSound",
+      "name": "SpeechSound",
+      "cpp": "GameEngine::Speech::Script::SpeechSound",
+      "header": "Speech/SpeechScriptApi.h",
+      "line": 48,
+      "doc": "One sound of a speech: when it is heard, in seconds from the speech's start, and its phoneme, as a Unicode code point of the International Phonetic Alphabet as Kokoro writes it. A space or a mark is a pause.",
+      "size": 12,
+      "align": 4,
+      "fields": [
+        {
+          "name": "start",
+          "kind": "Float",
+          "offset": 0,
+          "default": "0"
+        },
+        {
+          "name": "end",
+          "kind": "Float",
+          "offset": 4,
+          "default": "0"
+        },
+        {
+          "name": "phoneme",
+          "kind": "UInt32",
+          "offset": 8,
+          "default": "0"
+        }
+      ]
+    }
+  ]
+}

@@ -892,16 +892,20 @@ function(ge_add_dotnet_hosting_runtime target_name)
   endif()
 endfunction()
 
-# Helper: copy MediaPipe's vision library next to an executable that opens watchers (Engine/Modules/Vision loads it from
-# there). It is loaded at run time, so the import-table scan of ge_stage_runtime_dependencies does not see it.
+# Helper: copy the libraries that modules load at run time next to an executable that uses them (MediaPipe for
+# Engine/Modules/Vision, ONNX Runtime for Engine/Modules/Speech): the import-table scan of ge_stage_runtime_dependencies
+# does not see them.
 find_package(mediapipe-vision CONFIG QUIET)
-function(ge_stage_vision_runtime target_name)
-  if(MEDIAPIPE_VISION_LIBRARY AND EXISTS "${MEDIAPIPE_VISION_LIBRARY}")
-    add_custom_command(TARGET ${target_name} POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${MEDIAPIPE_VISION_LIBRARY}" "$<TARGET_FILE_DIR:${target_name}>"
-      COMMENT "Staging MediaPipe's vision library for ${target_name}"
-      VERBATIM)
-  endif()
+find_package(onnxruntime-upstream CONFIG QUIET)
+function(ge_stage_loaded_libraries target_name)
+  foreach(_ge_library IN LISTS MEDIAPIPE_VISION_LIBRARY ONNXRUNTIME_LIBRARIES)
+    if(EXISTS "${_ge_library}")
+      add_custom_command(TARGET ${target_name} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_ge_library}" "$<TARGET_FILE_DIR:${target_name}>"
+        COMMENT "Staging a library ${target_name} loads at run time"
+        VERBATIM)
+    endif()
+  endforeach()
 endfunction()
 
 #
@@ -1208,6 +1212,7 @@ if(EMSCRIPTEN)
     add_subdirectory(Engine/Modules/Audio)
     add_subdirectory(Engine/Modules/LanguageModel)
     add_subdirectory(Engine/Modules/Vision)
+    add_subdirectory(Engine/Modules/Speech)
     add_subdirectory(Engine/Modules/Database)
     add_subdirectory(Engine/Modules/Input)
     add_subdirectory(Engine/Modules/Physics)
@@ -1322,6 +1327,7 @@ add_subdirectory(Engine/Modules/AssetRuntime)   # Runtime asset services (manage
 add_subdirectory(Engine/Modules/Audio)          # Audio system module (miniaudio backend)
 add_subdirectory(Engine/Modules/LanguageModel)  # On-device language models (llama.cpp)
 add_subdirectory(Engine/Modules/Vision)         # What a camera shows (MediaPipe)
+add_subdirectory(Engine/Modules/Speech)         # A voice on the player's own computer (Kokoro)
 add_subdirectory(Engine/Modules/Database)       # SQLite database files for scripts
 
 add_subdirectory(Engine/Modules/Input)          # Input system module
