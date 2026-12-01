@@ -2251,6 +2251,7 @@ endif()
 
 # Stage runtime DLL dependencies (e.g. GameEngine.Native.dll, vcpkg DLLs) next to Editor.exe
 ge_stage_runtime_dependencies(Editor USE_SYSTEM_FONTCONFIG)
+ge_stage_vision_runtime(Editor)
 ge_register_application_directory(Editor)
 
 # Prebuilt engine-package modules must exist before Editor's POST_BUILD

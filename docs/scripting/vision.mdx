@@ -1,0 +1,79 @@
+---
+title: Cameras and what they show
+description: Open a camera, or show pictures you have, and read the faces, hands and gestures, bodies and objects in them, all on the player's own computer.
+---
+
+A game can see its player: a character that follows a face, a menu that answers a thumbs up, a dance game that reads a body. The `Vision` script API opens a camera and looks at its pictures with MediaPipe's models, on the player's own computer. Pictures stay in memory: nothing is written to disk or sent anywhere.
+
+| Call | What it does |
+|---|---|
+| `Vision.ListCameras()` | The cameras of this computer, as JSON. |
+| `Vision.OpenCamera(camera, picturesPerSecond)` | Opens a camera, and returns its watcher's id at once. |
+| `Vision.OpenPictures()`, `ShowPicture(watcher, pixels, width, height)` | A watcher of pictures the game shows it. |
+| `Vision.LookFor(watcher, sight, modelPath, everySeconds)` | What to look for, with which model, how often. |
+| `Vision.GetWatcherState(watcher)`, `WatcherError(watcher)` | Opening, Watching or Failed, and why. |
+| `Vision.PictureCount(watcher)`, `PictureSize(watcher)`, `PictureBrightness(watcher)` | How many pictures it has looked at, and how large and how bright the latest is. |
+| `Vision.ReadFaces`, `ReadFacePoints`, `ReadExpression`, `ExpressionNames` | The faces in the latest picture. |
+| `Vision.ReadHands`, `ReadHandPoints` | The hands in it, and their gestures. |
+| `Vision.ReadBodyPoints`, `ReadObjects` | The body and the objects in it. |
+| `Vision.CloseWatcher(watcher)` | Turns the camera off and forgets what it saw. |
+
+A watcher captures and looks on its own worker thread, so every call returns at once and may be made from any thread. `CloseWatcher` may wait for the picture it is at.
+
+## Ask the player first
+
+A camera is on, with its light, from `OpenCamera` to `CloseWatcher`. Open it only after the player has asked for what needs it, show that it is on, and give them a way to turn it off.
+
+## Follow a face
+
+```csharp title="Open the first camera and look for faces"
+ulong watcher = Vision.OpenCamera("", picturesPerSecond: 10f);
+Vision.LookFor(watcher, Sight.Faces, modelPath: facePath, everySeconds: 0f);
+```
+
+```csharp title="Each frame, when there is a new picture"
+ulong pictures = Vision.PictureCount(watcher);
+if (pictures != m_Pictures)
+{
+    m_Pictures = pictures;
+    Span<Face> faces = stackalloc Face[2];
+    int count = Vision.ReadFaces(watcher, faces);
+    if (count > 0)
+        LookToward(faces[0].Position);
+}
+```
+
+A face's box and points are in fractions of the picture: 0, 0 is the top left and 1, 1 the bottom right. A camera's picture is not mirrored, so the player's right hand is on the picture's left. `Position` is where the head is, in centimeters from the camera; `Yaw`, `Pitch` and `Roll` are how it is turned, zero for a face that looks into the camera. The position assumes a camera of an ordinary field of view.
+
+`ReadExpression` gives the weights of 52 face shapes, such as `jawOpen` and `mouthSmileLeft`; `ExpressionNames` gives their names, in the same order.
+
+## Read a gesture
+
+```csharp title="Answer a thumbs up"
+Vision.LookFor(watcher, Sight.Hands, modelPath: gesturePath, everySeconds: 0.1f);
+...
+Span<Hand> hands = stackalloc Hand[4];
+int count = Vision.ReadHands(watcher, hands);
+for (int i = 0; i < Math.Min(count, hands.Length); i++)
+    if (hands[i].Gesture == Gesture.ThumbUp)
+        Celebrate();
+```
+
+A hand's palm is in fractions of the picture, and its length in fractions of the picture's height, so a move of one palm's length is as large near the camera as far from it. Four hands are found at most.
+
+## Models
+
+Each sight needs its MediaPipe task model, a file of the game's own:
+
+| Sight | Model |
+|---|---|
+| `Sight.Faces` | a face landmarker (`face_landmarker.task`) |
+| `Sight.Hands` | a gesture recognizer (`gesture_recognizer.task`) |
+| `Sight.Bodies` | a pose landmarker (`pose_landmarker_lite.task`) |
+| `Sight.Objects` | an object detector (`efficientdet_lite0.tflite`) |
+
+A model loads on the watcher's thread when its next picture comes. Hands cost the most of the first three, and objects more still: give them an `everySeconds` they can afford. A sight with no model asked for costs nothing.
+
+## Where it works
+
+On Linux, with Video4Linux cameras that give YUYV or Motion-JPEG. On other platforms `OpenCamera` returns 0 and `WatcherError` says that vision is not available.

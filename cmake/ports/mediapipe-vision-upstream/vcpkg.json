@@ -1,0 +1,8 @@
+{
+  "name": "mediapipe-vision-upstream",
+  "version": "0.10.35",
+  "description": "Pinned MediaPipe vision tasks (faces, hands and gestures, bodies, objects) with their C interface, built from source for the CPU, for GameEngine's Vision module.",
+  "homepage": "https://github.com/google-ai-edge/mediapipe",
+  "license": "Apache-2.0",
+  "supports": "linux & x64"
+}

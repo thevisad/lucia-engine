@@ -1,0 +1,638 @@
+{
+  "format": 1,
+  "name": "Vision",
+  "hash": "0xedcba803305e953f",
+  "constants": [],
+  "enums": [
+    {
+      "id": "Vision.Gesture",
+      "name": "Gesture",
+      "cpp": "GameEngine::Vision::Script::Gesture",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 41,
+      "doc": "The shape a hand makes.",
+      "underlying": "Int32",
+      "values": [
+        {
+          "name": "None",
+          "value": 0
+        },
+        {
+          "name": "ClosedFist",
+          "value": 1
+        },
+        {
+          "name": "OpenPalm",
+          "value": 2
+        },
+        {
+          "name": "PointingUp",
+          "value": 3
+        },
+        {
+          "name": "ThumbDown",
+          "value": 4
+        },
+        {
+          "name": "ThumbUp",
+          "value": 5
+        },
+        {
+          "name": "Victory",
+          "value": 6
+        },
+        {
+          "name": "ILoveYou",
+          "value": 7
+        }
+      ]
+    },
+    {
+      "id": "Vision.Sight",
+      "name": "Sight",
+      "cpp": "GameEngine::Vision::Script::Sight",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 22,
+      "doc": "What a watcher can look for in its pictures.",
+      "underlying": "Int32",
+      "values": [
+        {
+          "name": "Faces",
+          "value": 0
+        },
+        {
+          "name": "Hands",
+          "value": 1
+        },
+        {
+          "name": "Bodies",
+          "value": 2
+        },
+        {
+          "name": "Objects",
+          "value": 3
+        }
+      ]
+    },
+    {
+      "id": "Vision.WatcherState",
+      "name": "WatcherState",
+      "cpp": "GameEngine::Vision::Script::WatcherState",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 32,
+      "doc": "Where a watcher is: opening its camera, watching, or failed (WatcherError says why).",
+      "underlying": "Int32",
+      "values": [
+        {
+          "name": "Opening",
+          "value": 0
+        },
+        {
+          "name": "Watching",
+          "value": 1
+        },
+        {
+          "name": "Failed",
+          "value": -1
+        }
+      ]
+    }
+  ],
+  "events": [],
+  "functions": [
+    {
+      "id": "Vision.CloseWatcher",
+      "name": "CloseWatcher",
+      "cpp": "GameEngine::Vision::Script::CloseWatcher",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 162,
+      "doc": "Closes the watcher: its camera goes off and what it saw is forgotten.",
+      "thread": "any",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "watcher",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Vision.ExpressionNames",
+      "name": "ExpressionNames",
+      "cpp": "GameEngine::Vision::Script::ExpressionNames",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 140,
+      "doc": "The names of the face shapes ReadExpression weighs, as a JSON array; empty until a face has been seen.",
+      "thread": "any",
+      "returns": {
+        "kind": "String"
+      },
+      "params": [
+        {
+          "name": "watcher",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Vision.GetWatcherState",
+      "name": "GetWatcherState",
+      "cpp": "GameEngine::Vision::Script::GetWatcherState",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 107,
+      "doc": "Where the watcher is; Failed for an id that is not open.",
+      "thread": "any",
+      "returns": {
+        "kind": "Enum",
+        "type": "Vision.WatcherState"
+      },
+      "params": [
+        {
+          "name": "watcher",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Vision.ListCameras",
+      "name": "ListCameras",
+      "cpp": "GameEngine::Vision::Script::ListCameras",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 82,
+      "doc": "The cameras of this computer, as a JSON array of {\"id\", \"name\"}.",
+      "thread": "any",
+      "returns": {
+        "kind": "String"
+      },
+      "params": []
+    },
+    {
+      "id": "Vision.LookFor",
+      "name": "LookFor",
+      "cpp": "GameEngine::Vision::Script::LookFor",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 103,
+      "doc": "Has the watcher look for `sight` with the MediaPipe task model at `modelPath`, at most every `everySeconds` (0: in every picture). Asked again with the same model it changes only how often; an empty path stops looking for it. A camera's picture that nothing is due for is not read. Returns false for an unknown watcher or a file that is not there.",
+      "thread": "any",
+      "returns": {
+        "kind": "Bool"
+      },
+      "params": [
+        {
+          "name": "watcher",
+          "kind": "UInt64"
+        },
+        {
+          "name": "sight",
+          "kind": "Enum",
+          "type": "Vision.Sight"
+        },
+        {
+          "name": "modelPath",
+          "kind": "String"
+        },
+        {
+          "name": "everySeconds",
+          "kind": "Float"
+        }
+      ]
+    },
+    {
+      "id": "Vision.OpenCamera",
+      "name": "OpenCamera",
+      "cpp": "GameEngine::Vision::Script::OpenCamera",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 88,
+      "doc": "Opens a camera and returns its watcher's id at once. `camera` is an id from ListCameras, or empty for the first camera. The watcher looks at up to `picturesPerSecond` pictures a second (0: 10). The camera is open, and its light on, until CloseWatcher.",
+      "thread": "any",
+      "returns": {
+        "kind": "UInt64"
+      },
+      "params": [
+        {
+          "name": "camera",
+          "kind": "String"
+        },
+        {
+          "name": "picturesPerSecond",
+          "kind": "Float"
+        }
+      ]
+    },
+    {
+      "id": "Vision.OpenPictures",
+      "name": "OpenPictures",
+      "cpp": "GameEngine::Vision::Script::OpenPictures",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 92,
+      "doc": "Opens a watcher of pictures the game shows it with ShowPicture.",
+      "thread": "any",
+      "returns": {
+        "kind": "UInt64"
+      },
+      "params": []
+    },
+    {
+      "id": "Vision.PictureBrightness",
+      "name": "PictureBrightness",
+      "cpp": "GameEngine::Vision::Script::PictureBrightness",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 123,
+      "doc": "How bright the latest picture is, 0 (black) to 1. A camera that is covered or in the dark sees nothing.",
+      "thread": "any",
+      "returns": {
+        "kind": "Float"
+      },
+      "params": [
+        {
+          "name": "watcher",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Vision.PictureCount",
+      "name": "PictureCount",
+      "cpp": "GameEngine::Vision::Script::PictureCount",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 115,
+      "doc": "How many pictures the watcher has looked at. The answers below are of the latest, and change when this does.",
+      "thread": "any",
+      "returns": {
+        "kind": "UInt64"
+      },
+      "params": [
+        {
+          "name": "watcher",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Vision.PictureSize",
+      "name": "PictureSize",
+      "cpp": "GameEngine::Vision::Script::PictureSize",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 119,
+      "doc": "The size of the latest picture in pixels; zero before the first.",
+      "thread": "any",
+      "returns": {
+        "kind": "Vec2"
+      },
+      "params": [
+        {
+          "name": "watcher",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Vision.ReadBodyPoints",
+      "name": "ReadBodyPoints",
+      "cpp": "GameEngine::Vision::Script::ReadBodyPoints",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 153,
+      "doc": "The points of the body in the latest picture: x, y, depth and visibility (0 to 1) of each of MediaPipe's 33. Returns how many floats; 0 when there is no body.",
+      "thread": "any",
+      "returns": {
+        "kind": "Int32"
+      },
+      "params": [
+        {
+          "name": "watcher",
+          "kind": "UInt64"
+        },
+        {
+          "name": "points",
+          "kind": "Span",
+          "element": {
+            "kind": "Float"
+          },
+          "out": true
+        }
+      ]
+    },
+    {
+      "id": "Vision.ReadExpression",
+      "name": "ReadExpression",
+      "cpp": "GameEngine::Vision::Script::ReadExpression",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 136,
+      "doc": "The expression of a face (by its index in ReadFaces): the weights, 0 to 1, of the 52 face shapes ExpressionNames lists, in that order. Returns how many there are.",
+      "thread": "any",
+      "returns": {
+        "kind": "Int32"
+      },
+      "params": [
+        {
+          "name": "watcher",
+          "kind": "UInt64"
+        },
+        {
+          "name": "face",
+          "kind": "Int32"
+        },
+        {
+          "name": "weights",
+          "kind": "Span",
+          "element": {
+            "kind": "Float"
+          },
+          "out": true
+        }
+      ]
+    },
+    {
+      "id": "Vision.ReadFacePoints",
+      "name": "ReadFacePoints",
+      "cpp": "GameEngine::Vision::Script::ReadFacePoints",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 131,
+      "doc": "The points of a face (by its index in ReadFaces): x, y and depth of each of MediaPipe's 478. Returns how many floats.",
+      "thread": "any",
+      "returns": {
+        "kind": "Int32"
+      },
+      "params": [
+        {
+          "name": "watcher",
+          "kind": "UInt64"
+        },
+        {
+          "name": "face",
+          "kind": "Int32"
+        },
+        {
+          "name": "points",
+          "kind": "Span",
+          "element": {
+            "kind": "Float"
+          },
+          "out": true
+        }
+      ]
+    },
+    {
+      "id": "Vision.ReadFaces",
+      "name": "ReadFaces",
+      "cpp": "GameEngine::Vision::Script::ReadFaces",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 127,
+      "doc": "The faces in the latest picture. Returns how many there are.",
+      "thread": "any",
+      "returns": {
+        "kind": "Int32"
+      },
+      "params": [
+        {
+          "name": "watcher",
+          "kind": "UInt64"
+        },
+        {
+          "name": "faces",
+          "kind": "Span",
+          "element": {
+            "kind": "Record",
+            "type": "Vision.Face"
+          },
+          "out": true
+        }
+      ]
+    },
+    {
+      "id": "Vision.ReadHandPoints",
+      "name": "ReadHandPoints",
+      "cpp": "GameEngine::Vision::Script::ReadHandPoints",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 148,
+      "doc": "The points of a hand (by its index in ReadHands): x, y and depth of each of MediaPipe's 21. Returns how many floats.",
+      "thread": "any",
+      "returns": {
+        "kind": "Int32"
+      },
+      "params": [
+        {
+          "name": "watcher",
+          "kind": "UInt64"
+        },
+        {
+          "name": "hand",
+          "kind": "Int32"
+        },
+        {
+          "name": "points",
+          "kind": "Span",
+          "element": {
+            "kind": "Float"
+          },
+          "out": true
+        }
+      ]
+    },
+    {
+      "id": "Vision.ReadHands",
+      "name": "ReadHands",
+      "cpp": "GameEngine::Vision::Script::ReadHands",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 144,
+      "doc": "The hands in the latest picture. Returns how many there are.",
+      "thread": "any",
+      "returns": {
+        "kind": "Int32"
+      },
+      "params": [
+        {
+          "name": "watcher",
+          "kind": "UInt64"
+        },
+        {
+          "name": "hands",
+          "kind": "Span",
+          "element": {
+            "kind": "Record",
+            "type": "Vision.Hand"
+          },
+          "out": true
+        }
+      ]
+    },
+    {
+      "id": "Vision.ReadObjects",
+      "name": "ReadObjects",
+      "cpp": "GameEngine::Vision::Script::ReadObjects",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 158,
+      "doc": "The objects in the latest picture, as a JSON array of {\"name\", \"score\", \"x\", \"y\", \"width\", \"height\"}, boxes in fractions of the picture, the surest first.",
+      "thread": "any",
+      "returns": {
+        "kind": "String"
+      },
+      "params": [
+        {
+          "name": "watcher",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Vision.ShowPicture",
+      "name": "ShowPicture",
+      "cpp": "GameEngine::Vision::Script::ShowPicture",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 97,
+      "doc": "Shows a watcher from OpenPictures a picture: rows of 8-bit red, green and blue from the top left. Copies it, and the watcher looks at the latest. Returns false for another watcher, or for a size that does not fit the bytes.",
+      "thread": "any",
+      "returns": {
+        "kind": "Bool"
+      },
+      "params": [
+        {
+          "name": "watcher",
+          "kind": "UInt64"
+        },
+        {
+          "name": "pixels",
+          "kind": "Span",
+          "element": {
+            "kind": "UInt8"
+          }
+        },
+        {
+          "name": "width",
+          "kind": "Int32"
+        },
+        {
+          "name": "height",
+          "kind": "Int32"
+        }
+      ]
+    },
+    {
+      "id": "Vision.WatcherError",
+      "name": "WatcherError",
+      "cpp": "GameEngine::Vision::Script::WatcherError",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 111,
+      "doc": "Why the watcher failed, or a sight's model could not be used; empty when all is well.",
+      "thread": "any",
+      "returns": {
+        "kind": "String"
+      },
+      "params": [
+        {
+          "name": "watcher",
+          "kind": "UInt64"
+        }
+      ]
+    }
+  ],
+  "handles": [],
+  "records": [
+    {
+      "id": "Vision.Face",
+      "name": "Face",
+      "cpp": "GameEngine::Vision::Script::Face",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 58,
+      "doc": "A face in a picture. The box (its top-left corner and size) is in fractions of the picture: 0, 0 is the top left, 1, 1 the bottom right. The position is the head's, from the camera, in centimeters: x to the picture's right, y up, z away from the camera. Yaw is positive toward the picture's right, pitch up, roll to the picture's left, in radians; all zero for a face that looks into the camera.",
+      "size": 40,
+      "align": 4,
+      "fields": [
+        {
+          "name": "corner",
+          "kind": "Vec2",
+          "offset": 0,
+          "default": [
+            "0",
+            "0"
+          ]
+        },
+        {
+          "name": "size",
+          "kind": "Vec2",
+          "offset": 8,
+          "default": [
+            "0",
+            "0"
+          ]
+        },
+        {
+          "name": "position",
+          "kind": "Vec3",
+          "offset": 16,
+          "default": [
+            "0",
+            "0",
+            "0"
+          ]
+        },
+        {
+          "name": "yaw",
+          "kind": "Float",
+          "offset": 28,
+          "default": "0"
+        },
+        {
+          "name": "pitch",
+          "kind": "Float",
+          "offset": 32,
+          "default": "0"
+        },
+        {
+          "name": "roll",
+          "kind": "Float",
+          "offset": 36,
+          "default": "0"
+        }
+      ]
+    },
+    {
+      "id": "Vision.Hand",
+      "name": "Hand",
+      "cpp": "GameEngine::Vision::Script::Hand",
+      "header": "Vision/VisionScriptApi.h",
+      "line": 71,
+      "doc": "A hand in a picture: the middle of its palm, in fractions of the picture as in Face, and how long the palm is, in fractions of the picture's height. `right` is the person's own right hand. The score is how sure the gesture is, 0 to 1.",
+      "size": 24,
+      "align": 4,
+      "fields": [
+        {
+          "name": "palm",
+          "kind": "Vec2",
+          "offset": 0,
+          "default": [
+            "0",
+            "0"
+          ]
+        },
+        {
+          "name": "length",
+          "kind": "Float",
+          "offset": 8,
+          "default": "0"
+        },
+        {
+          "name": "score",
+          "kind": "Float",
+          "offset": 12,
+          "default": "0"
+        },
+        {
+          "name": "gesture",
+          "kind": "Enum",
+          "type": "Vision.Gesture",
+          "offset": 16,
+          "default": "None"
+        },
+        {
+          "name": "right",
+          "kind": "Bool",
+          "offset": 20,
+          "default": "false"
+        }
+      ]
+    }
+  ]
+}

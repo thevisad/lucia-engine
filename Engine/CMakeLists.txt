@@ -1246,7 +1246,7 @@ endif()
 # other ECS-ish modules; Editor.exe drops its direct Graph link to avoid
 # duplicate-state across the DLL boundary.
 set(GE_ENGINE_MODULES
-    Logger AssetCore AssetDatabase JobSystem ECS FileWatcher AssetRuntime Audio LanguageModel Database Scripting NativeScripting
+    Logger AssetCore AssetDatabase JobSystem ECS FileWatcher AssetRuntime Audio LanguageModel Vision Database Scripting NativeScripting
     Platform FileSystem FileSystemCore Memory GameEngineRendering RenderServices VolumetricFog HeightFog GPUFogParticles Particles ParticlesAuthoring ParticlesAssets ParticlesSystems ParticlesRendering Animation NumericExpression UI Physics PhysicsECS
     Pathfinding PathfindingECS AI AIECS SpatialGrid SpatialGridECS Terrain PageStreaming TerrainECS TerrainGrass CBTTerrain CBTTerrainECS Ocean Spline SplineGeometry SplineLayout SplineECS SplineRecipes MarkupECS Graph
     GenerationalVector Scheduler SceneLoadTracker Scene SceneBvh MeshPicking Text Input PluginAPI Image
@@ -3361,6 +3361,28 @@ endif()
 			    ge_stage_runtime_dependencies(LanguageModelsScriptApiTests)
 			    add_test(NAME LanguageModelsScriptApiTests COMMAND $<TARGET_FILE:LanguageModelsScriptApiTests>)
 			    set_tests_properties(LanguageModelsScriptApiTests PROPERTIES
+			        WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+			endif()
+
+			# Engine tests: the Vision script API (what a camera shows) through its generated table. The tests that look at
+			# pictures run with LUCIA_TEST_VISION set to a folder of MediaPipe's models and sample pictures, and are skipped
+			# without it.
+			if(TARGET GameEngine.Native AND (GTest_FOUND OR TARGET GTest::gtest))
+			    add_executable(VisionScriptApiTests
+			        Tests/VisionScriptApiTests.cpp
+			        ${CMAKE_SOURCE_DIR}/Tests/EngineShutdownTestEnvironment.cpp
+			        )
+			    target_link_libraries(VisionScriptApiTests PRIVATE Engine GameEngine.Native GTest::gtest GTest::gtest_main)
+			    set_target_properties(VisionScriptApiTests PROPERTIES
+			        CXX_STANDARD 20
+			        CXX_STANDARD_REQUIRED ON
+			        FOLDER "Engine/Tests"
+			    )
+			    ge_set_output_tests(VisionScriptApiTests)
+			    ge_stage_runtime_dependencies(VisionScriptApiTests)
+			    ge_stage_vision_runtime(VisionScriptApiTests)
+			    add_test(NAME VisionScriptApiTests COMMAND $<TARGET_FILE:VisionScriptApiTests>)
+			    set_tests_properties(VisionScriptApiTests PROPERTIES
 			        WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 			endif()
 
