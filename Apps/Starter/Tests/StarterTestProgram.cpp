@@ -10,24 +10,36 @@
 
 namespace {
 
-std::string Variable(const char* name)
+/// A variable as a path: on Windows its letters outside ASCII come through only wide.
+#ifdef _WIN32
+#    define VARIABLE(name) Variable(_wgetenv(L##name))
+#else
+#    define VARIABLE(name) Variable(std::getenv(name))
+#endif
+
+template <typename Char> std::filesystem::path Variable(const Char* value)
 {
-    const char* const value = std::getenv(name);
-    return value != nullptr ? value : "";
+    return value != nullptr ? std::filesystem::path(value) : std::filesystem::path();
+}
+
+std::string Utf8(const std::filesystem::path& path)
+{
+    const std::u8string text = path.u8string();
+    return {text.begin(), text.end()};
 }
 
 } // namespace
 
 int main(int count, char** arguments)
 {
-    const std::filesystem::path install = Variable("GE_STARTER_INSTALL");
-    const std::string version = Variable("GE_STARTER_VERSION");
+    const std::filesystem::path install = VARIABLE("GE_STARTER_INSTALL");
+    const std::string version = Utf8(VARIABLE("GE_STARTER_VERSION"));
     {
         std::ofstream log(install / "started.log", std::ios::app);
         log << version;
         for (int i = 2; i < count; ++i)
             log << ' ' << arguments[i];
-        log << ' ' << Variable("STARTER_TEST") << '\n';
+        log << ' ' << Utf8(VARIABLE("STARTER_TEST")) << '\n';
     }
     const std::string_view what = count > 1 ? arguments[1] : "";
     if (what == "confirm" || what == "confirm-and-crash")
