@@ -528,6 +528,10 @@ if(GLSLC_EXECUTABLE)
         # clear) are plain compute and stay in the generic COMPUTE_SHADERS glob.
         list(REMOVE_ITEM COMPUTE_SHADERS ddgi_trace_hw.comp)
         list(REMOVE_ITEM COMPUTE_SHADERS ddgi_classify.comp)
+        # CORTAO compiles as named variants below (sample count, projection, outputs).
+        list(REMOVE_ITEM COMPUTE_SHADERS cortao_prepass.comp cortao_main.comp cortao_filter.comp)
+        # The ambient-occlusion reference tracer uses GL_EXT_ray_query.
+        list(REMOVE_ITEM COMPUTE_SHADERS ambient_occlusion_reference.comp)
 
     # Compile vertex / fragment / compute shaders. Each produces an .spv file
     # which is accumulated into GE_ALL_SHADER_SPV_OUTPUTS; the single
@@ -686,6 +690,57 @@ if(GLSLC_EXECUTABLE)
         ge_compile_shader(VULKAN13
             OUTPUT ${DDGI_TRACE_HW_COMP_SPV} SOURCE ${DDGI_TRACE_HW_COMP_SRC}
             COMMENT "Compiling compute shader (vulkan1.3): ddgi_trace_hw.comp")
+    endif()
+
+    # CORTAO (ThirdParty/CORTAO): the sample count is a compile-time constant, so
+    # each quality is a package of its own. _ge_cortao_stems collects the packages.
+    set(_ge_cortao_stems "")
+    set(_ge_cortao_perspective -DCORTAO_PERSPECTIVE_PROJECTION=1)
+    set(_ge_cortao_orthographic -DCORTAO_ORTHOGRAPHIC_PROJECTION=1)
+    set(_ge_cortao_raw -DGE_CORTAO_RAW)
+    set(_ge_cortao_packed -DGE_CORTAO_PACKED)
+    set(_ge_cortao_both -DGE_CORTAO_RAW -DGE_CORTAO_PACKED)
+    set(_ge_cortao_bent -DGE_CORTAO_BENT)
+    set(_ge_cortao_flat "")
+    function(ge_add_cortao_variant stem source)
+        ge_compile_shader(
+            OUTPUT ${SHADER_OUTPUT_DIR}/${stem}.comp.spv
+            SOURCE ${GE_AMBIENT_OCCLUSION_SHADER_DIR}/${source}.comp
+            DEFINES -I${CMAKE_SOURCE_DIR}/ThirdParty ${ARGN}
+            COMMENT "Compiling compute shader: ${stem}")
+        set(GE_ALL_SHADER_SPV_OUTPUTS ${GE_ALL_SHADER_SPV_OUTPUTS} PARENT_SCOPE)
+        set(_ge_cortao_stems ${_ge_cortao_stems} ${stem} PARENT_SCOPE)
+    endfunction()
+    foreach(_projection perspective orthographic)
+        ge_add_cortao_variant(cortao_prepass_${_projection} cortao_prepass ${_ge_cortao_${_projection}})
+        foreach(_samples 4 6 8 12 16 24 32)
+            foreach(_normal bent flat)
+                foreach(_output raw packed both)
+                    ge_add_cortao_variant(cortao_main_${_samples}_${_projection}_${_normal}_${_output} cortao_main
+                        -DCORTAO_SAMPLE_COUNT=${_samples} ${_ge_cortao_${_projection}}
+                        ${_ge_cortao_${_normal}} ${_ge_cortao_${_output}})
+                endforeach()
+            endforeach()
+        endforeach()
+    endforeach()
+    foreach(_normal bent flat)
+        foreach(_size small large)
+            set(_defines "")
+            if(_normal STREQUAL "bent")
+                list(APPEND _defines -DCORTAO_FILTER_BENT_NORMAL=1)
+            endif()
+            if(_size STREQUAL "large")
+                list(APPEND _defines -DCORTAO_LARGE_FILTER=1)
+            endif()
+            ge_add_cortao_variant(cortao_filter_${_normal}_${_size} cortao_filter ${_defines})
+        endforeach()
+    endforeach()
+
+    if(BUILD_TESTING AND EXISTS "${CMAKE_SOURCE_DIR}/Engine/Tests/Shaders/ambient_occlusion_reference.comp")
+        ge_compile_shader(VULKAN13
+            OUTPUT ${SHADER_OUTPUT_DIR}/ambient_occlusion_reference.comp.spv
+            SOURCE ${CMAKE_SOURCE_DIR}/Engine/Tests/Shaders/ambient_occlusion_reference.comp
+            COMMENT "Compiling compute shader (vulkan1.3): ambient_occlusion_reference.comp")
     endif()
 
     # ddgi_classify.comp: same dedicated vulkan1.3/spv1.6 treatment (also
@@ -1635,6 +1690,12 @@ if (TARGET CompileShaders AND (TARGET ShaderReflect OR GE_SHADERREFLECT_EXECUTAB
     _ge_add_shaderpkg_compute(depth_copy depth_copy.comp)
     if (BUILD_TESTING)
         _ge_add_shaderpkg_compute(gtao_sectors_probe gtao_sectors_probe.comp)
+    endif()
+    foreach(_stem IN LISTS _ge_cortao_stems)
+        _ge_add_shaderpkg_compute(${_stem} ${_stem}.comp)
+    endforeach()
+    if(BUILD_TESTING)
+        _ge_add_shaderpkg_compute(ambient_occlusion_reference ambient_occlusion_reference.comp)
     endif()
     _ge_add_shaderpkg_compute(gtao_prepare gtao_prepare.comp)
     _ge_add_shaderpkg_compute(gtao_depth_mip gtao_depth_mip.comp)

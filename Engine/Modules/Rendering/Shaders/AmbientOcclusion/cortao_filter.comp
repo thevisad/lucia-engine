@@ -1,0 +1,66 @@
+#version 460
+#extension GL_EXT_control_flow_attributes : enable
+
+// CORTAO's sparse depth and normal aware filter. One thread filters a 2x2 block.
+// Variants: CORTAO_FILTER_BENT_NORMAL, CORTAO_LARGE_FILTER (13 taps, else 5).
+// Output: the rgba16f View.GTAO layout (world bent normal, visibility).
+#define CORTAO_GLSL 1
+#define CORTAO_FILTER_SYMMETRY 1
+#define CORTAO_PERSPECTIVE_PROJECTION 1
+#include "CORTAO/CORTAOFilterPass.h"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D uDepth;
+layout(set = 0, binding = 1) uniform sampler2D uPacked;
+layout(set = 0, binding = 2) uniform usampler2D uAOPacked;
+layout(set = 0, binding = 3, rgba16f) uniform writeonly image2D uAOOut;
+#include "AmbientOcclusion/cortao_common.glsl"
+
+cortao_uint4 cortao_gatherPackedData(cortao_float2 uv, cortao_int2 offset)
+{
+    return floatBitsToUint(textureGather(uPacked, uv + vec2(offset) / vec2(textureSize(uPacked, 0))));
+}
+
+#if CORTAO_FILTER_BENT_NORMAL
+cortao_half4x4 cortao_gatherSSAO(cortao_float2 uv, cortao_int2 offset)
+{
+    uvec4 ao = textureGather(uAOPacked, uv + vec2(offset) / vec2(textureSize(uPacked, 0)));
+    return mat4(unpackSnorm4x8(ao.x), unpackSnorm4x8(ao.y), unpackSnorm4x8(ao.z), unpackSnorm4x8(ao.w));
+}
+
+void cortao_writeFilterOutput(cortao_int2 pix, cortao_half4 ssao)
+{
+    vec3 world = transpose(mat3(ge_view)) * GE_CortaoFlipView(ssao.yzw);
+    imageStore(uAOOut, pix, vec4(dot(world, world) > 1e-8 ? normalize(world) : vec3(0.0), clamp(ssao.x, 0.0, 1.0)));
+}
+#else
+cortao_half4 cortao_gatherSSAO(cortao_float2 uv, cortao_int2 offset)
+{
+    uvec4 ao = textureGather(uAOPacked, uv + vec2(offset) / vec2(textureSize(uPacked, 0)));
+    return vec4(unpackSnorm4x8(ao.x).x, unpackSnorm4x8(ao.y).x, unpackSnorm4x8(ao.z).x, unpackSnorm4x8(ao.w).x);
+}
+
+void cortao_writeFilterOutput(cortao_int2 pix, cortao_half ssao)
+{
+    imageStore(uAOOut, pix, vec4(0.0, 0.0, 0.0, clamp(ssao, 0.0, 1.0)));
+}
+#endif
+
+void main()
+{
+    ivec2 size = textureSize(uDepth, 0);
+    // CORTAO writes no sky pixel.
+    ivec2 block = ivec2(gl_GlobalInvocationID.xy) * 2;
+    for (int i = 0; i < 4; ++i)
+    {
+        ivec2 pix = block + ivec2(i & 1, i >> 1);
+        if (all(lessThan(pix, size)) && texelFetch(uDepth, pix, 0).r <= 0.0)
+            imageStore(uAOOut, pix, vec4(0.0, 0.0, 0.0, 1.0));
+    }
+    CORTAOFilterPassParameters params;
+    params.packedResolution = GE_CortaoPackedResolution(size);
+    params.depthSensitivity = 512.0;
+    params.normalSensitivity = 128.0;
+    params._padding0 = 0u;
+    cortao_filterPass(gl_GlobalInvocationID.xy, params);
+}

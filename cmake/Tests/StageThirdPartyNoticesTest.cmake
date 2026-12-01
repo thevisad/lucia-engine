@@ -56,6 +56,7 @@ expect_copy("${SOURCE}/ThirdParty/SpeedballGi/LICENSE.md" "${_out}/Speedball-GI/
 expect_copy("${SOURCE}/Engine/Source/ThirdParty/miniz/LICENSE" "${_out}/miniz/LICENSE")
 expect_copy("${SOURCE}/Engine/Modules/VolumetricClouds/ThirdParty/SebLague-Clouds/LICENSE"
             "${_out}/SebLague-Clouds/LICENSE")
+expect_copy("${SOURCE}/ThirdParty/CORTAO/LICENSE.txt" "${_out}/CORTAO/LICENSE.txt")
 expect_copy("${SOURCE}/ThirdParty/GTAO/LICENSE.txt" "${_out}/GTAO/LICENSE.txt")
 expect_copy("${SOURCE}/ThirdParty/fdlibm/LICENSE.txt" "${_out}/fdlibm/LICENSE.txt")
 expect_copy("${SOURCE}/Packages/film-simulation/LICENSE.txt"

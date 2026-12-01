@@ -402,6 +402,7 @@ add_library(RenderServices OBJECT
 	Source/Engine/Rendering/RenderServicesDepthShadowPasses.cpp
 	Source/Engine/Rendering/SceneAccelerationStructureService.cpp
 	Source/Engine/Rendering/RTShadowMaskService.cpp
+	Source/Engine/Rendering/AmbientOcclusion/CortaoTables.cpp
 	Source/Engine/Rendering/ScreenSpaceShadows/ScreenSpaceShadowDispatch.cpp
 	Source/Engine/Rendering/ScreenSpaceShadows/ScreenSpaceShadowPasses.cpp
 	Source/Engine/Rendering/ScreenSpaceShadows/ScreenSpaceShadowWorldPass.cpp
@@ -2005,6 +2006,29 @@ if(GTest_FOUND OR TARGET GTest::gtest)
     # Loads "Shaders/<kernel>.shaderpkg"; the edge resolves at generate time.
     add_dependencies(GtaoTests CompileShaderPkgs)
     add_test(NAME GtaoTests COMMAND $<TARGET_FILE:GtaoTests>)
+
+    add_executable(CortaoTests
+        Tests/CortaoTests.cpp
+        Tests/EngineTestShaderSetup.cpp)
+    target_link_libraries(CortaoTests PRIVATE Engine GTest::gtest GTest::gtest_main)
+    target_compile_definitions(CortaoTests PRIVATE ENGINE_TEST_BUILD_DIR="${CMAKE_BINARY_DIR}" GE_RENDERER_REPO_ROOT="${PROJECT_SOURCE_DIR}")
+    set_target_properties(CortaoTests PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON FOLDER "Engine/Tests")
+    ge_set_output_tests(CortaoTests)
+    ge_stage_runtime_dependencies(CortaoTests)
+    add_dependencies(CortaoTests CompileShaderPkgs)
+    add_test(NAME CortaoTests COMMAND $<TARGET_FILE:CortaoTests>)
+
+    # The ambient occlusion benchmark: a tool, not a test (Tools/Benchmarks/AmbientOcclusion).
+    add_executable(AmbientOcclusionBench
+        Tests/AmbientOcclusionBench.cpp
+        Tests/EngineTestShaderSetup.cpp)
+    target_link_libraries(AmbientOcclusionBench PRIVATE Engine)
+    target_include_directories(AmbientOcclusionBench PRIVATE ${CMAKE_SOURCE_DIR}/Tests)
+    target_compile_definitions(AmbientOcclusionBench PRIVATE ENGINE_TEST_BUILD_DIR="${CMAKE_BINARY_DIR}")
+    set_target_properties(AmbientOcclusionBench PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON FOLDER "Engine/Tests")
+    ge_set_output_tests(AmbientOcclusionBench)
+    ge_stage_runtime_dependencies(AmbientOcclusionBench)
+    add_dependencies(AmbientOcclusionBench CompileShaderPkgs)
 
     add_executable(EngineCompileServerUtilTests
         Tests/CompileServerUtilTests.cpp

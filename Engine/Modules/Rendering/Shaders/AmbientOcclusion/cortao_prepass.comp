@@ -1,0 +1,78 @@
+#version 460
+#extension GL_EXT_control_flow_attributes : enable
+
+// CORTAO prepass: linear depth with a packed low-precision normal, and its mips,
+// in one dispatch. The temporal and denoise passes read GTAO's guide, which at
+// full resolution is the raw depth with footprint index zero.
+#define CORTAO_GLSL 1
+#include "CORTAO/CORTAOPrepass.h"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D uDepth;
+layout(set = 0, binding = 1, rg32f) uniform writeonly image2D uGuide;
+layout(set = 0, binding = 8, r32f) uniform writeonly image2D uPacked0;
+layout(set = 0, binding = 9, r32f) uniform writeonly image2D uPacked1;
+layout(set = 0, binding = 10, r32f) uniform writeonly image2D uPacked2;
+layout(set = 0, binding = 11, r32f) uniform writeonly image2D uPacked3;
+layout(set = 0, binding = 12, r32f) uniform writeonly image2D uPacked4;
+layout(set = 0, binding = 13, r32f) uniform writeonly image2D uPacked5;
+layout(set = 0, binding = 14, r32f) uniform writeonly image2D uPacked6;
+layout(set = 0, binding = 15, r32f) uniform writeonly image2D uPacked7;
+#include "AmbientOcclusion/cortao_common.glsl"
+
+layout(push_constant) uniform PC
+{
+    uint randomSeed;
+    uint mipCount;
+} pc;
+
+cortao_float cortao_loadDepth(cortao_int2 pix)
+{
+    float raw = texelFetch(uDepth, pix, 0).r;
+#if CORTAO_PERSPECTIVE_PROJECTION
+    return raw;
+#else
+    // CORTAO tests the sky against the wrong end of an orthographic range, so it
+    // gets a depth that is already linear (scale 1, offset 0) with sky at zero.
+    return raw > 0.0 ? GE_LinearizeDepth(raw) : 0.0;
+#endif
+}
+
+cortao_float3 cortao_loadNormal(cortao_int2 pix) { return GE_CortaoNormal(uDepth, pix); }
+
+void cortao_writePackedData(cortao_int2 pix, cortao_int mip, cortao_uint data)
+{
+    vec4 value = vec4(uintBitsToFloat(data), 0.0, 0.0, 0.0);
+    switch (mip)
+    {
+    case 0: imageStore(uPacked0, pix, value); break;
+    case 1: imageStore(uPacked1, pix, value); break;
+    case 2: imageStore(uPacked2, pix, value); break;
+    case 3: imageStore(uPacked3, pix, value); break;
+    case 4: imageStore(uPacked4, pix, value); break;
+    case 5: imageStore(uPacked5, pix, value); break;
+    case 6: imageStore(uPacked6, pix, value); break;
+    default: imageStore(uPacked7, pix, value); break;
+    }
+}
+
+void main()
+{
+    ivec2 size = textureSize(uDepth, 0);
+    ivec2 pix = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(pix, size))) return;
+    imageStore(uGuide, pix, vec4(texelFetch(uDepth, pix, 0).r, 0.0, 0.0, 0.0));
+
+    CORTAOPrepassParameters params;
+    params.packedResolution = GE_CortaoPackedResolution(size);
+#if CORTAO_PERSPECTIVE_PROJECTION
+    params.depthScale = 1.0 / ge_proj[3][2];
+    params.depthOffset = -ge_proj[2][2] / ge_proj[3][2];
+#else
+    params.depthScale = 1.0;
+    params.depthOffset = 0.0;
+#endif
+    params.randomSeed = pc.randomSeed;
+    params.mipCount = pc.mipCount;
+    cortao_prepass(gl_GlobalInvocationID.xy, params);
+}

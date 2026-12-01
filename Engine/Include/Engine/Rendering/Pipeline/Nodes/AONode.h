@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Engine/Rendering/AmbientOcclusion/CortaoSettings.h"
 #include "Engine/Rendering/AmbientOcclusion/GtaoHistory.h"
 #include "Engine/Rendering/AmbientOcclusion/GtaoQuality.h"
 #include "Engine/Rendering/Pipeline/PipelineResourceNames.h"
@@ -21,9 +22,13 @@ namespace GameEngine::Engine::Renderer::Pipeline::Nodes
 // Publishes rgba16f View.GTAO (world bent normal in rgb, visibility in a).
 // JSON: {"type":"AmbientOcclusion", "quality":"medium", "temporal":true,
 //        "output":"View.GTAO"}. Quality: medium (half), high/ultra (full).
+// "method":"cortao" replaces the GTAO sweep by CORTAO (ThirdParty/CORTAO) at full
+// resolution: "samples" (4, 6, 8, 12, 16, 24, 32), "bentNormals", "screenRadius" and
+// "filter" (none, small, large, engine: the GTAO denoiser). The default is "gtao".
 class AONode final : public IRenderPipelineNode
 {
   public:
+    ~AONode() override;
     const char* GetTypeName() const override { return "AmbientOcclusion"; }
     bool Initialize(std::string nodeId, std::string nodeJson, std::string* outError) override;
     void Declare(RenderPipelineInstance& instance, const PipelineDeclareContext& ctx) override;
@@ -31,6 +36,7 @@ class AONode final : public IRenderPipelineNode
 
   private:
     void LoadShaders(Rendering::IDevice* device);
+    bool CreateCortaoTables(Rendering::IDevice* device);
 
     enum Stage : size_t
     {
@@ -40,8 +46,15 @@ class AONode final : public IRenderPipelineNode
         Blur,
         Upsample,
         Temporal,
+        CortaoPrepassPerspective,
+        CortaoPrepassOrthographic,
+        CortaoMainPerspective,
+        CortaoMainOrthographic,
+        CortaoSpatialFilter,
         StageCount
     };
+    bool UsesStage(Stage stage) const;
+    std::string ShaderPath(Stage stage) const;
     struct Shader
     {
         Rendering::ComputePipelineId Pipeline{};
@@ -77,10 +90,20 @@ class AONode final : public IRenderPipelineNode
     std::string m_Id;
     std::string m_OutputKey = Names::View::GTAO;
     GtaoQuality m_Quality = GtaoQuality::Medium;
+    AmbientOcclusionMethod m_Method = AmbientOcclusionMethod::Gtao;
+    CortaoSettings m_Cortao;
+    uint32_t m_SweepSteps = kGtaoSweepSteps;
+    uint32_t m_SweepDirections = 0;
     bool m_Temporal = true;
     bool m_LoadAttempted = false;
     std::array<Shader, StageCount> m_Shaders{};
     std::unordered_map<uint32_t, ViewState> m_Views;
     Rendering::SamplerHandle m_Sampler{};
+    // Zero outside the view: CORTAO's "no surface".
+    Rendering::SamplerHandle m_BorderSampler{};
+    Rendering::IDevice* m_Device = nullptr;
+    Rendering::TextureHandle m_OccluderTable{};
+    Rendering::BufferHandle m_BentNormalTable{};
+    size_t m_BentNormalTableBytes = 0;
 };
 } // namespace GameEngine::Engine::Renderer::Pipeline::Nodes

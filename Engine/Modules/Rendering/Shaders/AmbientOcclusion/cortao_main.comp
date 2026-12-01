@@ -1,0 +1,116 @@
+#version 460
+#extension GL_EXT_control_flow_attributes : enable
+
+// CORTAO main pass. The build makes one variant for each combination of
+//   CORTAO_SAMPLE_COUNT               4, 6, 8, 12, 16, 24, 32
+//   CORTAO_PERSPECTIVE_PROJECTION     or CORTAO_ORTHOGRAPHIC_PROJECTION
+//   GE_CORTAO_BENT                    writes the world bent normal; else the zero sentinel
+//   GE_CORTAO_PACKED                  writes the packed input of cortao_filter.comp
+//   GE_CORTAO_RAW                     writes rgba16f: rgb bent normal, a visibility
+// Sky is written here: CORTAO returns before its output callback, and the targets
+// are recycled textures.
+#define CORTAO_GLSL 1
+#define CORTAO_RAY_COUNT 16
+#define CORTAO_OCCLUDER_LOOKUP_TABLE 1
+#define CORTAO_BENT_NORMAL_LOOKUP_TABLE 1
+#include "CORTAO/CORTAOMainPass.h"
+
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(set = 0, binding = 0) uniform sampler2D uDepth;
+layout(set = 0, binding = 1) uniform sampler2D uPacked;
+layout(set = 0, binding = 2) uniform usampler3D uOccluderTable;
+layout(set = 0, binding = 3, std430) readonly buffer BentNormalTable { uint uBentNormals[]; };
+#ifdef GE_CORTAO_RAW
+layout(set = 0, binding = 4, rgba16f) uniform writeonly image2D uAO;
+#endif
+#ifdef GE_CORTAO_PACKED
+layout(set = 0, binding = 5, r32ui) uniform writeonly uimage2D uAOPacked;
+#endif
+#include "AmbientOcclusion/cortao_common.glsl"
+
+layout(push_constant) uniform PC
+{
+    float aoIntensity;
+    float aoRadius;
+    float screenRadius;
+    uint randomSeed;
+} pc;
+
+cortao_half3 cortao_loadNormal(cortao_int2 pix) { return GE_CortaoNormal(uDepth, pix); }
+
+cortao_uint cortao_samplePackedData(cortao_float2 uv, cortao_float mip)
+{
+    return floatBitsToUint(textureLod(uPacked, uv, mip).r);
+}
+
+cortao_uint cortao_sampleOccluderLookupTable(cortao_float3 uvw) { return textureLod(uOccluderTable, uvw, 0.0).r; }
+
+cortao_half3 cortao_loadBentNormalLookupTable(cortao_uint rayBits)
+{
+    vec2 n = unpackSnorm4x8(uBentNormals[rayBits >> 1u] >> ((rayBits & 1u) * 16u)).xy;
+    return vec3(n, sqrt(max(0.0, 1.0 - dot(n, n))));
+}
+
+void GE_CortaoStore(ivec2 pix, float visibility, vec3 bentView)
+{
+#ifdef GE_CORTAO_PACKED
+    imageStore(uAOPacked, pix, uvec4(packSnorm4x8(vec4(visibility, bentView)), 0u, 0u, 0u));
+#endif
+#ifdef GE_CORTAO_RAW
+    vec3 world = dot(bentView, bentView) > 0.0
+                     ? normalize(transpose(mat3(ge_view)) * GE_CortaoFlipView(bentView))
+                     : vec3(0.0);
+    imageStore(uAO, pix, vec4(world, visibility));
+#endif
+}
+
+void cortao_writeResult(cortao_int2 pix, cortao_half occlusion, cortao_half3 bentNormal,
+                        cortao_half3x3 tangentSpaceTransform, cortao_uint rayBits)
+{
+#ifndef GE_CORTAO_BENT
+    bentNormal = vec3(0.0);
+#endif
+    GE_CortaoStore(pix, pow(occlusion, pc.aoIntensity), bentNormal);
+}
+
+// Orders the threads of a group along a Z curve, so neighbors share cache lines.
+uvec2 GE_CortaoDeinterleave(uint index)
+{
+    uvec2 p = uvec2(index, index >> 1u) & 0x5555u;
+    p = (p ^ (p >> 1u)) & 0x3333u;
+    p = (p ^ (p >> 2u)) & 0x0f0fu;
+    return (p ^ (p >> 4u)) & 0x00ffu;
+}
+
+void main()
+{
+    ivec2 size = textureSize(uDepth, 0);
+    uvec2 pix = gl_WorkGroupID.xy * gl_WorkGroupSize.xy + GE_CortaoDeinterleave(gl_LocalInvocationIndex);
+    if (any(greaterThanEqual(ivec2(pix), size))) return;
+    if (texelFetch(uDepth, ivec2(pix), 0).r <= 0.0 || pc.aoRadius <= 0.0)
+    {
+        GE_CortaoStore(ivec2(pix), 1.0, vec3(0.0));
+        return;
+    }
+
+    CORTAOMainPassParameters params;
+    vec4 projection = GE_CortaoProjectionParams();
+    vec4 unproject = GE_CortaoUnprojectParams();
+    params.packedResolution = GE_CortaoPackedResolution(size);
+    params.randomSeed = pc.randomSeed;
+    params.normalBias = 0.5 * unproject.x / float(size.x) * sqrt(2.0);
+    params.radius = pc.aoRadius;
+    params.unprojectParams = unproject;
+    params.projectionParams = projection;
+    float maxCircle = -unproject.y * pc.screenRadius; // 2 * invProj[1][1] * ratio
+    params.maxApparentCircleRadiusCoefficient = maxCircle / sqrt(maxCircle * maxCircle + 1.0);
+    params.mipBias = log2(-projection.y * float(size.y)) - 4.0;
+#if CORTAO_ORTHOGRAPHIC_PROJECTION
+    // CORTAO's orthographic path leaves the radius out of its mip selection.
+    params.mipBias += log2(pc.aoRadius);
+#endif
+    params.inverseMaxSlopeCompensation = 1.0 / 4.0;
+    params.backfaceThreshold = 0.5;
+    params.backfaceBoost = 0.0;
+    cortao_mainPass(pix, params);
+}

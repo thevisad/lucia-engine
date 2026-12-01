@@ -1,5 +1,6 @@
 #include "Engine/Rendering/Pipeline/Nodes/AONode.h"
 
+#include "Engine/Rendering/AmbientOcclusion/CortaoTables.h"
 #include "Engine/Rendering/Pipeline/Nodes/PipelineNodeUtils.h"
 #include "Engine/Rendering/Pipeline/RenderPipeline.h"
 #include "Engine/Rendering/PostProcessSettings.h"
@@ -10,6 +11,7 @@
 #include "Rendering/Core/Pipeline/PipelineTypes.h"
 #include "Rendering/Materials/MaterialHelper.h"
 #include "Rendering/ShaderCache/ShaderPackageIO.h"
+#include "Rendering/Utils/TextureUploadHelpers.h"
 
 #include <algorithm>
 #include <array>
@@ -38,10 +40,15 @@ struct Binding
     RenderGraph::RGTexture Texture;
     Access Usage;
     uint32_t Mip = ~0u;
+    bool Border = false;
 };
-// The temporal pass binds the most: current, raw sweep, guide, depth, history,
-// history surface and the two outputs.
-constexpr size_t kMaxBindings = 8;
+// The CORTAO prepass binds the most: depth, guide and eight mips.
+constexpr size_t kMaxBindings = 10;
+constexpr uint32_t kCortaoMaxMips = 8;
+// Threads for each axis of a workgroup, and pixels for each axis of a filter thread.
+constexpr uint32_t kGtaoGroup = 8;
+constexpr uint32_t kCortaoMainGroup = 16;
+constexpr uint32_t kCortaoFilterGroup = 16;
 struct PassBindings
 {
     std::array<Binding, kMaxBindings> Items{};
@@ -89,6 +96,26 @@ bool AONode::Initialize(std::string nodeId, std::string nodeJson, std::string* o
         const auto j = nlohmann::json::parse(nodeJson);
         m_OutputKey = j.value("output", std::string(Names::View::GTAO));
         m_Temporal = j.value("temporal", true);
+        if (!ParseAmbientOcclusionMethod(j.value("method", std::string("gtao")), m_Method))
+        {
+            if (outError)
+                *outError = "AmbientOcclusion method must be gtao or cortao";
+            return false;
+        }
+        // For the benchmark only: GTAO's tap count and slice directions (0 = the preset's).
+        m_SweepSteps = j.value("steps", kGtaoSweepSteps);
+        m_SweepDirections = j.value("directions", 0u);
+        m_Cortao.Samples = j.value("samples", m_Cortao.Samples);
+        m_Cortao.BentNormals = j.value("bentNormals", m_Cortao.BentNormals);
+        m_Cortao.ScreenRadius = j.value("screenRadius", m_Cortao.ScreenRadius);
+        if (std::find(kCortaoSampleCounts.begin(), kCortaoSampleCounts.end(), m_Cortao.Samples) ==
+                kCortaoSampleCounts.end() ||
+            !ParseCortaoFilter(j.value("filter", std::string("large")), m_Cortao.Filter))
+        {
+            if (outError)
+                *outError = "CORTAO samples must be 4, 6, 8, 12, 16, 24 or 32 and filter none, small, large or engine";
+            return false;
+        }
         if (!ParseGtaoQuality(j.value("quality", std::string("medium")), m_Quality))
         {
             if (outError)
@@ -103,6 +130,86 @@ bool AONode::Initialize(std::string nodeId, std::string nodeJson, std::string* o
         return false;
     }
     return true;
+}
+
+AONode::~AONode()
+{
+    if (!m_Device)
+        return;
+    if (m_OccluderTable.IsValid())
+        m_Device->DestroyTexture(m_OccluderTable);
+    if (m_BentNormalTable.IsValid())
+        m_Device->DestroyBuffer(m_BentNormalTable);
+}
+
+bool AONode::UsesStage(Stage stage) const
+{
+    const bool cortao = m_Method == AmbientOcclusionMethod::Cortao;
+    switch (stage)
+    {
+    case Prepare:
+    case DepthMip:
+    case Sweep:
+        return !cortao;
+    case Blur:
+        return !cortao || m_Cortao.Filter == CortaoFilter::Engine;
+    case Upsample:
+        return !cortao && GetGtaoQualitySettings(m_Quality).ResolutionDivisor != 1;
+    case Temporal:
+        return m_Temporal;
+    case CortaoPrepassPerspective:
+    case CortaoPrepassOrthographic:
+    case CortaoMainPerspective:
+    case CortaoMainOrthographic:
+        return cortao;
+    case CortaoSpatialFilter:
+        return cortao && (m_Cortao.Filter == CortaoFilter::Small || m_Cortao.Filter == CortaoFilter::Large);
+    case StageCount:
+        break;
+    }
+    return false;
+}
+
+std::string AONode::ShaderPath(Stage stage) const
+{
+    const char* normal = m_Cortao.BentNormals ? "bent" : "flat";
+    auto main = [&](const char* projection)
+    {
+        // Only the temporal pass reads the raw result beside CORTAO's own filter.
+        const char* output = !UsesStage(CortaoSpatialFilter) ? "raw" : m_Temporal ? "both"
+                                                                                  : "packed";
+        return "Shaders/cortao_main_" + std::to_string(m_Cortao.Samples) + "_" + projection + "_" + normal + "_" +
+               output + ".shaderpkg";
+    };
+    switch (stage)
+    {
+    case Prepare:
+        return "Shaders/gtao_prepare.shaderpkg";
+    case DepthMip:
+        return "Shaders/gtao_depth_mip.shaderpkg";
+    case Sweep:
+        return "Shaders/gtao.shaderpkg";
+    case Blur:
+        return "Shaders/gtao_blur.shaderpkg";
+    case Upsample:
+        return "Shaders/gtao_upsample.shaderpkg";
+    case Temporal:
+        return "Shaders/gtao_temporal.shaderpkg";
+    case CortaoPrepassPerspective:
+        return "Shaders/cortao_prepass_perspective.shaderpkg";
+    case CortaoPrepassOrthographic:
+        return "Shaders/cortao_prepass_orthographic.shaderpkg";
+    case CortaoMainPerspective:
+        return main("perspective");
+    case CortaoMainOrthographic:
+        return main("orthographic");
+    case CortaoSpatialFilter:
+        return std::string("Shaders/cortao_filter_") + normal +
+               (m_Cortao.Filter == CortaoFilter::Large ? "_large" : "_small") + ".shaderpkg";
+    case StageCount:
+        break;
+    }
+    return {};
 }
 
 void AONode::Declare(RenderPipelineInstance& instance, const PipelineDeclareContext&)
@@ -127,16 +234,19 @@ AONode::ViewState& AONode::ViewStateFor(uint32_t viewId)
 
 void AONode::DeclareForView(ViewDeclare& d)
 {
-    const auto quality = GetGtaoQualitySettings(m_Quality);
+    auto quality = GetGtaoQualitySettings(m_Quality);
+    const bool cortao = m_Method == AmbientOcclusionMethod::Cortao;
+    if (cortao)
+        quality.ResolutionDivisor = 1;
     if (!m_Sampler.IsValid())
         return;
     for (size_t i = 0; i < StageCount; ++i)
     {
-        if ((i == Temporal && !m_Temporal) || (i == Upsample && quality.ResolutionDivisor == 1))
-            continue;
-        if (!m_Shaders[i].Pipeline.IsValid())
+        if (UsesStage(static_cast<Stage>(i)) && !m_Shaders[i].Pipeline.IsValid())
             return;
     }
+    if (cortao && (!m_BorderSampler.IsValid() || !m_OccluderTable.IsValid() || !m_BentNormalTable.IsValid()))
+        return;
     const auto settings = d.Services.GetEffectivePostProcessSettings(d.View.id, d.View.worldId);
     const uint32_t viewId = static_cast<uint32_t>(d.View.id);
     ViewState& view = ViewStateFor(viewId);
@@ -164,7 +274,8 @@ void AONode::DeclareForView(ViewDeclare& d)
     const uint32_t aoW = (w + quality.ResolutionDivisor - 1) / quality.ResolutionDivisor;
     const uint32_t aoH = (h + quality.ResolutionDivisor - 1) / quality.ResolutionDivisor;
     uint32_t levels = 1;
-    for (uint32_t extent = std::max(w, h); extent > 1 && levels <= quality.MaxDepthMip; extent >>= 1)
+    const uint32_t lastMip = cortao ? kCortaoMaxMips - 1 : quality.MaxDepthMip;
+    for (uint32_t extent = std::max(w, h); extent > 1 && levels <= lastMip; extent >>= 1)
         ++levels;
     auto desc = [](uint32_t width, uint32_t height, TextureFormat format)
     {
@@ -183,15 +294,25 @@ void AONode::DeclareForView(ViewDeclare& d)
     const auto guide = d.Frame.CreateTexture("GTAO.Guide", desc(aoW, aoH, TextureFormat::R32G32_FLOAT));
     const auto aoDesc = desc(aoW, aoH, TextureFormat::R16G16B16A16_FLOAT);
     const auto fullDesc = desc(w, h, TextureFormat::R16G16B16A16_FLOAT);
-    const auto rawAO = d.Frame.CreateTexture("GTAO.Raw", aoDesc);
+    const bool ownFilter = UsesStage(CortaoSpatialFilter);
+    const bool spatiallyFiltered = !cortao || m_Cortao.Filter != CortaoFilter::None;
+    const bool writesRaw = !cortao || !ownFilter || m_Temporal;
+    const auto packedAO = ownFilter ? d.Frame.CreateTexture("CORTAO.Packed", desc(aoW, aoH, TextureFormat::R32_UINT))
+                                    : RenderGraph::RGTexture{};
     // Half-res AO keeps its temporal history half-res too; only the final
     // upsample allocates a full-res output. Full-res temporal publishes history.
     const bool needsSpatialOutput = quality.ResolutionDivisor == 2 || !m_Temporal;
     const auto spatial = needsSpatialOutput ? d.Frame.ImportPersistentTexture(view.OutputPool.c_str(), fullDesc)
                                             : RenderGraph::RGTexture{};
-    const auto denoised = m_Temporal || quality.ResolutionDivisor == 2 ? d.Frame.CreateTexture("GTAO.Denoised", aoDesc) : spatial;
-    if (!depthMips.IsValid() || !guide.IsValid() || !rawAO.IsValid() || !denoised.IsValid() ||
-        (needsSpatialOutput && !spatial.IsValid()))
+    // Without a spatial filter the raw result is the denoised one.
+    const auto rawAO = !writesRaw ? RenderGraph::RGTexture{}
+                       : !spatiallyFiltered && !m_Temporal ? spatial
+                                                   : d.Frame.CreateTexture("GTAO.Raw", aoDesc);
+    const auto denoised = !spatiallyFiltered ? rawAO
+                          : m_Temporal || quality.ResolutionDivisor == 2 ? d.Frame.CreateTexture("GTAO.Denoised", aoDesc)
+                                                                         : spatial;
+    if (!depthMips.IsValid() || !guide.IsValid() || (writesRaw && !rawAO.IsValid()) || !denoised.IsValid() ||
+        (ownFilter && !packedAO.IsValid()) || (needsSpatialOutput && !spatial.IsValid()))
         return;
 
     const uint64_t frame = d.Frame.FrameIndex();
@@ -224,7 +345,7 @@ void AONode::DeclareForView(ViewDeclare& d)
 
     view.ChainValid = true;
     auto addPass = [&](Stage stage, const char* name, PassBindings bindings, uint32_t width, uint32_t height,
-                       bool commitsHistory = false)
+                       bool commitsHistory = false, uint32_t group = kGtaoGroup)
     {
         d.Frame.AddComputePass(d.PassName(name).c_str(), PassPhase::kDefault, [&](RenderGraph::RGPassBuilder& p)
                                {
@@ -236,7 +357,7 @@ void AONode::DeclareForView(ViewDeclare& d)
                     if (b.Mip != ~0u) { range.BaseMip = b.Mip; range.MipCount = 1; }
                     if (b.Usage == Access::StorageWrite) p.Write(b.Texture, RenderGraph::RGTextureWrite::Storage, range);
                     else p.Read(b.Texture, b.Usage == Access::Sampled ? RenderGraph::RGTextureRead::Sampled : RenderGraph::RGTextureRead::Storage, range);
-                } }, [this, stage, bindings, viewParams, width, height, quality, settings, frame, historyValid, commitsHistory, viewId](RenderGraph::RGContext& ctx)
+                } }, [this, stage, bindings, viewParams, width, height, quality, settings, frame, historyValid, commitsHistory, viewId, group, levels](RenderGraph::RGContext& ctx)
                                {
                 ViewState& view = ViewStateFor(viewId);
                 if (!view.ChainValid) return;
@@ -256,6 +377,8 @@ void AONode::DeclareForView(ViewDeclare& d)
                 if (!ds.IsValid()) return;
                 NamedDescriptorWriter wd(dev, ds, *shader.Meta, 0);
                 if (wd.Has("ViewParams")) wd.AddUniformBuffer("ViewParams", viewParams.Buffer, viewParams.Offset, viewParams.Size);
+                if (wd.Has("uOccluderTable")) wd.AddCombinedImageSampler("uOccluderTable", m_OccluderTable, m_Sampler);
+                if (wd.Has("BentNormalTable")) wd.AddStorageBuffer("BentNormalTable", m_BentNormalTable, 0, m_BentNormalTableBytes);
                 for (size_t i = 0; i < bindings.Count; ++i)
                 {
                     const auto& b = bindings.Items[i];
@@ -263,7 +386,7 @@ void AONode::DeclareForView(ViewDeclare& d)
                     {
                         const auto texture = ctx.GetTexture(b.Texture);
                         if (!texture.IsValid()) return;
-                        wd.AddCombinedImageSampler(b.Name, texture, m_Sampler);
+                        wd.AddCombinedImageSampler(b.Name, texture, b.Border ? m_BorderSampler : m_Sampler);
                     }
                     else
                     {
@@ -292,31 +415,60 @@ void AONode::DeclareForView(ViewDeclare& d)
                     if (!pcw.IsValid()) return;
                     for (const auto& member : shader.Meta->PushConstants[0].Block.Members)
                     {
-                        if (member.Name == "directions") pcw.Add(member.Name, quality.Directions);
-                        else if (member.Name == "steps") pcw.Add(member.Name, kGtaoSweepSteps);
+                        if (member.Name == "directions") pcw.Add(member.Name, m_SweepDirections != 0 ? m_SweepDirections : quality.Directions);
+                        else if (member.Name == "steps") pcw.Add(member.Name, m_SweepSteps);
                         else if (member.Name == "noiseFrame") pcw.Add(member.Name, m_Temporal ? static_cast<uint32_t>(frame & 7u) : 0u);
                         else if (member.Name == "historyValid") pcw.Add(member.Name, historyValid ? 1u : 0u);
                         else if (member.Name == "frameIndex") pcw.Add(member.Name, static_cast<uint32_t>(frame));
+                        else if (member.Name == "randomSeed") pcw.Add(member.Name, CortaoRandomSeed(frame, m_Temporal));
+                        else if (member.Name == "mipCount") pcw.Add(member.Name, levels);
+                        else if (member.Name == "screenRadius") pcw.Add(member.Name, m_Cortao.ScreenRadius);
                         else if (!settings.TryWriteField(member.Name, pcw)) return;
                     }
                     pcw.Flush(cl);
                 }
                 cl->BindDescriptorSet(0, ds, pipe);
-                cl->Dispatch((width + 7) / 8, (height + 7) / 8, 1);
+                cl->Dispatch((width + group - 1) / group, (height + group - 1) / group, 1);
                 view.ChainValid = true;
                 if (commitsHistory) view.Committed = view.Pending; });
     };
-    addPass(Prepare, "GTAOPrepare", {{"uDepth", depth, Access::Sampled}, {"uGuide", guide, Access::StorageWrite}, {"uDepthOut", depthMips, Access::StorageWrite, 0}}, w, h);
-    static_assert(GetGtaoQualitySettings(GtaoQuality::Medium).MaxDepthMip <= std::size(kDepthMipPassNames) &&
-                      GetGtaoQualitySettings(GtaoQuality::High).MaxDepthMip <= std::size(kDepthMipPassNames) &&
-                      GetGtaoQualitySettings(GtaoQuality::Ultra).MaxDepthMip <= std::size(kDepthMipPassNames),
-                  "one pass name literal per producible depth mip");
-    for (uint32_t mip = 1; mip < levels; ++mip)
-        addPass(DepthMip, kDepthMipPassNames[mip - 1],
-                {{"uDepthIn", depthMips, Access::StorageRead, mip - 1}, {"uDepthOut", depthMips, Access::StorageWrite, mip}},
-                std::max(1u, w >> mip), std::max(1u, h >> mip));
-    addPass(Sweep, "GTAO", {{"uDepth", depth, Access::Sampled}, {"uGuide", guide, Access::Sampled}, {"uDepthMips", depthMips, Access::Sampled}, {"uAO", rawAO, Access::StorageWrite}}, aoW, aoH);
-    addPass(Blur, "GTAOBlur", {{"uAOIn", rawAO, Access::Sampled}, {"uDepth", depth, Access::Sampled}, {"uGuide", guide, Access::Sampled}, {"uAOOut", denoised, Access::StorageWrite}}, aoW, aoH);
+    if (cortao)
+    {
+        const auto* camera = d.Services.Views().FindCameraData(d.View.cameraId);
+        if (!camera)
+            return;
+        const bool orthographic = camera->proj[3][3] > 0.5f;
+        PassBindings prepass{{"uDepth", depth, Access::Sampled}, {"uGuide", guide, Access::StorageWrite}};
+        // A view too small for eight mips binds its last one again; the shader writes only `levels` of them.
+        static constexpr const char* kMipNames[kCortaoMaxMips] = {"uPacked0", "uPacked1", "uPacked2", "uPacked3",
+                                                                 "uPacked4", "uPacked5", "uPacked6", "uPacked7"};
+        for (uint32_t mip = 0; mip < kCortaoMaxMips; ++mip)
+            prepass.Items.at(prepass.Count++) = {kMipNames[mip], depthMips, Access::StorageWrite, std::min(mip, levels - 1)};
+        addPass(orthographic ? CortaoPrepassOrthographic : CortaoPrepassPerspective, "CORTAOPrepass", prepass, w, h);
+        PassBindings sweep{{"uDepth", depth, Access::Sampled}, {"uPacked", depthMips, Access::Sampled, ~0u, true}};
+        if (writesRaw)
+            sweep.Items.at(sweep.Count++) = {"uAO", rawAO, Access::StorageWrite};
+        if (ownFilter)
+            sweep.Items.at(sweep.Count++) = {"uAOPacked", packedAO, Access::StorageWrite};
+        addPass(orthographic ? CortaoMainOrthographic : CortaoMainPerspective, "CORTAO", sweep, w, h, false, kCortaoMainGroup);
+        if (ownFilter)
+            addPass(CortaoSpatialFilter, "CORTAOFilter", {{"uDepth", depth, Access::Sampled}, {"uPacked", depthMips, Access::Sampled, ~0u, true}, {"uAOPacked", packedAO, Access::Sampled}, {"uAOOut", denoised, Access::StorageWrite}}, w, h, false, kCortaoFilterGroup);
+    }
+    else
+    {
+        addPass(Prepare, "GTAOPrepare", {{"uDepth", depth, Access::Sampled}, {"uGuide", guide, Access::StorageWrite}, {"uDepthOut", depthMips, Access::StorageWrite, 0}}, w, h);
+        static_assert(GetGtaoQualitySettings(GtaoQuality::Medium).MaxDepthMip <= std::size(kDepthMipPassNames) &&
+                          GetGtaoQualitySettings(GtaoQuality::High).MaxDepthMip <= std::size(kDepthMipPassNames) &&
+                          GetGtaoQualitySettings(GtaoQuality::Ultra).MaxDepthMip <= std::size(kDepthMipPassNames),
+                      "one pass name literal per producible depth mip");
+        for (uint32_t mip = 1; mip < levels; ++mip)
+            addPass(DepthMip, kDepthMipPassNames[mip - 1],
+                    {{"uDepthIn", depthMips, Access::StorageRead, mip - 1}, {"uDepthOut", depthMips, Access::StorageWrite, mip}},
+                    std::max(1u, w >> mip), std::max(1u, h >> mip));
+        addPass(Sweep, "GTAO", {{"uDepth", depth, Access::Sampled}, {"uGuide", guide, Access::Sampled}, {"uDepthMips", depthMips, Access::Sampled}, {"uAO", rawAO, Access::StorageWrite}}, aoW, aoH);
+    }
+    if (UsesStage(Blur))
+        addPass(Blur, "GTAOBlur", {{"uAOIn", rawAO, Access::Sampled}, {"uDepth", depth, Access::Sampled}, {"uGuide", guide, Access::Sampled}, {"uAOOut", denoised, Access::StorageWrite}}, aoW, aoH);
     if (m_Temporal)
     {
         addPass(Temporal, "GTAOTemporal", {{"uCurrent", denoised, Access::Sampled}, {"uSweep", rawAO, Access::Sampled}, {"uGuide", guide, Access::Sampled}, {"uDepth", depth, Access::Sampled}, {"uHistory", historyRead, Access::Sampled}, {"uHistorySurface", surfaceRead, Access::Sampled}, {"uAOOut", historyWrite, Access::StorageWrite}, {"uSurfaceOut", surfaceWrite, Access::StorageWrite}}, aoW, aoH,
@@ -342,40 +494,87 @@ void AONode::LoadShaders(IDevice* device)
         LOG_INFO("AONode: GTAO needs float32-filterable; the effect stays inactive.");
         return;
     }
-    static constexpr const char* paths[StageCount] = {
-        "Shaders/gtao_prepare.shaderpkg", "Shaders/gtao_depth_mip.shaderpkg", "Shaders/gtao.shaderpkg",
-        "Shaders/gtao_blur.shaderpkg", "Shaders/gtao_upsample.shaderpkg", "Shaders/gtao_temporal.shaderpkg"};
+    m_Device = device;
+    if (m_Method == AmbientOcclusionMethod::Cortao && !CreateCortaoTables(device))
+        LOG_WARNING("AONode: CORTAO's lookup tables were not created; the effect stays inactive.");
     for (size_t i = 0; i < StageCount; ++i)
     {
+        if (!UsesStage(static_cast<Stage>(i)))
+            continue;
+        const std::string path = ShaderPath(static_cast<Stage>(i));
         auto& shader = m_Shaders[i];
         ShaderPackage pkg{};
         std::string err;
-        if (!LoadShaderPkg(paths[i], device->PreferredShaderSource(), pkg, &err))
+        if (!LoadShaderPkg(path, device->PreferredShaderSource(), pkg, &err))
         {
-            LOG_WARNING("AONode: failed to load {}: {}", paths[i], err);
+            LOG_WARNING("AONode: failed to load {}: {}", path, err);
             continue;
         }
         const auto it = pkg.stageBytes.find("cs");
         if (it == pkg.stageBytes.end() || it->second.empty())
         {
-            LOG_WARNING("AONode: {} missing cs stage", paths[i]);
+            LOG_WARNING("AONode: {} missing cs stage", path);
             continue;
         }
         shader.Meta = std::make_unique<ShaderMeta>(std::move(pkg.meta));
         ComputePipelineDesc cd{};
         cd.ComputeShader = std::make_shared<const std::vector<uint8_t>>(std::move(it->second));
-        cd.DebugName = paths[i];
+        cd.DebugName = path;
         auto patchLayout = [&](uint32_t set, DescriptorSetLayoutDesc& layout)
         { if (set == 0) shader.Layout = layout; };
         if (!MaterialHelper::ApplyShaderMetaToComputeDesc(*device, *shader.Meta, cd, MaterialBuilder::MergeMode::Auto,
                                                           {true, 128}, patchLayout, &err))
         {
-            LOG_WARNING("AONode: failed to reflect {}: {}", paths[i], err);
+            LOG_WARNING("AONode: failed to reflect {}: {}", path, err);
             continue;
         }
         shader.Pipeline = device->InternComputePipeline(std::move(cd));
     }
     if (!m_Sampler.IsValid())
         m_Sampler = device->CreateSampler(SamplerDesc::PointClamp("GTAO.Sampler"));
+    if (m_Method == AmbientOcclusionMethod::Cortao && !m_BorderSampler.IsValid())
+    {
+        constexpr uint32_t kClampToBorder = 3;
+        auto border = SamplerDesc::PointClamp("CORTAO.BorderSampler");
+        border.addressModeU = border.addressModeV = border.addressModeW = kClampToBorder;
+        border.borderColor = 0;
+        m_BorderSampler = device->CreateSampler(border);
+    }
+}
+
+bool AONode::CreateCortaoTables(IDevice* device)
+{
+    const auto occluders = BuildCortaoOccluderTable();
+    TextureDesc texture{};
+    texture.width = texture.height = kCortaoOccluderDirections;
+    texture.depth = kCortaoOccluderRadii;
+    texture.mipLevels = texture.arrayLayers = texture.sampleCount = 1;
+    texture.format = static_cast<uint32_t>(TextureFormat::R16_UINT);
+    texture.usage = static_cast<uint32_t>(TextureUsage::ShaderResource | TextureUsage::TransferDst);
+    texture.debugName = "CORTAO.Occluders";
+    m_OccluderTable = device->CreateTexture(texture);
+    if (!m_OccluderTable.IsValid())
+        return false;
+    TextureUploadEntry upload{};
+    upload.Texture = m_OccluderTable;
+    upload.Pixels = occluders.data();
+    upload.Width = upload.Height = kCortaoOccluderDirections;
+    upload.Depth = kCortaoOccluderRadii;
+    upload.RowPitchBytes = kCortaoOccluderDirections * sizeof(uint16_t);
+    if (!UploadTexturesBatched(device, &upload, 1, "CORTAO.Occluders.Staging"))
+        return false;
+
+    const auto bentNormals = BuildCortaoBentNormalTable();
+    m_BentNormalTableBytes = bentNormals.size() * sizeof(uint32_t);
+    BufferDesc buffer{};
+    buffer.size = m_BentNormalTableBytes;
+    buffer.usage = static_cast<uint32_t>(BufferUsage::Storage) | static_cast<uint32_t>(BufferUsage::TransferDst);
+    buffer.memoryUsage = BufferMemoryUsage::DeviceLocal;
+    buffer.debugName = "CORTAO.BentNormals";
+    m_BentNormalTable = device->CreateBuffer(buffer);
+    if (!m_BentNormalTable.IsValid())
+        return false;
+    device->UpdateBuffer(m_BentNormalTable, 0, m_BentNormalTableBytes, bentNormals.data());
+    return true;
 }
 } // namespace GameEngine::Engine::Renderer::Pipeline::Nodes

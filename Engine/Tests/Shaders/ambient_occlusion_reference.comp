@@ -1,0 +1,138 @@
+#version 460
+#extension GL_EXT_ray_query : require
+
+// Reference ambient occlusion from the triangles themselves, for the ambient
+// occlusion benchmark. It shares no code with the screen-space methods.
+//   mode 0: the depth buffer of a pinhole or orthographic camera, one ray through
+//           each pixel center (reverse-Z device depth, zero where nothing is hit),
+//           and the triangle's geometric normal.
+//   mode 1: adds raysPerPixel cosine-weighted rays to the accumulation images.
+// The rays leave the point on the triangle, not a point rebuilt from a depth value.
+// hard:    a ray is blocked when it hits within aoRadius.
+// falloff: a ray that hits at distance t is blocked by 1 - smoothstep(0.4 R, R, t),
+//          the distance fade gtao.comp gives an occluder.
+// Both accumulate (sum of unblocked directions in world space, sum of visibility).
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform accelerationStructureEXT uTlas;
+layout(set = 0, binding = 1, std430) readonly buffer Positions { vec4 uPositions[]; };
+layout(set = 0, binding = 2, r32f) uniform writeonly image2D uDepthOut;
+layout(set = 0, binding = 3, rgba32f) uniform image2D uNormal;
+layout(set = 0, binding = 4, rgba32f) uniform image2D uPoint;
+layout(set = 0, binding = 5, rgba32f) uniform image2D uHard;
+layout(set = 0, binding = 6, rgba32f) uniform image2D uFalloff;
+layout(set = 0, binding = 7, std140) uniform Camera
+{
+    mat4 uInvView;
+    mat4 uView;
+    mat4 uProj;
+    mat4 uInvProj;
+};
+layout(push_constant) uniform PC
+{
+    uint mode;
+    uint raysPerPixel;
+    uint firstRay;
+    uint seed;
+    float aoRadius;
+} pc;
+
+uint Hash(uvec3 v)
+{
+    uint h = v.x * 0x8da6b343u ^ v.y * 0xd8163841u ^ v.z * 0xcb1ab31fu;
+    h ^= h >> 16u;
+    h *= 0x7feb352du;
+    h ^= h >> 15u;
+    h *= 0x846ca68bu;
+    return h ^ (h >> 16u);
+}
+
+void Frame(vec3 n, out vec3 t, out vec3 b)
+{
+    float s = n.z >= 0.0 ? 1.0 : -1.0;
+    float a = -1.0 / (s + n.z);
+    float c = n.x * n.y * a;
+    t = vec3(1.0 + s * n.x * n.x * a, s * c, -s * n.x);
+    b = vec3(c, s + n.y * n.y * a, -n.y);
+}
+
+void Primary(ivec2 pix, ivec2 size)
+{
+    vec2 ndc = vec2((vec2(pix) + 0.5) / vec2(size) * 2.0 - 1.0);
+    ndc.y = -ndc.y;
+    bool ortho = uProj[3][3] > 0.5;
+    vec4 nearPoint = uInvProj * vec4(ndc, 1.0, 1.0);
+    vec3 nearView = nearPoint.xyz / nearPoint.w;
+    vec3 origin = (uInvView * vec4(ortho ? nearView : vec3(0.0), 1.0)).xyz;
+    vec3 direction = normalize(mat3(uInvView) * (ortho ? vec3(0.0, 0.0, 1.0) : nearView));
+    rayQueryEXT query;
+    rayQueryInitializeEXT(query, uTlas, gl_RayFlagsOpaqueEXT, 0xFFu, origin, ortho ? 0.0 : length(nearView), direction, 1e6);
+    while (rayQueryProceedEXT(query)) {}
+    if (rayQueryGetIntersectionTypeEXT(query, true) == gl_RayQueryCommittedIntersectionNoneEXT)
+    {
+        imageStore(uDepthOut, pix, vec4(0.0));
+        imageStore(uNormal, pix, vec4(0.0));
+        imageStore(uPoint, pix, vec4(0.0));
+        return;
+    }
+    uint base = uint(rayQueryGetIntersectionInstanceCustomIndexEXT(query, true)) +
+                3u * uint(rayQueryGetIntersectionPrimitiveIndexEXT(query, true));
+    mat4x3 toWorld = rayQueryGetIntersectionObjectToWorldEXT(query, true);
+    vec3 a = toWorld * vec4(uPositions[base].xyz, 1.0);
+    vec3 b = toWorld * vec4(uPositions[base + 1u].xyz, 1.0);
+    vec3 c = toWorld * vec4(uPositions[base + 2u].xyz, 1.0);
+    vec2 bary = rayQueryGetIntersectionBarycentricsEXT(query, true);
+    vec3 point = a + bary.x * (b - a) + bary.y * (c - a);
+    vec3 normal = normalize(cross(b - a, c - a));
+    if (dot(normal, direction) > 0.0) normal = -normal;
+    // The depth of the plane at the pixel center: the value the rasterizer writes.
+    float t = dot(a - origin, normal) / dot(direction, normal);
+    vec4 clip = uProj * (uView * vec4(origin + direction * t, 1.0));
+    imageStore(uDepthOut, pix, vec4(clip.z / clip.w));
+    imageStore(uNormal, pix, vec4(normal, 1.0));
+    imageStore(uPoint, pix, vec4(point, 1.0));
+}
+
+void Trace(ivec2 pix)
+{
+    vec4 point = imageLoad(uPoint, pix);
+    if (point.w == 0.0) return;
+    vec3 normal = imageLoad(uNormal, pix).xyz;
+    vec3 t, b;
+    Frame(normal, t, b);
+    float scale = max(max(abs(point.x), abs(point.y)), max(abs(point.z), 1.0));
+    vec3 origin = point.xyz + normal * (scale * 2e-6 + 1e-5);
+    vec4 hard = vec4(0.0);
+    vec4 falloff = vec4(0.0);
+    // A Cranley-Patterson rotated R2 sequence: one shift for each pixel and seed.
+    vec2 shift = vec2(Hash(uvec3(pix, pc.seed)), Hash(uvec3(pix.yx, pc.seed ^ 0x5bd1e995u))) / 4294967296.0;
+    for (uint i = pc.firstRay; i < pc.firstRay + pc.raysPerPixel; ++i)
+    {
+        // Fixed point keeps the fraction exact for any ray index.
+        uvec2 r2 = uvec2(i) * uvec2(3242174889u, 2447445414u);
+        vec2 u = fract(vec2(r2) / 4294967296.0 + shift);
+        float radius = sqrt(u.x);
+        float phi = 6.283185307179586 * u.y;
+        vec3 direction = normalize(radius * cos(phi) * t + radius * sin(phi) * b + sqrt(max(0.0, 1.0 - u.x)) * normal);
+        rayQueryEXT query;
+        rayQueryInitializeEXT(query, uTlas, gl_RayFlagsOpaqueEXT, 0xFFu, origin, 0.0, direction, pc.aoRadius);
+        while (rayQueryProceedEXT(query)) {}
+        bool hit = rayQueryGetIntersectionTypeEXT(query, true) != gl_RayQueryCommittedIntersectionNoneEXT;
+        float visibleHard = hit ? 0.0 : 1.0;
+        float visibleFade = hit ? smoothstep(0.4 * pc.aoRadius, pc.aoRadius, rayQueryGetIntersectionTEXT(query, true)) : 1.0;
+        hard += vec4(direction * visibleHard, visibleHard);
+        falloff += vec4(direction * visibleFade, visibleFade);
+    }
+    imageStore(uHard, pix, imageLoad(uHard, pix) + hard);
+    imageStore(uFalloff, pix, imageLoad(uFalloff, pix) + falloff);
+}
+
+void main()
+{
+    ivec2 pix = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(uNormal);
+    if (any(greaterThanEqual(pix, size))) return;
+    if (pc.mode == 0u)
+        Primary(pix, size);
+    else
+        Trace(pix);
+}

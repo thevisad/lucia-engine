@@ -230,6 +230,12 @@ _ge_notice_copy(
     "${GE_SOURCE_DIR}/Engine/Modules/VolumetricClouds/ThirdParty/SebLague-Clouds/UPSTREAM.md"
     "${GE_NOTICES_DEST}/SebLague-Clouds/UPSTREAM.md")
 _ge_notice_copy(
+    "${GE_SOURCE_DIR}/ThirdParty/CORTAO/LICENSE.txt"
+    "${GE_NOTICES_DEST}/CORTAO/LICENSE.txt")
+_ge_notice_copy(
+    "${GE_SOURCE_DIR}/ThirdParty/CORTAO/UPSTREAM.md"
+    "${GE_NOTICES_DEST}/CORTAO/UPSTREAM.md")
+_ge_notice_copy(
     "${GE_SOURCE_DIR}/ThirdParty/GTAO/LICENSE.txt"
     "${GE_NOTICES_DEST}/GTAO/LICENSE.txt")
 _ge_notice_copy(
