@@ -9,7 +9,7 @@ namespace GameEngine.CoreBridge;
 
 /// <summary>
 /// Installs an <see cref="AssemblyLoadContext.Default"/>.Resolving handler that probes
-/// CoreBridge's own directory for GameEngine.* managed dependencies.
+/// CoreBridge's own directory for GameEngine.* managed dependencies and the packages they carry.
 ///
 /// The native host loads CoreBridge (and every other bridge assembly) into the Default
 /// ALC via hostfxr's hdt_load_assembly, which carries no deps.json context — without
@@ -21,6 +21,9 @@ namespace GameEngine.CoreBridge;
 internal static class DefaultAlcResolver
 {
     private static int s_installed;
+
+    /// <summary>Package assemblies staged beside the engine's own: GameEngine.Updates reads zstd with ZstdSharp.</summary>
+    private static readonly string[] s_packageAssemblies = { "ZstdSharp" };
 
     [ModuleInitializer]
     internal static void Install()
@@ -44,7 +47,8 @@ internal static class DefaultAlcResolver
                 try
                 {
                     var simple = name.Name;
-                    if (string.IsNullOrEmpty(simple) || !simple.StartsWith("GameEngine.", StringComparison.Ordinal))
+                    if (string.IsNullOrEmpty(simple)
+                        || (!simple.StartsWith("GameEngine.", StringComparison.Ordinal) && Array.IndexOf(s_packageAssemblies, simple) < 0))
                         return null;
                     var candidate = Path.Combine(dir!, simple + ".dll");
                     return File.Exists(candidate) ? alc.LoadFromAssemblyPath(candidate) : null;

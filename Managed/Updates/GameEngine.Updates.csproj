@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The update client of a shipped game: check, verify, plan, download, stage and commit. No engine reference:
+       scripts, installers and release tools use it, and UpdatesTests runs it without a Player. ZstdSharp.Port is
+       managed code (MIT), so no native library is needed. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>GameEngine.Updates</AssemblyName>
+    <RootNamespace>GameEngine.Updates</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- An undocumented public member is an error. -->
+    <WarningsAsErrors>CS1591</WarningsAsErrors>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <!-- ZstdSharp.dll lands beside the assembly, where the Player's staging copies the folder from. -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ZstdSharp.Port" Version="0.8.6" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="UpdatesTests" />
+  </ItemGroup>
+</Project>

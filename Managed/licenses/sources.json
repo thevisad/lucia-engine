@@ -934,5 +934,23 @@
     "source_url": "https://raw.githubusercontent.com/dotnet/runtime/v10.0.12/THIRD-PARTY-NOTICES.TXT",
     "notice": "licenses/dotnet-runtime-10.0.12-THIRD-PARTY-NOTICES-66f1d4e449.txt",
     "sha256": "66f1d4e44973185519bb4aa8a9718eb22fc7af2cc532e3ae9cfc4c127ee7fc54"
+  },
+  {
+    "package": "ZstdSharp.Port",
+    "version": "0.8.6",
+    "package_url": "https://api.nuget.org/v3-flatcontainer/zstdsharp.port/0.8.6/zstdsharp.port.0.8.6.nupkg",
+    "package_sha256": "adcdd858ff347f292aba30ec0fbd925ce035b410e8cb62abbd5113382f1e4f1f",
+    "source_url": "https://raw.githubusercontent.com/oleg-st/ZstdSharp/f475a7d4746d305094fbb09563cb0fcb167bec18/LICENSE",
+    "notice": "licenses/ZstdSharp.Port-0.8.6-source-LICENSE-9a6a7216e5.txt",
+    "sha256": "9a6a7216e532c4ee4f78881d31fb641c27148eb01b2d0e8e3235ffe9a70a662c"
+  },
+  {
+    "package": "ZstdSharp.Port",
+    "version": "0.8.6",
+    "package_url": "https://api.nuget.org/v3-flatcontainer/zstdsharp.port/0.8.6/zstdsharp.port.0.8.6.nupkg",
+    "package_sha256": "adcdd858ff347f292aba30ec0fbd925ce035b410e8cb62abbd5113382f1e4f1f",
+    "source_url": "https://raw.githubusercontent.com/facebook/zstd/v1.5.7/LICENSE",
+    "notice": "licenses/zstd-1.5.7-source-LICENSE-7055266497.txt",
+    "sha256": "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8"
   }
 ]

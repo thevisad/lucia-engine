@@ -2960,6 +2960,7 @@ namespace GameEngine.HotReload
             "GameEngine.ECS.ABI",
             "GameEngine.Platform.ABI",
             "GameEngine.TileMap.ABI",
+            "GameEngine.Updates",
             "GameEngine.Editor.Scripting.ABI",
             "GameEngine.Scripting.Runtime",
             "GameEngine.CoreBridge",

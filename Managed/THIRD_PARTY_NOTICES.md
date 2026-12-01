@@ -1,7 +1,7 @@
 # Managed dependency notices
 
-This inventory covers the 48 package/version pairs restored for the managed runtime,
-compiler, generators and tests in the 8 October 2026 audit. Test and build dependencies
+This inventory covers the 49 package/version pairs restored for the managed runtime,
+compiler, generators and tests in the 8 October 2026 audit, and the update client's. Test and build dependencies
 are included conservatively; this does not state that every package ships in the Player.
 Package archives and exact repository revisions identify the source of each text.
 
@@ -71,6 +71,7 @@ closure have not been attested by this inventory.
 | xunit.extensibility.core 2.9.3 | [xunit.extensibility.core 2.9.3](https://api.nuget.org/v3-flatcontainer/xunit.extensibility.core/2.9.3/xunit.extensibility.core.2.9.3.nupkg); source `9712244020d385955d33136b3fe3e87de43539cd` | Apache-2.0 | [license.txt](licenses/xunit-2.9.3-source-license-e9dcf94cc4.txt) |
 | xunit.extensibility.execution 2.9.3 | [xunit.extensibility.execution 2.9.3](https://api.nuget.org/v3-flatcontainer/xunit.extensibility.execution/2.9.3/xunit.extensibility.execution.2.9.3.nupkg); source `9712244020d385955d33136b3fe3e87de43539cd` | Apache-2.0 | [license.txt](licenses/xunit-2.9.3-source-license-e9dcf94cc4.txt) |
 | xunit.runner.visualstudio 2.8.2 | [xunit.runner.visualstudio 2.8.2](https://api.nuget.org/v3-flatcontainer/xunit.runner.visualstudio/2.8.2/xunit.runner.visualstudio.2.8.2.nupkg); source `699d445a1aab46a014bce946edc4995b6b46accf` | Apache-2.0 | [License.txt](licenses/xunit.runner.visualstudio-2.8.2-source-License-2db414dcd8.txt) |
+| ZstdSharp.Port 0.8.6 | [ZstdSharp.Port 0.8.6](https://api.nuget.org/v3-flatcontainer/zstdsharp.port/0.8.6/zstdsharp.port.0.8.6.nupkg); source `f475a7d4746d305094fbb09563cb0fcb167bec18` | MIT, a port of zstd (BSD) | [LICENSE](licenses/ZstdSharp.Port-0.8.6-source-LICENSE-9a6a7216e5.txt); [zstd LICENSE](licenses/zstd-1.5.7-source-LICENSE-7055266497.txt) |
 | microsoft.netcore.app.host.win-x64 10.0.12 | [microsoft.netcore.app.host.win-x64 10.0.12](https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.host.win-x64/10.0.12/microsoft.netcore.app.host.win-x64.10.0.12.nupkg) | See exact text | [LICENSE.TXT](licenses/Microsoft.Bcl.AsyncInterfaces-7.0.0-LICENSE-d7a68596ab.txt) |
 | dotnet/runtime source notices 10.0.12 | [dotnet/runtime source notices 10.0.12](https://raw.githubusercontent.com/dotnet/runtime/v10.0.12/THIRD-PARTY-NOTICES.TXT) | See exact text | [runtime-10.0.12-THIRD-PARTY-NOTICES.TXT](licenses/dotnet-runtime-10.0.12-THIRD-PARTY-NOTICES-66f1d4e449.txt) |
 
@@ -5494,4 +5495,69 @@ NIST-developed software is expressly provided "AS IS." NIST MAKES NO WARRANTY OF
 You are solely responsible for determining the appropriateness of using and distributing the software and you assume all risks associated with its use, including but not limited to the risks and costs of program errors, compliance with applicable laws, damage to or loss of data, programs or equipment, and the unavailability or interruption of operation. This software is not intended to be used in any situation where a failure could cause risk of injury or damage to property. The software developed by NIST employees is not subject to copyright protection within the United States.
 
 
+```
+
+## ZstdSharp.Port-0.8.6-source-LICENSE-9a6a7216e5.txt
+
+Original file: [licenses/ZstdSharp.Port-0.8.6-source-LICENSE-9a6a7216e5.txt](licenses/ZstdSharp.Port-0.8.6-source-LICENSE-9a6a7216e5.txt); SHA-256 `9a6a7216e532c4ee4f78881d31fb641c27148eb01b2d0e8e3235ffe9a70a662c`.
+
+```
+MIT License
+
+Copyright (c) 2021 Oleg Stepanischev
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## zstd-1.5.7-source-LICENSE-7055266497.txt
+
+Original file: [licenses/zstd-1.5.7-source-LICENSE-7055266497.txt](licenses/zstd-1.5.7-source-LICENSE-7055266497.txt); SHA-256 `7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8`.
+
+```
+BSD License
+
+For Zstandard software
+
+Copyright (c) Meta Platforms, Inc. and affiliates. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+ * Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+ * Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+ * Neither the name Facebook, nor Meta, nor the names of its contributors may
+   be used to endorse or promote products derived from this software without
+   specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```

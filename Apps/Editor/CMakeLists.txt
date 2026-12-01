@@ -2497,6 +2497,9 @@ if(ENABLE_SCRIPTING)
 			        "${CMAKE_SOURCE_DIR}/Managed/Platform.ABI/bin/$<CONFIG>"
 			        "$<TARGET_FILE_DIR:Editor>"
 			COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+			        "${CMAKE_SOURCE_DIR}/Managed/Updates/bin/$<CONFIG>"
+			        "$<TARGET_FILE_DIR:Editor>"
+			COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
 			        "${CMAKE_SOURCE_DIR}/Managed/Editor.Scripting.ABI/bin/$<CONFIG>"
 			        "$<TARGET_FILE_DIR:Editor>"
 			COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
@@ -2536,7 +2539,7 @@ if(ENABLE_SCRIPTING)
 	# only runs once every dotnet build has completed.
 	set(_ge_editor_managed_deps
 		HotReloadAssembly CoreBridgeAssembly ScriptingAbiAssembly ScriptingBindingsAssembly
-		EcsAbiAssembly PlatformAbiAssembly TileMapAbiAssembly ScriptingRuntimeAssembly
+		EcsAbiAssembly PlatformAbiAssembly TileMapAbiAssembly UpdatesAssembly ScriptingRuntimeAssembly
 		EntitySystemGeneratorAssembly EditorManagedAssembly CompileServerHost)
 	add_dependencies(Editor ${_ge_editor_managed_deps})
 
