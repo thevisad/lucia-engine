@@ -1,0 +1,304 @@
+{
+  "format": 1,
+  "name": "Transcription",
+  "hash": "0x8313a7f40c19f208",
+  "constants": [],
+  "enums": [
+    {
+      "id": "Transcription.RecognizerState",
+      "name": "RecognizerState",
+      "cpp": "GameEngine::Transcription::Script::RecognizerState",
+      "header": "Transcription/TranscriptionScriptApi.h",
+      "line": 19,
+      "doc": "Where a recognizer is: loading on its worker, ready, or failed (RecognizerError says why).",
+      "underlying": "Int32",
+      "values": [
+        {
+          "name": "Loading",
+          "value": 0
+        },
+        {
+          "name": "Ready",
+          "value": 1
+        },
+        {
+          "name": "Failed",
+          "value": -1
+        }
+      ]
+    },
+    {
+      "id": "Transcription.TranscriptState",
+      "name": "TranscriptState",
+      "cpp": "GameEngine::Transcription::Script::TranscriptState",
+      "header": "Transcription/TranscriptionScriptApi.h",
+      "line": 29,
+      "doc": "Where a transcript is: waiting behind others, being made, done, failed (TranscriptError says why), or cancelled. Done, Failed and Cancelled are final.",
+      "underlying": "Int32",
+      "values": [
+        {
+          "name": "Queued",
+          "value": 0
+        },
+        {
+          "name": "Running",
+          "value": 1
+        },
+        {
+          "name": "Done",
+          "value": 2
+        },
+        {
+          "name": "Failed",
+          "value": -1
+        },
+        {
+          "name": "Cancelled",
+          "value": -2
+        }
+      ]
+    }
+  ],
+  "events": [],
+  "functions": [
+    {
+      "id": "Transcription.CancelTranscript",
+      "name": "CancelTranscript",
+      "cpp": "GameEngine::Transcription::Script::CancelTranscript",
+      "header": "Transcription/TranscriptionScriptApi.h",
+      "line": 80,
+      "doc": "Drops a transcript that waits; one that runs ends without its text.",
+      "thread": "any",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "transcript",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Transcription.CloseRecognizer",
+      "name": "CloseRecognizer",
+      "cpp": "GameEngine::Transcription::Script::CloseRecognizer",
+      "header": "Transcription/TranscriptionScriptApi.h",
+      "line": 88,
+      "doc": "Closes the recognizer: its transcripts are forgotten, and its memory is freed once its worker stops.",
+      "thread": "any",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "recognizer",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Transcription.GetRecognizerState",
+      "name": "GetRecognizerState",
+      "cpp": "GameEngine::Transcription::Script::GetRecognizerState",
+      "header": "Transcription/TranscriptionScriptApi.h",
+      "line": 45,
+      "doc": "Where the recognizer is; Failed for an id that is not open.",
+      "thread": "any",
+      "returns": {
+        "kind": "Enum",
+        "type": "Transcription.RecognizerState"
+      },
+      "params": [
+        {
+          "name": "recognizer",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Transcription.GetTranscriptState",
+      "name": "GetTranscriptState",
+      "cpp": "GameEngine::Transcription::Script::GetTranscriptState",
+      "header": "Transcription/TranscriptionScriptApi.h",
+      "line": 63,
+      "doc": "Where the transcript is; Failed for an id that is not known.",
+      "thread": "any",
+      "returns": {
+        "kind": "Enum",
+        "type": "Transcription.TranscriptState"
+      },
+      "params": [
+        {
+          "name": "transcript",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Transcription.OpenRecognizer",
+      "name": "OpenRecognizer",
+      "cpp": "GameEngine::Transcription::Script::OpenRecognizer",
+      "header": "Transcription/TranscriptionScriptApi.h",
+      "line": 41,
+      "doc": "Starts loading the whisper.cpp model at `modelPath`, and returns the recognizer's id at once. With `useGpu` it runs on a dedicated GPU where there is one, and on the processor elsewhere. Returns 0 when the file does not exist.",
+      "thread": "any",
+      "returns": {
+        "kind": "UInt64"
+      },
+      "params": [
+        {
+          "name": "modelPath",
+          "kind": "String"
+        },
+        {
+          "name": "useGpu",
+          "kind": "Bool"
+        }
+      ]
+    },
+    {
+      "id": "Transcription.Recognize",
+      "name": "Recognize",
+      "cpp": "GameEngine::Transcription::Script::Recognize",
+      "header": "Transcription/TranscriptionScriptApi.h",
+      "line": 59,
+      "doc": "Queues audio (16 kHz mono, 16-bit; copied) to be written down, and returns the transcript's id (0 for a recognizer that is not open). `language` is a code such as \"en\", or \"auto\". `prompt` is text the recognizer leans on, such as names it may hear, or empty.",
+      "thread": "any",
+      "returns": {
+        "kind": "UInt64"
+      },
+      "params": [
+        {
+          "name": "recognizer",
+          "kind": "UInt64"
+        },
+        {
+          "name": "samples",
+          "kind": "Span",
+          "element": {
+            "kind": "Int16"
+          }
+        },
+        {
+          "name": "language",
+          "kind": "String"
+        },
+        {
+          "name": "prompt",
+          "kind": "String"
+        }
+      ]
+    },
+    {
+      "id": "Transcription.RecognizerError",
+      "name": "RecognizerError",
+      "cpp": "GameEngine::Transcription::Script::RecognizerError",
+      "header": "Transcription/TranscriptionScriptApi.h",
+      "line": 49,
+      "doc": "Why the recognizer failed, or empty.",
+      "thread": "any",
+      "returns": {
+        "kind": "String"
+      },
+      "params": [
+        {
+          "name": "recognizer",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Transcription.RecognizerInfo",
+      "name": "RecognizerInfo",
+      "cpp": "GameEngine::Transcription::Script::RecognizerInfo",
+      "header": "Transcription/TranscriptionScriptApi.h",
+      "line": 53,
+      "doc": "What the recognizer runs on, as JSON: {\"device\"}.",
+      "thread": "any",
+      "returns": {
+        "kind": "String"
+      },
+      "params": [
+        {
+          "name": "recognizer",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Transcription.ReleaseTranscript",
+      "name": "ReleaseTranscript",
+      "cpp": "GameEngine::Transcription::Script::ReleaseTranscript",
+      "header": "Transcription/TranscriptionScriptApi.h",
+      "line": 84,
+      "doc": "Forgets a transcript. Transcripts are kept until released or their recognizer closes.",
+      "thread": "any",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "transcript",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Transcription.TranscriptError",
+      "name": "TranscriptError",
+      "cpp": "GameEngine::Transcription::Script::TranscriptError",
+      "header": "Transcription/TranscriptionScriptApi.h",
+      "line": 71,
+      "doc": "Why the transcript failed, or empty.",
+      "thread": "any",
+      "returns": {
+        "kind": "String"
+      },
+      "params": [
+        {
+          "name": "transcript",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Transcription.TranscriptInfo",
+      "name": "TranscriptInfo",
+      "cpp": "GameEngine::Transcription::Script::TranscriptInfo",
+      "header": "Transcription/TranscriptionScriptApi.h",
+      "line": 76,
+      "doc": "How sure the recognizer is, as JSON: {\"no_speech\" (0 to 1, how likely that nobody spoke), \"confidence\" (0 to 1, the mean of its words'), \"milliseconds\"}.",
+      "thread": "any",
+      "returns": {
+        "kind": "String"
+      },
+      "params": [
+        {
+          "name": "transcript",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "Transcription.TranscriptText",
+      "name": "TranscriptText",
+      "cpp": "GameEngine::Transcription::Script::TranscriptText",
+      "header": "Transcription/TranscriptionScriptApi.h",
+      "line": 67,
+      "doc": "The transcript's text; complete once it is Done.",
+      "thread": "any",
+      "returns": {
+        "kind": "String"
+      },
+      "params": [
+        {
+          "name": "transcript",
+          "kind": "UInt64"
+        }
+      ]
+    }
+  ],
+  "handles": [],
+  "records": []
+}

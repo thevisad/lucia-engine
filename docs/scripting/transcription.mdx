@@ -1,0 +1,37 @@
+---
+title: Speech to text on the player's computer
+description: Write down what the player says, on their own computer, from the microphone's samples.
+---
+
+A game can understand its player's voice without a server: the `Transcription` script API runs a whisper.cpp model on the player's own computer. The audio never leaves it.
+
+| Call | What it does |
+|---|---|
+| `Transcription.OpenRecognizer(modelPath, useGpu)` | Starts loading a model, and returns its recognizer's id at once. |
+| `Transcription.GetRecognizerState(recognizer)`, `RecognizerError(recognizer)`, `RecognizerInfo(recognizer)` | Loading, Ready or Failed, why, and what it runs on. |
+| `Transcription.Recognize(recognizer, samples, language, prompt)` | Queues audio to be written down, and returns the transcript's id at once. |
+| `Transcription.GetTranscriptState(transcript)`, `TranscriptText(transcript)`, `TranscriptError(transcript)` | Where the transcript is, its text, and why it failed. |
+| `Transcription.TranscriptInfo(transcript)` | How sure the recognizer is, as JSON. |
+| `Transcription.CancelTranscript(transcript)`, `ReleaseTranscript(transcript)`, `CloseRecognizer(recognizer)` | Drop a transcript, forget it, close the recognizer. |
+
+Nothing here blocks: a recognizer loads, and works, on its own worker thread, and every call may be made from any thread.
+
+```csharp title="Write down an utterance"
+ulong recognizer = Transcription.OpenRecognizer(modelPath, useGpu: true);
+...
+// 16 kHz mono, from Audio.ReadMicrophone, when the player stopped speaking:
+ulong transcript = Transcription.Recognize(recognizer, samples, "en", "Talking to Tomomaru.");
+
+// Each frame:
+if (Transcription.GetTranscriptState(transcript) == TranscriptState.Done)
+{
+    Heard(Transcription.TranscriptText(transcript));
+    Transcription.ReleaseTranscript(transcript);
+}
+```
+
+Give it one utterance at a time, cut where the player pauses. A recognizer makes something of any sound: for noise it may write a short phrase nobody said. `TranscriptInfo` helps you drop those: `no_speech` is how likely it is that nobody spoke, and `confidence` the mean of its words'. `prompt` is text the recognizer leans on, such as the names it may hear.
+
+The model is a file of the game's own, in whisper.cpp's format: a small English model (`ggml-small.en-q5_1.bin`, 190 MB) on a GPU, or a base one (`ggml-base.en-q5_1.bin`, 60 MB) on a processor. The environment variable `GE_TRANSCRIPTION_GPU=0` keeps every recognizer on the processor.
+
+The microphone is the player's: open it only after they asked for what needs it, and show that it is on. See [Streamed audio and the microphone](streamed-audio-and-microphone.mdx).

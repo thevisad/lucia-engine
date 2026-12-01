@@ -1246,7 +1246,7 @@ endif()
 # other ECS-ish modules; Editor.exe drops its direct Graph link to avoid
 # duplicate-state across the DLL boundary.
 set(GE_ENGINE_MODULES
-    Logger AssetCore AssetDatabase JobSystem ECS FileWatcher AssetRuntime Audio LanguageModel Vision Speech Database Scripting NativeScripting
+    Logger AssetCore AssetDatabase JobSystem ECS FileWatcher AssetRuntime Audio LanguageModel Vision Speech Transcription Database Scripting NativeScripting
     Platform FileSystem FileSystemCore Memory GameEngineRendering RenderServices VolumetricFog HeightFog GPUFogParticles Particles ParticlesAuthoring ParticlesAssets ParticlesSystems ParticlesRendering Animation NumericExpression UI Physics PhysicsECS
     Pathfinding PathfindingECS AI AIECS SpatialGrid SpatialGridECS Terrain PageStreaming TerrainECS TerrainGrass CBTTerrain CBTTerrainECS Ocean Spline SplineGeometry SplineLayout SplineECS SplineRecipes MarkupECS Graph
     GenerationalVector Scheduler SceneLoadTracker Scene SceneBvh MeshPicking Text Input PluginAPI Image
@@ -3404,6 +3404,28 @@ endif()
 			    ge_stage_loaded_libraries(SpeechScriptApiTests)
 			    add_test(NAME SpeechScriptApiTests COMMAND $<TARGET_FILE:SpeechScriptApiTests>)
 			    set_tests_properties(SpeechScriptApiTests PROPERTIES
+			        WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+			endif()
+
+			# Engine tests: the Transcription script API (speech to text) through its generated table. The tests that recognize
+			# run with LUCIA_TEST_WHISPER set to a whisper.cpp model and LUCIA_TEST_VOICE to a voice that speaks to it, and are
+			# skipped without them.
+			if(TARGET GameEngine.Native AND (GTest_FOUND OR TARGET GTest::gtest))
+			    add_executable(TranscriptionScriptApiTests
+			        Tests/TranscriptionScriptApiTests.cpp
+			        ${CMAKE_SOURCE_DIR}/Tests/EngineShutdownTestEnvironment.cpp
+			        )
+			    target_link_libraries(TranscriptionScriptApiTests PRIVATE Engine GameEngine.Native GTest::gtest GTest::gtest_main)
+			    set_target_properties(TranscriptionScriptApiTests PROPERTIES
+			        CXX_STANDARD 20
+			        CXX_STANDARD_REQUIRED ON
+			        FOLDER "Engine/Tests"
+			    )
+			    ge_set_output_tests(TranscriptionScriptApiTests)
+			    ge_stage_runtime_dependencies(TranscriptionScriptApiTests)
+			    ge_stage_loaded_libraries(TranscriptionScriptApiTests)
+			    add_test(NAME TranscriptionScriptApiTests COMMAND $<TARGET_FILE:TranscriptionScriptApiTests>)
+			    set_tests_properties(TranscriptionScriptApiTests PROPERTIES
 			        WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 			endif()
 

@@ -48,6 +48,11 @@
       "$note": "The Speech module (a voice on the player's own computer). Linux first."
     },
     {
+      "name": "whisper-cpp-upstream",
+      "platform": "!wasm32 & !android & !ios",
+      "$note": "The Transcription module (speech to text on the player's own computer)."
+    },
+    {
       "name": "nvtx3-upstream",
       "platform": "!wasm32"
     },
