@@ -15,10 +15,11 @@ namespace GameEngine.Scripting
     /// </summary>
     public static unsafe partial class Models
     {
-        private static readonly BindingTable s_Table = BindingTable.Acquire("Models", 0x6CB3BF44E6985244UL, 3);
+        private static readonly BindingTable s_Table = BindingTable.Acquire("Models", 0xF28BF854BE2392B1UL, 4);
         private static readonly delegate* unmanaged[Cdecl]<byte*, int, uint*, int> s_Instantiate = (delegate* unmanaged[Cdecl]<byte*, int, uint*, int>)s_Table[0];
-        private static readonly delegate* unmanaged[Cdecl]<uint, byte*, int, float, int*, int> s_SetMorphWeight = (delegate* unmanaged[Cdecl]<uint, byte*, int, float, int*, int>)s_Table[1];
-        private static readonly delegate* unmanaged[Cdecl]<uint, byte*, int, Quaternion*, int*, int> s_TurnBone = (delegate* unmanaged[Cdecl]<uint, byte*, int, Quaternion*, int*, int>)s_Table[2];
+        private static readonly delegate* unmanaged[Cdecl]<uint, byte*, int, Vector4*, int*, int> s_SetMaterialColor = (delegate* unmanaged[Cdecl]<uint, byte*, int, Vector4*, int*, int>)s_Table[1];
+        private static readonly delegate* unmanaged[Cdecl]<uint, byte*, int, float, int*, int> s_SetMorphWeight = (delegate* unmanaged[Cdecl]<uint, byte*, int, float, int*, int>)s_Table[2];
+        private static readonly delegate* unmanaged[Cdecl]<uint, byte*, int, Quaternion*, int*, int> s_TurnBone = (delegate* unmanaged[Cdecl]<uint, byte*, int, Quaternion*, int*, int>)s_Table[3];
 
         /// <summary>
         /// Puts an instance of the model `model` into the world at its origin and returns the instance's root entity. `model` is a glTF or GLB asset's id, as Assets.Find gives it. The root is the model itself for a single mesh its node does not move, else a parent with a child for each mesh, skinned as the file is; an animated model's root carries the Animator that plays its clips by name. The first call starts loading the model, and every call returns no entity until it has loaded and, for its first instance, until the pipelines of all its meshes are built (at most 30 s), so no part of it, such as one a clip shows only later, is missing from a frame: call it again on a later frame. A host without a renderer, such as a headless run, returns no entity. An id that names no asset, an asset that is not a model, and a model that could not be loaded are refused.
@@ -60,6 +61,30 @@ namespace GameEngine.Scripting
             /// The entity this view reads and changes.
             /// </summary>
             public Entity Entity => m_Entity;
+
+            /// <summary>
+            /// Sets the base color factor of the material named `material` (as the model's file names it) that `root` or a mesh under it is drawn with: a blush that comes and goes by its alpha, a light that changes color. Red, green, blue and alpha, the color linear, multiply the material's texture; the alpha fades a material whose alpha mode is BLEND. It holds until it is set again. Every instance of the model shares the material. Returns how many materials it set: 0 when no mesh there is drawn with one of that name, and in a host without a renderer. A color that is not finite, an empty name and an entity that does not exist are refused.
+            /// </summary>
+            /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
+            public int SetMaterialColor(string material, Vector4 color)
+            {
+                ArgumentNullException.ThrowIfNull(material);
+                ScriptText.In materialUtf8 = new ScriptText.In(material, stackalloc byte[ScriptText.StackBytes]);
+                try
+                {
+                    int result = default;
+                    int code;
+                    fixed (byte* materialPointer = materialUtf8.Bytes)
+                        code = s_SetMaterialColor(m_Entity.Id, materialPointer, materialUtf8.Bytes.Length, &color, &result);
+                    if (code != 0 && code != BindingErrors.NotInitialized)
+                        BindingErrors.Throw(code, "Models.SetMaterialColor");
+                    return result;
+                }
+                finally
+                {
+                    materialUtf8.Dispose();
+                }
+            }
 
             /// <summary>
             /// Sets the morph target (shape key) named `target` to `weight` on `root` and on every mesh under it, such as the meshes of an instance Instantiate made, and returns how many targets it set: 0 when no mesh there has a target of that name. A face's viseme and expression targets usually span several meshes (lips, teeth, tongue), and all of them move together. The weight is usually 0..1 and holds until it is set again. A clip writes the targets it animates on every frame it plays, so set the targets your clips leave alone (a face's visemes while the clips blink its eyes). A weight that is not a finite number, an empty name and an entity that does not exist are refused.

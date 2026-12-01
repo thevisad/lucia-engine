@@ -148,6 +148,12 @@ void SetLayerDisplaySyncEnabled(CA::MetalLayer* layer, bool enabled)
 #endif
 }
 
+void SetLayerOpaque(CA::MetalLayer* layer, bool opaque)
+{
+    if (layer != nullptr)
+        SendVoidBool(reinterpret_cast<ObjcId>(layer), "setOpaque:", opaque);
+}
+
 void SetLayerMaximumDrawableCount(CA::MetalLayer* layer, unsigned long count)
 {
     if (layer != nullptr)

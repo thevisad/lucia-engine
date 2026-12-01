@@ -28,6 +28,9 @@ bool SyncLayerContentsScale(void* glfwWindow, CA::MetalLayer* layer);
 void SetLayerDisplaySyncEnabled(CA::MetalLayer* layer, bool enabled);
 void SetLayerMaximumDrawableCount(CA::MetalLayer* layer, unsigned long count);
 
+// Whether the layer covers what is behind it, or is composited over it by its (premultiplied) alpha.
+void SetLayerOpaque(CA::MetalLayer* layer, bool opaque);
+
 // EDR output config: extended-dynamic-range compositing plus an extended
 // linear sRGB colorspace (scRGB: 1.0 = SDR reference white, values above
 // reach into the display's EDR headroom). `enabled=false` restores the

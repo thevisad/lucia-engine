@@ -256,6 +256,8 @@ class MetalDevice : public IDevice
     const RenderingDeviceCapabilities& GetCapabilities() const override { return m_Capabilities; }
     GraphicsAPI GetAPI() const override { return GraphicsAPI::Metal; }
     std::string GetHardwareDescription() const override;
+    // Core Animation composites a layer that is not opaque by its alpha.
+    bool IsWindowTargetAlphaComposited() const override { return m_Desc.transparentWindowTargets; }
 
     // Shader stages taken from the shipped libraries, and stages compiled from MSL here, since start.
     struct StageLibraryCounts

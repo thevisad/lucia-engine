@@ -24,6 +24,11 @@
 #include "ECSModules/Rendering/SkeletonStore.h"
 #include "Engine/Build/PackagedGameLayout.h"
 #include "Engine/Hosting/RuntimeHost.h"
+#include "Engine/Rendering/Material.h"
+#include "Engine/Rendering/MaterialRegistry.h"
+#include "Engine/Rendering/MaterialSystem.h"
+#include "Engine/Rendering/RenderServices.h"
+#include "Mathematics/Vector4.h"
 #include "Rendering/Common/Utils.h"
 #include "GltfTestFiles.h"
 #include "ScopedPlatformCacheRoot.h"
@@ -32,6 +37,7 @@
 #include "scripting/Models.script.gen.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <limits>
@@ -100,6 +106,15 @@ Call ScriptSetMorphWeight(uint32_t root, std::string_view target, float weight)
     Call call;
     int32_t set = -1;
     call.Result = Table().SetMorphWeight(root, target.data(), static_cast<int32_t>(target.size()), weight, &set);
+    call.Entity = static_cast<uint32_t>(set);
+    return call;
+}
+
+Call ScriptSetMaterialColor(uint32_t root, std::string_view material, const Mathematics::Vector4& color)
+{
+    Call call;
+    int32_t set = 0;
+    call.Result = Table().SetMaterialColor(root, material.data(), static_cast<int32_t>(material.size()), &color, &set);
     call.Entity = static_cast<uint32_t>(set);
     return call;
 }
@@ -414,6 +429,33 @@ TEST_F(ModelsWithRenderer, ABoneIsTurnedByNameOnTheInstanceItWasAskedForUntilItI
     const Call none = ScriptTurnBone(*first, "no such bone", {0.8660254f, 0.0f, 0.5f, 0.0f});
     EXPECT_EQ(none.Result, GE_Result_Ok);
     EXPECT_EQ(none.Entity, 0u);
+}
+
+TEST_F(ModelsWithRenderer, AMaterialOfTheInstancesModelTakesTheColorItIsGiven)
+{
+    const std::optional<uint32_t> fox = InstantiateWhenLoaded(Id("Models/Fox.glb"));
+    ASSERT_TRUE(fox.has_value());
+    const auto color = [&]
+    {
+        float rgba[4] = {};
+        EngineCore::GetInstance().GetRenderServices()->Materials().Registry().ForEach(
+            [&](const GUID&, const Engine::Renderer::Material& material)
+            {
+                if (material.GetName() == "fox_material")
+                    material.GetVector(HashStringId("baseColor"), rgba, 4);
+            });
+        return std::array<float, 4>{rgba[0], rgba[1], rgba[2], rgba[3]};
+    };
+    const Call faint = ScriptSetMaterialColor(*fox, "fox_material", {1.0f, 0.5f, 0.5f, 0.25f});
+    ASSERT_EQ(faint.Result, GE_Result_Ok) << LastScriptError();
+    EXPECT_EQ(faint.Entity, 1u);
+    EXPECT_EQ(color(), (std::array<float, 4>{1.0f, 0.5f, 0.5f, 0.25f}));
+    EXPECT_EQ(ScriptSetMaterialColor(*fox, "fox_material", {1.0f, 1.0f, 1.0f, 1.0f}).Entity, 1u);
+    EXPECT_EQ(color(), (std::array<float, 4>{1.0f, 1.0f, 1.0f, 1.0f}));
+    EXPECT_EQ(ScriptSetMaterialColor(*fox, "no such material", {1.0f, 1.0f, 1.0f, 1.0f}).Entity, 0u);
+    EXPECT_NE(ScriptSetMaterialColor(*fox, "", {1.0f, 1.0f, 1.0f, 1.0f}).Result, GE_Result_Ok);
+    EXPECT_NE(ScriptSetMaterialColor(*fox, "fox_material", {std::numeric_limits<float>::quiet_NaN(), 1.0f, 1.0f, 1.0f}).Result, GE_Result_Ok);
+    EXPECT_NE(ScriptSetMaterialColor(ECS::kInvalidEntity, "fox_material", {1.0f, 1.0f, 1.0f, 1.0f}).Result, GE_Result_Ok);
 }
 
 TEST_F(ModelsWithRenderer, BoneTurnsRefuseAMissingEntityAnEmptyNameAndARotationThatIsNone)

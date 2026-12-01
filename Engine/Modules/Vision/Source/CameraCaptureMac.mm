@@ -165,7 +165,7 @@ std::unique_ptr<CameraCapture> CameraCapture::Open(const std::string& id, float 
         AVCaptureDeviceInput* input = [AVCaptureDeviceInput deviceInputWithDevice:device.device error:&failed];
         device.session = [[AVCaptureSession alloc] init];
         AVCaptureVideoDataOutput* output = [[AVCaptureVideoDataOutput alloc] init];
-        output.videoSettings = @{(id)kCVPixelBufferPixelFormatTypeKey : @(kCVPixelFormatType_32BGRA)};
+        output.videoSettings = @{(__bridge NSString*)kCVPixelBufferPixelFormatTypeKey : @(kCVPixelFormatType_32BGRA)};
         output.alwaysDiscardsLateVideoFrames = YES;
         if (input == nil || ![device.session canAddInput:input] || ![device.session canAddOutput:output])
         {

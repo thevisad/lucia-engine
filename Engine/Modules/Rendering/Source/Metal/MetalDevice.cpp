@@ -1713,7 +1713,7 @@ WindowTargetHandle MetalDevice::CreateWindowTarget(void* windowHandle, uint32_t 
         return WindowTargetHandle{};
     }
     auto swapchain = std::make_unique<MetalSwapchain>();
-    if (!swapchain->Initialize(*this, windowHandle, width, height, m_Desc.vsync))
+    if (!swapchain->Initialize(*this, windowHandle, width, height, m_Desc.vsync, m_Desc.transparentWindowTargets))
     {
         return WindowTargetHandle{};
     }
