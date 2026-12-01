@@ -357,6 +357,13 @@ bool InitializeAudio(Audio::AudioSystem& audio, Audio::AudioOutput output)
     {
         Audio::AudioSystemConfig audioCfg{};
         audioCfg.output = output;
+        if (const char* frames = std::getenv("GE_AUDIO_BUFFER_FRAMES"))
+        {
+            char* end = nullptr;
+            const unsigned long v = std::strtoul(frames, &end, 10);
+            if (end != frames && v >= 64 && v <= 8192)
+                audioCfg.mixBufferSizeFrames = static_cast<uint32>(v);
+        }
         if (!audio.Initialize(audioCfg))
         {
             Logger::Log::Warning("AudioSystem init failed; audio disabled");

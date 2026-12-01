@@ -472,10 +472,17 @@ bool Application::Tick() {
             {
                 const double remaining = targetFrameTime - frameTime;
                 const auto tSleep0 = std::chrono::high_resolution_clock::now();
-                // Sleep most of the remaining time, then spin/yield for the tail to reduce oversleep.
-                if (remaining > 0.002)
+                // Sleep most of the remaining time, then spin/yield for the tail to reduce oversleep. Linux wakes a
+                // sleeper within its timer slack (50 us), so its tail is short: a 1 ms tail was 3 % of a core at
+                // 30 fps, in an application that does little else.
+#if defined(__linux__) && !defined(__EMSCRIPTEN__)
+                constexpr double kTail = 0.0002;
+#else
+                constexpr double kTail = 0.001;
+#endif
+                if (remaining > 2.0 * kTail)
                 {
-                    std::this_thread::sleep_for(std::chrono::duration<double>(remaining - 0.001));
+                    std::this_thread::sleep_for(std::chrono::duration<double>(remaining - kTail));
                 }
                 while (std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - m_LastFrameTime).count() < targetFrameTime)
                 {

@@ -85,6 +85,14 @@ struct GameConfig
     std::optional<int32_t> windowY;
     UI::UIScaleSettings uiScale;
 
+    // "performance": how much of the machine a small application takes. Unset leaves the engine's own choice; the
+    // environment (GE_JOB_THREADS, GE_JOB_SPIN_US, GE_AUDIO_BUFFER_FRAMES) overrides it.
+    std::optional<uint32_t> jobThreads;
+    // How long an idle worker looks for work before it sleeps; 0 sleeps at once.
+    std::optional<uint32_t> jobSpinMicroseconds;
+    // The audio device's period. Longer wakes the mixer less often and adds as much latency.
+    std::optional<uint32_t> audioBufferFrames;
+
     // HDR output for shipped builds. HDR10 PQ is the default mode when enabled.
     bool hdrEnabled = false;
     Rendering::HdrOutputMode hdrMode = Rendering::HdrOutputMode::HDR10_PQ;

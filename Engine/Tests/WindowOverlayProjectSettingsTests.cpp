@@ -86,6 +86,26 @@ TEST_F(WindowOverlayProjectSettingsTest, EveryOverlayOptionIsRead)
     EXPECT_EQ(*cfg.windowY, -60); // a monitor left of or above the primary has negative coordinates
 }
 
+TEST_F(WindowOverlayProjectSettingsTest, PerformanceSettingsRoundTripAndAreOtherwiseTheEnginesChoice)
+{
+    AuthorGameConfig("");
+    EXPECT_FALSE(GameEngine::LoadGameConfig(GameConfigPath()).jobThreads.has_value());
+
+    GameConfig small{};
+    small.jobThreads = 3;
+    small.jobSpinMicroseconds = 0;
+    small.audioBufferFrames = 1440;
+    ASSERT_TRUE(GameEngine::SaveGameConfig(GameConfigPath(), small));
+    const GameConfig read = GameEngine::LoadGameConfig(GameConfigPath());
+    EXPECT_EQ(read.jobThreads, std::optional<uint32_t>(3));
+    EXPECT_EQ(read.jobSpinMicroseconds, std::optional<uint32_t>(0));
+    EXPECT_EQ(read.audioBufferFrames, std::optional<uint32_t>(1440));
+
+    small.jobThreads = 0; // no workers at all is not a choice a project makes
+    ASSERT_TRUE(GameEngine::SaveGameConfig(GameConfigPath(), small));
+    EXPECT_FALSE(GameEngine::LoadGameConfig(GameConfigPath()).jobThreads.has_value());
+}
+
 TEST_F(WindowOverlayProjectSettingsTest, APositionNeedsBothCoordinates)
 {
     AuthorGameConfig(",\n    \"x\": 40");
