@@ -1213,6 +1213,7 @@ if(EMSCRIPTEN)
     add_subdirectory(Engine/Modules/LanguageModel)
     add_subdirectory(Engine/Modules/Vision)
     add_subdirectory(Engine/Modules/Speech)
+    add_subdirectory(Engine/Modules/Transcription)
     add_subdirectory(Engine/Modules/Database)
     add_subdirectory(Engine/Modules/Input)
     add_subdirectory(Engine/Modules/Physics)
@@ -1328,6 +1329,7 @@ add_subdirectory(Engine/Modules/Audio)          # Audio system module (miniaudio
 add_subdirectory(Engine/Modules/LanguageModel)  # On-device language models (llama.cpp)
 add_subdirectory(Engine/Modules/Vision)         # What a camera shows (MediaPipe)
 add_subdirectory(Engine/Modules/Speech)         # A voice on the player's own computer (Kokoro)
+add_subdirectory(Engine/Modules/Transcription)  # Speech to text on the player's own computer (whisper.cpp)
 add_subdirectory(Engine/Modules/Database)       # SQLite database files for scripts
 
 add_subdirectory(Engine/Modules/Input)          # Input system module
