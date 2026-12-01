@@ -26,7 +26,7 @@ target_link_libraries(Starter PRIVATE StarterCore)
 if(MSVC)
     set_property(TARGET StarterCore Starter PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 elseif(UNIX AND NOT APPLE)
-    target_link_options(Starter PRIVATE -static-libstdc++ -static-libgcc)
+    target_link_options(Starter PRIVATE -static-libstdc++ -static-libgcc $<$<CONFIG:Release>:-s>)
 endif()
 ge_set_output_app(Starter "Starter")
 
