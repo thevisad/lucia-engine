@@ -10,6 +10,8 @@ A game can think without a server: the `LanguageModels` script API runs a langua
 | `LanguageModels.OpenModel(modelPath, adapterPath, contextTokens, threads)` | Starts loading a model (and its adapter), and returns its id at once. |
 | `LanguageModels.GetModelState(model)`, `ModelError(model)` | Loading, Ready or Failed, and why. |
 | `LanguageModels.StartReply(model, messages, grammar, maxTokens, temperature)` | Queues a reply to a conversation, and returns its id at once. |
+| `LanguageModels.SetProjector(model, index, projectorPath)`, `Sees(model, index)` | Gives a model that sees a vision projector. |
+| `LanguageModels.AddPicture(pixels, width, height)`, `StartPictureReply(model, messages, pictures, projector, grammar, maxTokens, temperature)` | A reply about pictures. |
 | `LanguageModels.GetReplyState(reply)`, `ReplyText(reply)`, `ReplyError(reply)` | Where the reply is, its text so far, and why it failed. |
 | `LanguageModels.ReplyInfo(reply)` | Token counts and timings, as JSON. |
 | `LanguageModels.CancelReply(reply)`, `ReleaseReply(reply)`, `CloseModel(model)` | Stop a reply, forget it, close the model. |
@@ -32,6 +34,21 @@ switch (LanguageModels.GetModelState(model))
 ```
 
 `adapterPath` is a LoRA adapter in GGUF form for that base model, or empty. `contextTokens` is how many tokens a reply's prompt and text may hold together (0 for 4096). `threads` is how many CPU threads the model computes on; 0 takes half the hardware threads, at most 8.
+
+## Show it a picture
+
+A vision language model comes as two files: the model, and a vision projector made for it (a GGUF "mmproj" file). Give the model its projector, and put the marker `<__media__>` where a picture goes in a message:
+
+```csharp title="Ask about a picture"
+LanguageModels.SetProjector(model, 0, projectorPath);
+...
+ulong picture = LanguageModels.AddPicture(pixels, 384, 384);
+ulong reply = LanguageModels.StartPictureReply(model, """[{"role": "user", "content": "<__media__>\\nWhat is this?"}]""",
+                                               [picture], projector: 0, grammar: "", maxTokens: 64, temperature: 0.2f);
+LanguageModels.ReleasePicture(picture);
+```
+
+Pictures are rows of 8-bit red, green and blue from the top left, at the size the projector expects or near it. One picture is a second or so of work on a GPU, and several on a processor. The text before the first picture is kept between replies, as ever. A model may have up to four projectors: one that reads a picture as one tile, for a face, and one that reads many tiles, for a screen full of text.
 
 ## Ask for a reply
 

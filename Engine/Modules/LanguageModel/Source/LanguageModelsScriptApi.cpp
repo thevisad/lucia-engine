@@ -23,6 +23,8 @@ struct Registry
     std::uint64_t nextModel = 1;
     std::unordered_map<std::uint64_t, std::shared_ptr<Model>> models;
     std::unordered_map<std::uint64_t, std::uint64_t> replyModel;
+    std::uint64_t nextPicture = 1;
+    std::unordered_map<std::uint64_t, std::shared_ptr<const Picture>> pictures;
 
     std::shared_ptr<Model> FindModel(std::uint64_t id)
     {
@@ -105,8 +107,46 @@ std::string ModelError(std::uint64_t model)
     return found ? found->Error() : std::string("no such model");
 }
 
-std::uint64_t StartReply(std::uint64_t model, std::string_view messages, std::string_view grammar, std::uint32_t maxTokens,
-                         float temperature)
+bool SetProjector(std::uint64_t model, std::uint32_t index, std::string_view projectorPath)
+{
+    const std::shared_ptr<Model> found = Open().FindModel(model);
+    std::error_code ec;
+    if (!found || index >= Model::kProjectors || projectorPath.empty() || !std::filesystem::is_regular_file(std::filesystem::path(projectorPath), ec))
+        return false;
+    found->SetProjector(index, std::string(projectorPath));
+    return true;
+}
+
+bool Sees(std::uint64_t model, std::uint32_t index)
+{
+    const std::shared_ptr<Model> found = Open().FindModel(model);
+    return found && found->Sees(index);
+}
+
+std::uint64_t AddPicture(std::span<const std::uint8_t> pixels, std::int32_t width, std::int32_t height)
+{
+    if (width <= 0 || height <= 0 || pixels.size() != static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 3u)
+        return 0;
+    auto picture = std::make_shared<Picture>();
+    picture->width = static_cast<std::uint32_t>(width);
+    picture->height = static_cast<std::uint32_t>(height);
+    picture->pixels.assign(pixels.begin(), pixels.end());
+    Registry& registry = Open();
+    std::lock_guard guard(registry.lock);
+    const std::uint64_t id = registry.nextPicture++;
+    registry.pictures.emplace(id, std::move(picture));
+    return id;
+}
+
+void ReleasePicture(std::uint64_t picture)
+{
+    Registry& registry = Open();
+    std::lock_guard guard(registry.lock);
+    registry.pictures.erase(picture);
+}
+
+std::uint64_t StartPictureReply(std::uint64_t model, std::string_view messages, std::span<const std::uint64_t> pictures,
+                                std::uint32_t projector, std::string_view grammar, std::uint32_t maxTokens, float temperature)
 {
     const std::shared_ptr<Model> found = Open().FindModel(model);
     if (!found)
@@ -115,13 +155,33 @@ std::uint64_t StartReply(std::uint64_t model, std::string_view messages, std::st
     request.grammar = std::string(grammar);
     request.maxTokens = maxTokens;
     request.temperature = temperature;
+    request.projector = projector;
     std::string why;
-    const std::uint64_t reply = ReadMessages(messages, request.messages, why) ? found->StartReply(std::move(request))
-                                                                              : found->RefuseReply(why);
     Registry& registry = Open();
+    {
+        std::lock_guard guard(registry.lock);
+        for (const std::uint64_t picture : pictures)
+        {
+            const auto at = registry.pictures.find(picture);
+            if (at == registry.pictures.end())
+            {
+                why = "no such picture";
+                break;
+            }
+            request.pictures.push_back(at->second);
+        }
+    }
+    const bool good = why.empty() && ReadMessages(messages, request.messages, why);
+    const std::uint64_t reply = good ? found->StartReply(std::move(request)) : found->RefuseReply(why);
     std::lock_guard guard(registry.lock);
     registry.replyModel.emplace(reply, model);
     return reply;
+}
+
+std::uint64_t StartReply(std::uint64_t model, std::string_view messages, std::string_view grammar, std::uint32_t maxTokens,
+                         float temperature)
+{
+    return StartPictureReply(model, messages, {}, 0, grammar, maxTokens, temperature);
 }
 
 ReplyState GetReplyState(std::uint64_t reply)

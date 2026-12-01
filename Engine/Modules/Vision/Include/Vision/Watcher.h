@@ -68,6 +68,8 @@ class Watcher
     std::uint64_t PictureCount() const;
     Mathematics::Vector2 PictureSize() const;
     float Brightness() const;
+    /// A part of the latest picture, in fractions of it, as side by side pixels of red, green and blue; empty when there is none.
+    std::vector<std::uint8_t> Part(Mathematics::Vector2 corner, Mathematics::Vector2 size, std::uint32_t side) const;
     /// What the latest picture shows.
     std::shared_ptr<const Seen> Latest() const;
 

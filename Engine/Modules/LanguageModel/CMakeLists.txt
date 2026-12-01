@@ -34,5 +34,7 @@ target_link_libraries(LanguageModel PUBLIC Logger Types)
 
 if(llama_FOUND)
     find_package(nlohmann_json CONFIG REQUIRED)
-    target_link_libraries(LanguageModel PRIVATE llama nlohmann_json::nlohmann_json)
+    # libmtmd: pictures for a model that sees. It comes with the same port, and has no package of its own.
+    find_library(MTMD_LIBRARY NAMES mtmd HINTS ${LLAMA_LIB_DIR} REQUIRED)
+    target_link_libraries(LanguageModel PRIVATE ${MTMD_LIBRARY} llama nlohmann_json::nlohmann_json)
 endif()

@@ -4,6 +4,9 @@
 // stay inside their grammar, a repeated prompt is read from the cache, a reply can be cancelled and the next one still
 // runs, maxTokens bounds a reply, refused requests fail with their reason, and closing forgets the model.
 //
+// A model that sees (LUCIA_TEST_VISION_MODEL and its LUCIA_TEST_VISION_PROJECTOR) tells what a picture shows, and says why
+// when it has no projector or a marker is missing.
+//
 // The tests that need a model read its path from LUCIA_TEST_LANGUAGE_MODEL (a chat model in GGUF, such as a small
 // instruct model at Q4_K_M) and are skipped without it.
 #include "AssetCore/GUID.h"
@@ -13,16 +16,20 @@
 #include "Scripting/ScriptsConfig.h"
 #include "scripting/LanguageModels.script.gen.h"
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iostream>
 #include <regex>
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -277,4 +284,83 @@ TEST_F(LanguageModelsScriptApiTest, RefusedRequestsFailWithTheirReasonAndClosing
     EXPECT_EQ(Text(Table().ModelError, model), "no such model");
     EXPECT_EQ(Reply(tooLong), ReplyState::Failed);
     EXPECT_EQ(Text(Table().ReplyError, tooLong), "no such reply") << "its replies are forgotten";
+}
+
+TEST_F(LanguageModelsScriptApiTest, PicturesOfAWrongSizeAreRefusedAndUnknownModelsSeeNothing)
+{
+    uint64_t picture = 99;
+    const std::vector<uint8_t> pixels(12, 200);
+    EXPECT_EQ(Table().AddPicture(pixels.data(), 12, 2, 3, &picture), GE_Result_Ok);
+    EXPECT_EQ(picture, 0u);
+    EXPECT_EQ(Table().AddPicture(pixels.data(), 12, 2, 2, &picture), GE_Result_Ok);
+    EXPECT_NE(picture, 0u);
+    EXPECT_EQ(Table().ReleasePicture(picture), GE_Result_Ok);
+    uint8_t yes = 9;
+    EXPECT_EQ(Table().Sees(999, 0, &yes), GE_Result_Ok);
+    EXPECT_EQ(yes, 0);
+    EXPECT_EQ(Table().SetProjector(999, 0, "x", 1, &yes), GE_Result_Ok);
+    EXPECT_EQ(yes, 0);
+}
+
+TEST_F(LanguageModelsScriptApiTest, AModelThatSeesTellsWhatAPictureShows)
+{
+    const char* modelPath = std::getenv("LUCIA_TEST_VISION_MODEL");
+    const char* projectorPath = std::getenv("LUCIA_TEST_VISION_PROJECTOR");
+    if (modelPath == nullptr || projectorPath == nullptr)
+        GTEST_SKIP() << "set LUCIA_TEST_VISION_MODEL and LUCIA_TEST_VISION_PROJECTOR to run this test";
+    const uint64_t model = Open(modelPath);
+    ASSERT_NE(model, 0u);
+    // A red square on white.
+    constexpr int kSize = 384;
+    std::vector<uint8_t> pixels(kSize * kSize * 3, 255);
+    for (int y = 100; y < 284; ++y)
+        for (int x = 100; x < 284; ++x)
+        {
+            pixels[static_cast<std::size_t>((y * kSize + x) * 3 + 1)] = 0;
+            pixels[static_cast<std::size_t>((y * kSize + x) * 3 + 2)] = 0;
+        }
+    uint64_t picture = 0;
+    ASSERT_EQ(Table().AddPicture(pixels.data(), static_cast<int32_t>(pixels.size()), kSize, kSize, &picture), GE_Result_Ok);
+    ASSERT_NE(picture, 0u);
+    const auto ask = [&](std::string_view messages)
+    {
+        uint64_t reply = 0;
+        EXPECT_EQ(Table().StartPictureReply(model, messages.data(), static_cast<int32_t>(messages.size()), &picture, 1, 0, "", 0, 48, 0.1f, &reply),
+                  GE_Result_Ok);
+        EXPECT_TRUE(WaitUntil([&] { return Final(Reply(reply)); }));
+        return reply;
+    };
+    constexpr std::string_view kAsk = R"([{"role":"user","content":"<__media__>\nWhat color is the square? Answer with one word."}])";
+    const uint64_t blind = ask(kAsk);
+    EXPECT_EQ(Reply(blind), ReplyState::Failed);
+    EXPECT_NE(Text(Table().ReplyError, blind).find("no vision projector"), std::string::npos);
+
+    uint8_t found = 0;
+    ASSERT_EQ(Table().SetProjector(model, 0, projectorPath, static_cast<int32_t>(std::string_view(projectorPath).size()), &found), GE_Result_Ok);
+    ASSERT_EQ(found, 1);
+    ASSERT_TRUE(WaitUntil(
+        [&]
+        {
+            uint8_t sees = 0;
+            Table().Sees(model, 0, &sees);
+            return sees == 1;
+        }));
+    const uint64_t first = ask(kAsk);
+    ASSERT_EQ(Reply(first), ReplyState::Done) << Text(Table().ReplyError, first);
+    std::string said = Text(Table().ReplyText, first);
+    std::cout << "    " << said << "  " << Text(Table().ReplyInfo, first) << "\n";
+    std::transform(said.begin(), said.end(), said.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    EXPECT_NE(said.find("red"), std::string::npos) << said;
+
+    const uint64_t unmarked = ask(R"([{"role":"user","content":"What color is the square?"}])");
+    EXPECT_EQ(Reply(unmarked), ReplyState::Failed);
+    EXPECT_NE(Text(Table().ReplyError, unmarked).find("<__media__>"), std::string::npos) << Text(Table().ReplyError, unmarked);
+
+    // Text after a picture is read as ever.
+    const uint64_t text = Start(model, R"([{"role":"user","content":"Say hello."}])", "", 24);
+    ASSERT_TRUE(WaitUntil([&] { return Final(Reply(text)); }));
+    EXPECT_EQ(Reply(text), ReplyState::Done) << Text(Table().ReplyError, text);
+    EXPECT_FALSE(Text(Table().ReplyText, text).empty());
+    EXPECT_EQ(Table().ReleasePicture(picture), GE_Result_Ok);
+    EXPECT_EQ(Table().CloseModel(model), GE_Result_Ok);
 }

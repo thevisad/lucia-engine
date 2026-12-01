@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "LanguageModels",
-  "hash": "0x6c1d690a2b900bae",
+  "hash": "0xe1e25c595a81e8a1",
   "constants": [],
   "enums": [
     {
@@ -9,7 +9,7 @@
       "name": "ModelState",
       "cpp": "GameEngine::LanguageModel::ModelState",
       "header": "LanguageModel/LanguageModelsScriptApi.h",
-      "line": 18,
+      "line": 19,
       "doc": "Where a model is: loading on its worker, ready for replies, or failed (ModelError says why).",
       "underlying": "Int32",
       "values": [
@@ -32,7 +32,7 @@
       "name": "ReplyState",
       "cpp": "GameEngine::LanguageModel::ReplyState",
       "header": "LanguageModel/LanguageModelsScriptApi.h",
-      "line": 28,
+      "line": 29,
       "doc": "Where a reply is: waiting behind others, being written, finished, failed (ReplyError says why), or cancelled. Done, Failed and Cancelled are final.",
       "underlying": "Int32",
       "values": [
@@ -62,11 +62,40 @@
   "events": [],
   "functions": [
     {
+      "id": "LanguageModels.AddPicture",
+      "name": "AddPicture",
+      "cpp": "GameEngine::LanguageModel::AddPicture",
+      "header": "LanguageModel/LanguageModelsScriptApi.h",
+      "line": 67,
+      "doc": "Keeps a picture for a reply, and returns its id (0 for a size that does not fit the bytes): rows of 8-bit red, green and blue from the top left, copied. It is forgotten by ReleasePicture; a reply that was started with it keeps its own.",
+      "thread": "any",
+      "returns": {
+        "kind": "UInt64"
+      },
+      "params": [
+        {
+          "name": "pixels",
+          "kind": "Span",
+          "element": {
+            "kind": "UInt8"
+          }
+        },
+        {
+          "name": "width",
+          "kind": "Int32"
+        },
+        {
+          "name": "height",
+          "kind": "Int32"
+        }
+      ]
+    },
+    {
       "id": "LanguageModels.CancelReply",
       "name": "CancelReply",
       "cpp": "GameEngine::LanguageModel::CancelReply",
       "header": "LanguageModel/LanguageModelsScriptApi.h",
-      "line": 82,
+      "line": 109,
       "doc": "Stops a queued or running reply; its text so far is kept.",
       "thread": "any",
       "returns": {
@@ -84,7 +113,7 @@
       "name": "CloseModel",
       "cpp": "GameEngine::LanguageModel::CloseModel",
       "header": "LanguageModel/LanguageModelsScriptApi.h",
-      "line": 90,
+      "line": 117,
       "doc": "Closes the model: its replies are cancelled and forgotten, and its memory is freed once its worker stops.",
       "thread": "any",
       "returns": {
@@ -102,7 +131,7 @@
       "name": "GetModelState",
       "cpp": "GameEngine::LanguageModel::GetModelState",
       "header": "LanguageModel/LanguageModelsScriptApi.h",
-      "line": 47,
+      "line": 48,
       "doc": "Where the model is; Failed for a model id that is not open.",
       "thread": "any",
       "returns": {
@@ -121,7 +150,7 @@
       "name": "GetReplyState",
       "cpp": "GameEngine::LanguageModel::GetReplyState",
       "header": "LanguageModel/LanguageModelsScriptApi.h",
-      "line": 65,
+      "line": 92,
       "doc": "Where the reply is; Failed for a reply id that is not known.",
       "thread": "any",
       "returns": {
@@ -140,7 +169,7 @@
       "name": "ModelError",
       "cpp": "GameEngine::LanguageModel::ModelError",
       "header": "LanguageModel/LanguageModelsScriptApi.h",
-      "line": 51,
+      "line": 52,
       "doc": "Why the model failed, or empty.",
       "thread": "any",
       "returns": {
@@ -158,7 +187,7 @@
       "name": "OpenModel",
       "cpp": "GameEngine::LanguageModel::OpenModel",
       "header": "LanguageModel/LanguageModelsScriptApi.h",
-      "line": 42,
+      "line": 43,
       "doc": "Starts loading the GGUF model at `modelPath`, with the GGUF LoRA adapter at `adapterPath` when it is not empty, and returns its id at once: the model is Loading until its worker has it. `contextTokens` is how many tokens a reply's prompt and text may hold together (0: 4096); `threads` how many CPU threads it computes on (0: half the hardware threads, at most 8). Returns 0 when a file does not exist.",
       "thread": "any",
       "returns": {
@@ -184,11 +213,29 @@
       ]
     },
     {
+      "id": "LanguageModels.ReleasePicture",
+      "name": "ReleasePicture",
+      "cpp": "GameEngine::LanguageModel::ReleasePicture",
+      "header": "LanguageModel/LanguageModelsScriptApi.h",
+      "line": 71,
+      "doc": "Forgets a picture.",
+      "thread": "any",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "picture",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
       "id": "LanguageModels.ReleaseReply",
       "name": "ReleaseReply",
       "cpp": "GameEngine::LanguageModel::ReleaseReply",
       "header": "LanguageModel/LanguageModelsScriptApi.h",
-      "line": 86,
+      "line": 113,
       "doc": "Forgets a reply (a running one is cancelled first). Replies are kept until released or their model closes.",
       "thread": "any",
       "returns": {
@@ -206,7 +253,7 @@
       "name": "ReplyError",
       "cpp": "GameEngine::LanguageModel::ReplyError",
       "header": "LanguageModel/LanguageModelsScriptApi.h",
-      "line": 73,
+      "line": 100,
       "doc": "Why the reply failed, or empty.",
       "thread": "any",
       "returns": {
@@ -224,7 +271,7 @@
       "name": "ReplyInfo",
       "cpp": "GameEngine::LanguageModel::ReplyInfo",
       "header": "LanguageModel/LanguageModelsScriptApi.h",
-      "line": 78,
+      "line": 105,
       "doc": "How the reply went, as JSON: {\"prompt_tokens\", \"cached_tokens\", \"generated_tokens\", \"prompt_ms\", \"generate_ms\"}. cached_tokens are the prompt tokens reused from the previous reply's prompt.",
       "thread": "any",
       "returns": {
@@ -242,7 +289,7 @@
       "name": "ReplyText",
       "cpp": "GameEngine::LanguageModel::ReplyText",
       "header": "LanguageModel/LanguageModelsScriptApi.h",
-      "line": 69,
+      "line": 96,
       "doc": "The reply's text so far; complete once it is Done.",
       "thread": "any",
       "returns": {
@@ -256,11 +303,104 @@
       ]
     },
     {
+      "id": "LanguageModels.Sees",
+      "name": "Sees",
+      "cpp": "GameEngine::LanguageModel::Sees",
+      "header": "LanguageModel/LanguageModelsScriptApi.h",
+      "line": 62,
+      "doc": "Whether the model has loaded the projector, and sees with it.",
+      "thread": "any",
+      "returns": {
+        "kind": "Bool"
+      },
+      "params": [
+        {
+          "name": "model",
+          "kind": "UInt64"
+        },
+        {
+          "name": "index",
+          "kind": "UInt32"
+        }
+      ]
+    },
+    {
+      "id": "LanguageModels.SetProjector",
+      "name": "SetProjector",
+      "cpp": "GameEngine::LanguageModel::SetProjector",
+      "header": "LanguageModel/LanguageModelsScriptApi.h",
+      "line": 58,
+      "doc": "Gives a model that sees a vision projector, a GGUF mmproj file made for it: loaded on the model's worker, before the next reply. `index` (0 to 3) keeps several apart: one may read a picture as one tile, another a screen as many. Returns false for a model id that is not open, an index past 3 or a file that does not exist.",
+      "thread": "any",
+      "returns": {
+        "kind": "Bool"
+      },
+      "params": [
+        {
+          "name": "model",
+          "kind": "UInt64"
+        },
+        {
+          "name": "index",
+          "kind": "UInt32"
+        },
+        {
+          "name": "projectorPath",
+          "kind": "String"
+        }
+      ]
+    },
+    {
+      "id": "LanguageModels.StartPictureReply",
+      "name": "StartPictureReply",
+      "cpp": "GameEngine::LanguageModel::StartPictureReply",
+      "header": "LanguageModel/LanguageModelsScriptApi.h",
+      "line": 77,
+      "doc": "StartReply for a model that sees: `pictures` are ids from AddPicture, one for each marker `<__media__>` in the messages' content, in order, read with the projector `projector`. The reply fails when the model has no such projector, or a picture or a marker is missing.",
+      "thread": "any",
+      "returns": {
+        "kind": "UInt64"
+      },
+      "params": [
+        {
+          "name": "model",
+          "kind": "UInt64"
+        },
+        {
+          "name": "messages",
+          "kind": "String"
+        },
+        {
+          "name": "pictures",
+          "kind": "Span",
+          "element": {
+            "kind": "UInt64"
+          }
+        },
+        {
+          "name": "projector",
+          "kind": "UInt32"
+        },
+        {
+          "name": "grammar",
+          "kind": "String"
+        },
+        {
+          "name": "maxTokens",
+          "kind": "UInt32"
+        },
+        {
+          "name": "temperature",
+          "kind": "Float"
+        }
+      ]
+    },
+    {
       "id": "LanguageModels.StartReply",
       "name": "StartReply",
       "cpp": "GameEngine::LanguageModel::StartReply",
       "header": "LanguageModel/LanguageModelsScriptApi.h",
-      "line": 60,
+      "line": 87,
       "doc": "Queues a reply and returns its id (0 for a model id that is not open). `messages` is a JSON array of {\"role\": \"system\" | \"user\" | \"assistant\", \"content\": \"...\"}, formatted with the model's own chat template. `grammar` is a GBNF grammar with a \"root\" rule that every reply must match (a JSON reply schema), or empty for free text. A reply stops at the model's end of turn, when the grammar is complete, or after `maxTokens` (0: 256). A refused request (messages that are not such an array, a grammar that does not parse, a prompt longer than the context) fails, with the reason in ReplyError.",
       "thread": "any",
       "returns": {

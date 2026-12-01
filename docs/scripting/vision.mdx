@@ -13,6 +13,7 @@ A game can see its player: a character that follows a face, a menu that answers 
 | `Vision.LookFor(watcher, sight, modelPath, everySeconds)` | What to look for, with which model, how often. |
 | `Vision.GetWatcherState(watcher)`, `WatcherError(watcher)` | Opening, Watching or Failed, and why. |
 | `Vision.PictureCount(watcher)`, `PictureSize(watcher)`, `PictureBrightness(watcher)` | How many pictures it has looked at, and how large and how bright the latest is. |
+| `Vision.ReadPicture(watcher, corner, size, side, pixels)` | A part of the latest picture, for a model that sees. |
 | `Vision.ReadFaces`, `ReadFacePoints`, `ReadExpression`, `ExpressionNames` | The faces in the latest picture. |
 | `Vision.ReadHands`, `ReadHandPoints` | The hands in it, and their gestures. |
 | `Vision.ReadBodyPoints`, `ReadObjects` | The body and the objects in it. |

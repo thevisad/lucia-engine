@@ -1,6 +1,7 @@
 # llama.cpp pinned at build b8189: the commit the owner's PSDA fork and sovra build on, so a model that loads there
 # loads here. libllama and ggml's CPU backend are built (shared or static as the triplet links), and on Linux and Windows
-# ggml's Vulkan backend too, so a model can run on the GPU (any vendor's); no tools, server, tests, CURL or OpenMP.
+# ggml's Vulkan backend too, so a model can run on the GPU (any vendor's); of the tools libmtmd alone (pictures for a model
+# that sees); no server, tests, CURL or OpenMP.
 # x86-64 builds target AVX2/FMA/F16C (GGML_NATIVE off, so the library does not depend on the build machine's CPU).
 # The Vulkan backend compiles its shaders while it builds, with the glslc of the shaderc port (a host tool), against the
 # vulkan port's headers and loader. Other platforms keep ggml's own defaults, as before.
@@ -11,6 +12,16 @@ vcpkg_from_github(
     SHA512 c482e4967a830d327d6c2d8200325419aa026f29d08aa94c3cc087d5e7243ae944b2c24d589751549a7ea25f0e276b63b9aa962944a29ea42d35734ca76834a8
     HEAD_REF master
 )
+
+# libmtmd is a library of its own, built here without the rest of the tools, which need the common library.
+vcpkg_replace_string("${SOURCE_PATH}/CMakeLists.txt" "add_subdirectory(src)\n" "add_subdirectory(src)\nadd_subdirectory(tools/mtmd)\n")
+file(READ "${SOURCE_PATH}/tools/mtmd/CMakeLists.txt" MTMD_LISTS)
+string(FIND "${MTMD_LISTS}" "add_executable(llama-llava-cli" MTMD_PROGRAMS)
+if(MTMD_PROGRAMS EQUAL -1)
+    message(FATAL_ERROR "tools/mtmd/CMakeLists.txt is not the one this port was made for")
+endif()
+string(SUBSTRING "${MTMD_LISTS}" 0 ${MTMD_PROGRAMS} MTMD_LISTS)
+file(WRITE "${SOURCE_PATH}/tools/mtmd/CMakeLists.txt" "${MTMD_LISTS}")
 
 set(GPU_OPTIONS "")
 if(VCPKG_TARGET_IS_LINUX OR VCPKG_TARGET_IS_WINDOWS)

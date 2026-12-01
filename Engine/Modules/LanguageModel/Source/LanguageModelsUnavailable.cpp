@@ -25,6 +25,30 @@ std::string ModelError(std::uint64_t)
     return kUnavailable;
 }
 
+bool SetProjector(std::uint64_t, std::uint32_t, std::string_view)
+{
+    return false;
+}
+
+bool Sees(std::uint64_t, std::uint32_t)
+{
+    return false;
+}
+
+std::uint64_t AddPicture(std::span<const std::uint8_t>, std::int32_t, std::int32_t)
+{
+    return 0;
+}
+
+void ReleasePicture(std::uint64_t)
+{
+}
+
+std::uint64_t StartPictureReply(std::uint64_t, std::string_view, std::span<const std::uint64_t>, std::uint32_t, std::string_view, std::uint32_t, float)
+{
+    return 0;
+}
+
 std::uint64_t StartReply(std::uint64_t, std::string_view, std::string_view, std::uint32_t, float)
 {
     return 0;

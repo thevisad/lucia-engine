@@ -122,6 +122,13 @@ Mathematics::Vector2 PictureSize(std::uint64_t watcher);
 // @ge-script @ge-any-thread
 float PictureBrightness(std::uint64_t watcher);
 
+/// A part of the latest picture, for a model that sees: the square from `corner` with the side `size.x` of the picture's
+/// width and `size.y` of its height (fractions of the picture, as in Face), as `side` by `side` pixels of 8-bit red, green
+/// and blue. Returns how many bytes that is, or 0 before the first picture or for a part outside it.
+// @ge-script @ge-any-thread
+std::int32_t ReadPicture(std::uint64_t watcher, Mathematics::Vector2 corner, Mathematics::Vector2 size, std::int32_t side,
+                         std::span<std::uint8_t> pixels);
+
 /// The faces in the latest picture. Returns how many there are.
 // @ge-script @ge-any-thread
 std::int32_t ReadFaces(std::uint64_t watcher, std::span<Face> faces);
