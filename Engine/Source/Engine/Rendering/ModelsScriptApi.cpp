@@ -4,12 +4,14 @@
 #include "Assets/AssetManager.h"
 #include "Assets/AssetRegistry.h"
 #include "Assets/ModelAsset.h"
+#include "Components/Animation/SkeletonRef.h"
 #include "Components/Hierarchy.h"
 #include "Components/Rendering/MorphTargetWeights.h"
 #include "Core/Engine.h"
 #include "ECS/ECSTemplates.h"
 #include "ECS/Query.h"
 #include "ECS/World.h"
+#include "ECSModules/Rendering/SkeletonStore.h"
 #include "Engine/Rendering/MaterialSystem.h"
 #include "Engine/Rendering/ModelEntityFactory.h"
 #include "Engine/Rendering/RenderServices.h"
@@ -239,6 +241,55 @@ std::int32_t SetMorphWeight(ECS::World& world, ECS::EntityHandle root, std::stri
     for (const auto& [entity, weights] : changed)
         world.AddComponentImmediate(entity, weights);
     return set;
+}
+
+std::int32_t TurnBone(ECS::World& world, ECS::EntityHandle root, std::string_view bone, Mathematics::Quaternion rotation)
+{
+    if (!root.IsValid() || !world.IsValid(root))
+        throw std::invalid_argument("the entity does not exist");
+    if (bone.empty())
+        throw std::invalid_argument("the bone name is empty");
+    glm::quat turn = rotation.GetGLM();
+    const float length = glm::length(turn);
+    if (!std::isfinite(length) || length < 1e-6f)
+        throw std::invalid_argument("the rotation is not one");
+    turn = turn / length;
+    const bool letGo = std::abs(turn.w) > 1.0f - 1e-7f;
+
+    auto& skeletons = Engine::Renderer::SkeletonStore::Instance();
+    const StringId name = HashStringId(bone);
+    std::unordered_set<std::uint32_t> done;
+    std::int32_t found = 0;
+    world.Query<ECS::Read<Components::SkeletonRef>>().Each(
+        [&](ECS::EntityHandle entity, const Components::SkeletonRef& reference)
+        {
+            if (reference.runtimeId == 0 || done.contains(reference.runtimeId) || !IsUnder(world, entity, root))
+                return;
+            done.insert(reference.runtimeId);
+            const auto* skeleton = skeletons.Get(reference.skeletonId);
+            auto* runtime = skeletons.GetRuntime(reference.runtimeId);
+            if (skeleton == nullptr || runtime == nullptr || skeletons.GetRuntimeSkeletonId(reference.runtimeId) != reference.skeletonId)
+                return;
+            constexpr std::uint32_t kNone = 0xFFFFFFFFu;
+            const std::uint32_t index = skeleton->ResolveBoneIndex(name, kNone);
+            if (index == kNone || index >= skeleton->BoneCount)
+                return;
+            ++found;
+            auto& turns = runtime->BoneTurns;
+            const auto at = std::find_if(turns.begin(), turns.end(), [&](const Animation::BoneTurn& one) { return one.Bone == index; });
+            if (at != turns.end() && !letGo && at->Rotation == turn)
+                return;
+            if (letGo && at == turns.end())
+                return;
+            if (letGo)
+                turns.erase(at);
+            else if (at != turns.end())
+                at->Rotation = turn;
+            else
+                turns.push_back({index, turn});
+            ++runtime->BoneTurnVersion;
+        });
+    return found;
 }
 
 } // namespace GameEngine::Scene::Script

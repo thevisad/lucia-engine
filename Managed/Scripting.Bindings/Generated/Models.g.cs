@@ -15,9 +15,10 @@ namespace GameEngine.Scripting
     /// </summary>
     public static unsafe partial class Models
     {
-        private static readonly BindingTable s_Table = BindingTable.Acquire("Models", 0x9F5B9E44D71FB3ABUL, 2);
+        private static readonly BindingTable s_Table = BindingTable.Acquire("Models", 0x6CB3BF44E6985244UL, 3);
         private static readonly delegate* unmanaged[Cdecl]<byte*, int, uint*, int> s_Instantiate = (delegate* unmanaged[Cdecl]<byte*, int, uint*, int>)s_Table[0];
         private static readonly delegate* unmanaged[Cdecl]<uint, byte*, int, float, int*, int> s_SetMorphWeight = (delegate* unmanaged[Cdecl]<uint, byte*, int, float, int*, int>)s_Table[1];
+        private static readonly delegate* unmanaged[Cdecl]<uint, byte*, int, Quaternion*, int*, int> s_TurnBone = (delegate* unmanaged[Cdecl]<uint, byte*, int, Quaternion*, int*, int>)s_Table[2];
 
         /// <summary>
         /// Puts an instance of the model `model` into the world at its origin and returns the instance's root entity. `model` is a glTF or GLB asset's id, as Assets.Find gives it. The root is the model itself for a single mesh its node does not move, else a parent with a child for each mesh, skinned as the file is; an animated model's root carries the Animator that plays its clips by name. The first call starts loading the model, and every call returns no entity until it has loaded and, for its first instance, until the pipelines of all its meshes are built (at most 30 s), so no part of it, such as one a clip shows only later, is missing from a frame: call it again on a later frame. A host without a renderer, such as a headless run, returns no entity. An id that names no asset, an asset that is not a model, and a model that could not be loaded are refused.
@@ -81,6 +82,30 @@ namespace GameEngine.Scripting
                 finally
                 {
                     targetUtf8.Dispose();
+                }
+            }
+
+            /// <summary>
+            /// Turns the bone named `bone` of the instance under `root` by `rotation` about its joint, on top of whatever clip plays: a head that follows something, an arm that waves along. The rotation is in the model's own axes, whatever way the bone lies, and the bones below it go with it. It holds through clips until it is set again; the identity lets the bone go. Returns how many skeletons had the bone (an instance of several meshes may have several), 0 when none has. A rotation that is not finite or is zero, an empty name and an entity that does not exist are refused.
+            /// </summary>
+            /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
+            public int TurnBone(string bone, Quaternion rotation)
+            {
+                ArgumentNullException.ThrowIfNull(bone);
+                ScriptText.In boneUtf8 = new ScriptText.In(bone, stackalloc byte[ScriptText.StackBytes]);
+                try
+                {
+                    int result = default;
+                    int code;
+                    fixed (byte* bonePointer = boneUtf8.Bytes)
+                        code = s_TurnBone(m_Entity.Id, bonePointer, boneUtf8.Bytes.Length, &rotation, &result);
+                    if (code != 0 && code != BindingErrors.NotInitialized)
+                        BindingErrors.Throw(code, "Models.TurnBone");
+                    return result;
+                }
+                finally
+                {
+                    boneUtf8.Dispose();
                 }
             }
         }

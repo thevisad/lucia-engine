@@ -70,6 +70,28 @@ void BlendLocalPoses(const SkeletonData& skeleton,
     }
 }
 
+void ApplyBoneTurns(const SkeletonData& skeleton, PoseSampleWorkspace& workspace, const std::vector<BoneTurn>& turns)
+{
+    for (const BoneTurn& turn : turns)
+    {
+        if (turn.Bone >= workspace.Pose.size() || turn.Bone >= skeleton.Parent.size())
+            continue;
+        // The turn is in the model's axes; the bone's rotation is in its parent's. (At most 256 parents, so a broken
+        // hierarchy cannot hang.)
+        glm::quat above{1.0f, 0.0f, 0.0f, 0.0f};
+        int32 parent = skeleton.Parent[turn.Bone];
+        for (int depth = 0; depth < 256 && parent >= 0 && static_cast<size_t>(parent) < workspace.Pose.size(); ++depth)
+        {
+            above = glm::normalize(workspace.Pose[static_cast<size_t>(parent)].r) * above;
+            parent = skeleton.Parent[static_cast<size_t>(parent)];
+        }
+        glm::quat& local = workspace.Pose[turn.Bone].r;
+        local = glm::normalize(glm::conjugate(above) * turn.Rotation * above * local);
+        if (turn.Bone < workspace.ChangedRotation.size())
+            workspace.ChangedRotation[turn.Bone] = 1u;
+    }
+}
+
 void BuildPoseToSkinMatrices(const SkeletonData& skeleton,
                              std::vector<float>* outNodeWorldMatrices,
                              std::vector<float>* outCompactSkinMatrices,

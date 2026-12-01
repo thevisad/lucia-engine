@@ -3,7 +3,8 @@
 // the factory the editor uses, an animated model's root carries its Animator over skinned meshes, a model of several
 // meshes gets an entity for each, the call answers no entity until the model has loaded, and ids that are not models,
 // and a model that cannot load, are refused; a headless host answers no entity. SetMorphWeight sets a named morph
-// target on every mesh under an instance's root, and only there.
+// target on every mesh under an instance's root, and only there. TurnBone turns a named bone of the instance it was asked
+// for, over its clip, until it is let go.
 #include "AssetCore/GUID.h"
 #include "Assets/AssetManager.h"
 #include "Assets/AssetRegistry.h"
@@ -20,6 +21,7 @@
 #include "ECS/ECSTemplates.h"
 #include "ECS/Query.h"
 #include "ECS/World.h"
+#include "ECSModules/Rendering/SkeletonStore.h"
 #include "Engine/Build/PackagedGameLayout.h"
 #include "Engine/Hosting/RuntimeHost.h"
 #include "Rendering/Common/Utils.h"
@@ -29,6 +31,7 @@
 #include "Scripting/ScriptsConfig.h"
 #include "scripting/Models.script.gen.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <limits>
@@ -98,6 +101,15 @@ Call ScriptSetMorphWeight(uint32_t root, std::string_view target, float weight)
     int32_t set = -1;
     call.Result = Table().SetMorphWeight(root, target.data(), static_cast<int32_t>(target.size()), weight, &set);
     call.Entity = static_cast<uint32_t>(set);
+    return call;
+}
+
+Call ScriptTurnBone(uint32_t root, std::string_view bone, const Mathematics::Quaternion& rotation)
+{
+    Call call;
+    int32_t found = -1;
+    call.Result = Table().TurnBone(root, bone.data(), static_cast<int32_t>(bone.size()), &rotation, &found);
+    call.Entity = static_cast<uint32_t>(found);
     return call;
 }
 
@@ -310,6 +322,32 @@ std::vector<std::pair<uint32_t, Components::MorphTargetWeights>> MorphsUnder(uin
 }
 } // namespace
 
+namespace
+{
+// The skeleton runtimes of the meshes at or under `root`, each once.
+std::vector<uint32_t> SkeletonsUnder(uint32_t root)
+{
+    std::vector<uint32_t> found;
+    ECS::World& world = *EngineCore::GetInstance().GetPrimaryWorld();
+    world.Query<ECS::Read<Components::SkeletonRef>>().Each(
+        [&](ECS::EntityHandle entity, const Components::SkeletonRef& reference)
+        {
+            for (ECS::EntityHandle at = entity; at.IsValid();)
+            {
+                if (at.id == root)
+                {
+                    if (std::find(found.begin(), found.end(), reference.runtimeId) == found.end())
+                        found.push_back(reference.runtimeId);
+                    return;
+                }
+                const auto* parent = world.GetComponent<Components::Parent>(at);
+                at = parent ? parent->Entity : ECS::EntityHandle{};
+            }
+        });
+    return found;
+}
+} // namespace
+
 TEST_F(ModelsWithRenderer, AMorphWeightIsSetByNameOnTheInstanceItWasAskedFor)
 {
     const std::string face = Id("Models/Face.glb");
@@ -348,6 +386,48 @@ TEST_F(ModelsWithRenderer, MorphWeightsRefuseAMissingEntityAnEmptyNameAndANonNum
     EXPECT_NE(LastScriptError().find("empty"), std::string::npos) << LastScriptError();
     EXPECT_NE(ScriptSetMorphWeight(*face, "Smile", std::numeric_limits<float>::quiet_NaN()).Result, GE_Result_Ok);
     EXPECT_NE(LastScriptError().find("finite"), std::string::npos) << LastScriptError();
+}
+
+TEST_F(ModelsWithRenderer, ABoneIsTurnedByNameOnTheInstanceItWasAskedForUntilItIsLetGo)
+{
+    const std::string fox = Id("Models/Fox.glb");
+    const std::optional<uint32_t> first = InstantiateWhenLoaded(fox);
+    const std::optional<uint32_t> second = InstantiateWhenLoaded(fox);
+    ASSERT_TRUE(first.has_value() && second.has_value());
+    ASSERT_EQ(SkeletonsUnder(*first).size(), 1u);
+    const auto turns = [&](uint32_t root) { return Engine::Renderer::SkeletonStore::Instance().GetRuntime(SkeletonsUnder(root).at(0))->BoneTurns; };
+
+    const Call head = ScriptTurnBone(*first, "b_Head_05", {0.8660254f, 0.0f, 0.5f, 0.0f});
+    ASSERT_EQ(head.Result, GE_Result_Ok) << LastScriptError();
+    EXPECT_EQ(head.Entity, 1u) << "one skeleton with a bone named b_Head_05";
+    ASSERT_EQ(turns(*first).size(), 1u);
+    EXPECT_NEAR(turns(*first)[0].Rotation.y, 0.5f, 1e-5f);
+    EXPECT_TRUE(turns(*second).empty()) << "the other instance is untouched";
+
+    EXPECT_EQ(ScriptTurnBone(*first, "b_Head_05", {0.0f, 0.0f, 0.0f, 2.0f}).Entity, 1u);
+    ASSERT_EQ(turns(*first).size(), 1u) << "a bone has one turn";
+    EXPECT_NEAR(turns(*first)[0].Rotation.z, 1.0f, 1e-5f) << "the rotation is normalized";
+
+    EXPECT_EQ(ScriptTurnBone(*first, "b_Head_05", {1.0f, 0.0f, 0.0f, 0.0f}).Entity, 1u);
+    EXPECT_TRUE(turns(*first).empty()) << "the identity lets the bone go";
+
+    const Call none = ScriptTurnBone(*first, "no such bone", {0.8660254f, 0.0f, 0.5f, 0.0f});
+    EXPECT_EQ(none.Result, GE_Result_Ok);
+    EXPECT_EQ(none.Entity, 0u);
+}
+
+TEST_F(ModelsWithRenderer, BoneTurnsRefuseAMissingEntityAnEmptyNameAndARotationThatIsNone)
+{
+    const std::optional<uint32_t> fox = InstantiateWhenLoaded(Id("Models/Fox.glb"));
+    ASSERT_TRUE(fox.has_value());
+    const Mathematics::Quaternion turn{0.8660254f, 0.0f, 0.5f, 0.0f};
+    EXPECT_NE(ScriptTurnBone(ECS::kInvalidEntity, "b_Head_05", turn).Result, GE_Result_Ok);
+    EXPECT_NE(LastScriptError().find("does not exist"), std::string::npos) << LastScriptError();
+    EXPECT_NE(ScriptTurnBone(*fox, "", turn).Result, GE_Result_Ok);
+    EXPECT_NE(LastScriptError().find("empty"), std::string::npos) << LastScriptError();
+    EXPECT_NE(ScriptTurnBone(*fox, "b_Head_05", {0.0f, 0.0f, 0.0f, 0.0f}).Result, GE_Result_Ok);
+    EXPECT_NE(LastScriptError().find("rotation"), std::string::npos) << LastScriptError();
+    EXPECT_NE(ScriptTurnBone(*fox, "b_Head_05", {std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f, 1.0f}).Result, GE_Result_Ok);
 }
 
 TEST_F(ModelsHeadless, AHostWithoutARendererAnswersNoEntity)
