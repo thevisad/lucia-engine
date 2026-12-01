@@ -457,6 +457,8 @@ set_target_properties(Player PROPERTIES
 if(APPLE)
     set_target_properties(Player PROPERTIES
         MACOSX_BUNDLE TRUE
+        # CMake's own, and why a game asks for the camera or the microphone: macOS ends a program that uses either without.
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/PlayerInfo.plist.in"
         MACOSX_BUNDLE_BUNDLE_NAME "Lucia Player"
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.gameengine.player"
         MACOSX_BUNDLE_BUNDLE_VERSION "${GE_ENGINE_VERSION_NUMERIC}"
