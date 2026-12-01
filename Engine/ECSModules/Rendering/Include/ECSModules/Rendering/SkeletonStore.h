@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Animation/PoseToSkinMatrices.h"
 #include "Animation/Skeleton/SkeletonData.h"
 #include "AssetCore/GUID.h"
 #include "ECS/ECS.h"
@@ -61,6 +62,11 @@ struct SkeletonRuntimeState {
     // Set by SetAtlasPaletteOffset; consumed and cleared by
     // SkeletonStore::RollPaletteOffsets at the top of the next frame.
     bool AtlasPaletteWrittenThisFrame = false;
+
+    // Turns of bones on top of the clip (Models.TurnBone), applied by AnimationSystem on the CPU sample path. The
+    // version changes with them, so an idle frame's palette is recomputed.
+    std::vector<Animation::BoneTurn> BoneTurns;
+    uint32 BoneTurnVersion = 0;
 
     // The graph owns this pose even when AnimatorRef has no clip.
     bool GraphPoseActive = false;

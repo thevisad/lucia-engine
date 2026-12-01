@@ -70,6 +70,8 @@ private:
         const BoneLODPolicy::Selection* BoneSelection = nullptr;
         uint64 ClipRevision = 0u;
         uint64 PreviousClipRevision = 0u;
+        uint32 BoneTurnVersion = 0u;
+        bool HasBoneTurns = false;
     };
 
     std::vector<WorkItem> m_WorkItems;
@@ -93,6 +95,7 @@ private:
         bool BoneReduced = false;
         uint64 ClipRevision = 0u;
         uint64 PreviousClipRevision = 0u;
+        uint32 BoneTurnVersion = 0u;
     };
     std::unordered_map<uint32, PaletteInputs> m_LastPaletteInputs;
 

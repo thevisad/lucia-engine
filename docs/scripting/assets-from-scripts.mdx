@@ -11,6 +11,7 @@ A component names an asset by its id: a `MeshRenderer`'s mesh, a `ParticleRender
 | `Assets.Mount(alias, folder)` | Adds `folder`, an absolute path, as the asset source `alias`. Returns false when it cannot. |
 | `Models.Instantiate(model)` | Puts an instance of the glTF or GLB model with the id `model` into the world, and returns its root entity once the model has loaded. |
 | `entity.Models.SetMorphWeight(target, weight)` | Sets the morph target `target` on the instance's meshes, and returns how many targets it set. |
+| `entity.Models.TurnBone(bone, rotation)` | Turns the bone `bone` of the instance on top of its clip, and returns how many skeletons had it. |
 
 ## Find an asset by its path
 
@@ -90,5 +91,19 @@ if (pet.Models.SetMorphWeight("viseme_A", 0.8f) == 0)
 A weight is usually between 0 and 1, and it holds until you set it again. A clip writes the targets it animates
 on every frame it plays, so drive the targets your clips leave alone, such as a face's visemes while the clips
 blink its eyes. A weight that is not a finite number, an empty name and an entity that does not exist are refused.
+
+### Bones that follow something
+
+`TurnBone` turns a bone about its joint on top of whatever clip plays: a head that follows the player, an arm that
+waves along. The rotation is in the model's own axes, whatever way the bone lies in the rig, and the bones below it go
+with it:
+
+```csharp title="Turn the head half a radian to its left, over any clip"
+pet.Models.TurnBone("Head", Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.5f));
+```
+
+The turn holds through clips until you set it again, so ease it yourself, a little each frame. The identity lets the
+bone go. It returns how many skeletons had the bone, 0 when none has. A rotation that is zero or not finite, an empty
+name and an entity that does not exist are refused. A skeleton with a turned bone is sampled on the CPU.
 
 A host without a renderer, such as a headless run, returns `Entity.None` every time. `Instantiate` throws an `EngineCallException` for an id that names no asset, for an asset that is not a model, and for a model that could not be loaded; the log says why. It runs on the main thread.

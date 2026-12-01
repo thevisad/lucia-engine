@@ -37,6 +37,17 @@ struct PoseSampleWorkspace
     std::vector<uint8_t> Built;
 };
 
+/// A turn of one bone on top of its clip: a rotation about its joint, in the model's own axes.
+struct BoneTurn
+{
+    uint32 Bone = 0;
+    glm::quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+};
+
+/// Turns bones of a sampled pose, in the order given: a child turned after its parent turns on top of it. The bones below
+/// a turned one go with it.
+void ApplyBoneTurns(const SkeletonData& skeleton, PoseSampleWorkspace& workspace, const std::vector<BoneTurn>& turns);
+
 /// Blend local transforms on one skeleton. Omitted nodes keep their current
 /// values when a plan built from that skeleton is supplied.
 void BlendLocalPoses(const SkeletonData& skeleton,

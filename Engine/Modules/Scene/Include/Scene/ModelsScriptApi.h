@@ -6,6 +6,7 @@
 // entities for the editor and the web library.
 
 #include "ECS/ECS.h"
+#include "Mathematics/Quaternion.h"
 
 #include <cstdint>
 #include <string_view>
@@ -32,5 +33,13 @@ ECS::EntityHandle Instantiate(ECS::World& world, std::string_view model);
 /// refused.
 // @ge-script @ge-context
 std::int32_t SetMorphWeight(ECS::World& world, ECS::EntityHandle root, std::string_view target, float weight);
+
+/// Turns the bone named `bone` of the instance under `root` by `rotation` about its joint, on top of whatever clip plays:
+/// a head that follows something, an arm that waves along. The rotation is in the model's own axes, whatever way the bone
+/// lies, and the bones below it go with it. It holds through clips until it is set again; the identity lets the bone go.
+/// Returns how many skeletons had the bone (an instance of several meshes may have several), 0 when none has. A rotation
+/// that is not finite or is zero, an empty name and an entity that does not exist are refused.
+// @ge-script @ge-context
+std::int32_t TurnBone(ECS::World& world, ECS::EntityHandle root, std::string_view bone, Mathematics::Quaternion rotation);
 
 } // namespace GameEngine::Scene::Script

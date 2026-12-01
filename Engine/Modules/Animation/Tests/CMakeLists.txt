@@ -30,6 +30,7 @@ gtest_discover_tests(AnimationMontageTests)
 add_executable(AnimationCoreTests
     AnimationCoreTests.cpp
     BoneEvaluationPlanTests.cpp
+    BoneTurnTests.cpp
     AnimationClipDataTests.cpp
 )
 target_compile_features(AnimationCoreTests PUBLIC cxx_std_20)

@@ -257,6 +257,11 @@ void AnimationSystem::CollectWorkItem(ECS::World& world, ECS::EntityHandle entit
     const auto previousData = previousClip ? previousClip->GetRuntimeData() : nullptr;
     item.ClipRevision = data ? data->Revision() : 0u;
     item.PreviousClipRevision = previousData ? previousData->Revision() : 0u;
+    if (const auto* runtime = skeletonStore.GetRuntime(reference.runtimeId))
+    {
+        item.BoneTurnVersion = runtime->BoneTurnVersion;
+        item.HasBoneTurns = !runtime->BoneTurns.empty();
+    }
     m_WorkItems.push_back(item);
 }
 
@@ -329,7 +334,8 @@ void AnimationSystem::Update(ECS::World& world, float32 deltaTime) {
                     it->second.BoneData != (item.BoneSelection ? item.BoneSelection->Data : nullptr) ||
                     it->second.BoneReduced != (item.BoneSelection && item.BoneSelection->Reduced) ||
                     it->second.ClipRevision != item.ClipRevision ||
-                    it->second.PreviousClipRevision != item.PreviousClipRevision)
+                    it->second.PreviousClipRevision != item.PreviousClipRevision ||
+                    it->second.BoneTurnVersion != item.BoneTurnVersion)
                 {
                     paletteChanged = true;
                     break;
@@ -351,7 +357,8 @@ void AnimationSystem::Update(ECS::World& world, float32 deltaTime) {
                     item.BoneSelection ? item.BoneSelection->Data : nullptr,
                     item.BoneSelection && item.BoneSelection->Reduced,
                     item.ClipRevision,
-                    item.PreviousClipRevision};
+                    item.PreviousClipRevision,
+                    item.BoneTurnVersion};
             if (m_RenderServices)
                 m_RenderServices->NotifySkinPaletteContentChanged(world.GetWorldId());
         }
@@ -863,7 +870,7 @@ void AnimationSystem::Update(ECS::World& world, float32 deltaTime) {
         // routed there; this loop handles same-rig sampling only.
 
         const bool blending = item.PrevClipIndex != 0 && item.BlendAlpha < 1.0f;
-        const bool itemGpuSafe = !blending && gpuReady
+        const bool itemGpuSafe = !blending && !item.HasBoneTurns && gpuReady
             && IsClipSkeletonGPUSafe(item.SkeletonId, item.ClipIndex,
                                      *item.CachedSkeleton, clipStore, plan.get());
 
@@ -883,6 +890,7 @@ void AnimationSystem::Update(ECS::World& world, float32 deltaTime) {
             SampleAnimationPose(*item.CachedSkeleton, clipPtr.get(), item.Time,
                                 nullptr, nullptr, m_Workspace, plan.get());
             Animation::BlendLocalPoses(*item.CachedSkeleton, m_Workspace, m_BlendFrom, item.BlendAlpha, plan.get());
+            Animation::ApplyBoneTurns(*item.CachedSkeleton, m_Workspace, runtime->BoneTurns);
             ::GameEngine::Animation::BuildPoseToSkinMatrices(
                 *item.CachedSkeleton, nullptr, &runtime->CompactSkinMatrices, m_Workspace, plan.get());
             continue;
@@ -939,6 +947,14 @@ void AnimationSystem::Update(ECS::World& world, float32 deltaTime) {
         auto* runtime = skStore.GetRuntime(item.RuntimeId);
         if (!runtime || !item.CachedSkeleton)
             continue;
+        if (item.HasBoneTurns)
+        {
+            SampleAnimationPose(*item.CachedSkeleton, clipPtr.get(), item.Time, nullptr, nullptr, m_Workspace, plan.get());
+            Animation::ApplyBoneTurns(*item.CachedSkeleton, m_Workspace, runtime->BoneTurns);
+            ::GameEngine::Animation::BuildPoseToSkinMatrices(
+                *item.CachedSkeleton, nullptr, &runtime->CompactSkinMatrices, m_Workspace, plan.get());
+            continue;
+        }
         SampleAnimationPose(*item.CachedSkeleton, clipPtr.get(), item.Time,
                             nullptr, &runtime->CompactSkinMatrices, m_Workspace, plan.get());
     }
