@@ -530,6 +530,21 @@ Material* MaterialRegistry::Register(const GUID& guid,
     return result;
 }
 
+Material* MaterialRegistry::RegisterCopy(const GUID& source, const GUID& copy)
+{
+    if (auto it = m_Materials.find(copy); it != m_Materials.end())
+        return it->second.Object.get();
+    const auto found = m_Materials.find(source);
+    if (found == m_Materials.end() || !found->second.Object)
+        return nullptr;
+    auto mat = std::unique_ptr<Material>(new Material(*found->second.Object));
+    mat->m_Guid = copy;
+    mat->m_GpuSceneMaterialIndex = Material::kInvalidSSBOIndex;
+    Material* result = mat.get();
+    m_Materials[copy] = Registration{std::move(mat), ++m_LastRegistrationGeneration};
+    return result;
+}
+
 Material* MaterialRegistry::Find(const GUID& guid)
 {
     auto it = m_Materials.find(guid);

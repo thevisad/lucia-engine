@@ -4,9 +4,11 @@
 // meshes gets an entity for each, the call answers no entity until the model has loaded, and ids that are not models,
 // and a model that cannot load, are refused; a headless host answers no entity. SetMorphWeight sets a named morph
 // target on every mesh under an instance's root, and only there. TurnBone turns a named bone of the instance it was asked
-// for, over its clip, until it is let go. A VRM avatar tells its meta, humanoid bones and expressions (AvatarInfo), an
-// instance of it swings its spring bones and sets its expressions (SetExpression), and a VRM animation's clip becomes
-// a clip of the avatar's bones (HumanoidClip).
+// for, over its clip, until it is let go. SetMaterialColor, SetMaterialFloat and SetMaterialVector write a material
+// property by name on the instance's own copy of the material, which the instance's meshes share and which goes with
+// them, while other instances keep the model's material; a property the material does not have is refused. A VRM
+// avatar tells its meta, humanoid bones and expressions (AvatarInfo), an instance of it swings its spring bones and sets
+// its expressions (SetExpression), and a VRM animation's clip becomes a clip of the avatar's bones (HumanoidClip).
 #include "AssetCore/GUID.h"
 #include "Assets/AnimationClip.h"
 #include "Assets/AssetManager.h"
@@ -121,6 +123,27 @@ Call ScriptSetMaterialColor(uint32_t root, std::string_view material, const Math
     Call call;
     int32_t set = 0;
     call.Result = Table().SetMaterialColor(root, material.data(), static_cast<int32_t>(material.size()), &color, &set);
+    call.Entity = static_cast<uint32_t>(set);
+    return call;
+}
+
+Call ScriptSetMaterialFloat(uint32_t root, std::string_view material, std::string_view property, float value)
+{
+    Call call;
+    int32_t set = 0;
+    call.Result = Table().SetMaterialFloat(root, material.data(), static_cast<int32_t>(material.size()), property.data(),
+                                           static_cast<int32_t>(property.size()), value, &set);
+    call.Entity = static_cast<uint32_t>(set);
+    return call;
+}
+
+Call ScriptSetMaterialVector(uint32_t root, std::string_view material, std::string_view property,
+                             const Mathematics::Vector4& value)
+{
+    Call call;
+    int32_t set = 0;
+    call.Result = Table().SetMaterialVector(root, material.data(), static_cast<int32_t>(material.size()), property.data(),
+                                            static_cast<int32_t>(property.size()), &value, &set);
     call.Entity = static_cast<uint32_t>(set);
     return call;
 }
@@ -504,21 +527,157 @@ TEST_F(ModelsWithRenderer, ABoneIsTurnedByNameOnTheInstanceItWasAskedForUntilItI
     EXPECT_EQ(none.Entity, 0u);
 }
 
+namespace
+{
+// The mesh entities at or under `root`.
+std::vector<ECS::EntityHandle> MeshesUnder(uint32_t root)
+{
+    std::vector<ECS::EntityHandle> found;
+    ECS::World& world = *EngineCore::GetInstance().GetPrimaryWorld();
+    world.Query<ECS::Read<Components::MeshRenderer>>().Each(
+        [&](ECS::EntityHandle entity, const Components::MeshRenderer&)
+        {
+            for (ECS::EntityHandle at = entity; at.IsValid();)
+            {
+                if (at.id == root)
+                {
+                    found.push_back(entity);
+                    return;
+                }
+                const auto* parent = world.GetComponent<Components::Parent>(at);
+                at = parent ? parent->Entity : ECS::EntityHandle{};
+            }
+        });
+    return found;
+}
+
+// The materials the meshes at or under `root` are drawn with, each once.
+std::vector<const Engine::Renderer::Material*> MaterialsUnder(uint32_t root)
+{
+    std::vector<const Engine::Renderer::Material*> found;
+    ECS::World& world = *EngineCore::GetInstance().GetPrimaryWorld();
+    const auto& registry = EngineCore::GetInstance().GetRenderServices()->Materials().Registry();
+    for (const ECS::EntityHandle mesh : MeshesUnder(root))
+    {
+        const auto* material = registry.Find(world.GetComponent<Components::MeshRenderer>(mesh)->materialAssetGuid.ToGuid());
+        if (std::find(found.begin(), found.end(), material) == found.end())
+            found.push_back(material);
+    }
+    return found;
+}
+
+std::array<float, 4> BaseColor(const Engine::Renderer::Material& material)
+{
+    std::array<float, 4> rgba{};
+    material.GetVector(HashStringId("baseColor"), rgba.data(), 4);
+    return rgba;
+}
+} // namespace
+
+TEST_F(ModelsWithRenderer, AMaterialColorIsTheInstancesOwnAndGoesWithItsMeshes)
+{
+    const std::string lantern = Id("Models/Lantern.glb");
+    const std::optional<uint32_t> first = InstantiateWhenLoaded(lantern);
+    const std::optional<uint32_t> second = InstantiateWhenLoaded(lantern);
+    ASSERT_TRUE(first.has_value() && second.has_value());
+    const std::vector<const Engine::Renderer::Material*> shared = MaterialsUnder(*first);
+    ASSERT_EQ(shared.size(), 1u) << "the lantern's three meshes share one material";
+    ASSERT_NE(shared[0], nullptr);
+    EXPECT_EQ(MaterialsUnder(*second), shared) << "instances never written share the model's material";
+    const std::array<float, 4> original = BaseColor(*shared[0]);
+    const auto& registry = EngineCore::GetInstance().GetRenderServices()->Materials().Registry();
+    const size_t before = registry.GetMaterialCount();
+
+    const Call red = ScriptSetMaterialColor(*first, "LanternPost_Mat", {1.0f, 0.0f, 0.0f, 1.0f});
+    ASSERT_EQ(red.Result, GE_Result_Ok) << LastScriptError();
+    EXPECT_EQ(red.Entity, 1u);
+    const std::vector<const Engine::Renderer::Material*> own = MaterialsUnder(*first);
+    ASSERT_EQ(own.size(), 1u) << "the instance's meshes share its one copy";
+    ASSERT_NE(own[0], nullptr);
+    EXPECT_NE(own[0], shared[0]);
+    EXPECT_EQ(BaseColor(*own[0]), (std::array<float, 4>{1.0f, 0.0f, 0.0f, 1.0f}));
+    EXPECT_EQ(MaterialsUnder(*second), shared) << "the other instance keeps the model's material";
+    EXPECT_EQ(BaseColor(*shared[0]), original) << "the model's material is not written";
+    EXPECT_EQ(registry.GetMaterialCount(), before + 1);
+
+    EXPECT_EQ(ScriptSetMaterialColor(*first, "LanternPost_Mat", {0.0f, 1.0f, 0.0f, 1.0f}).Entity, 1u);
+    EXPECT_EQ(MaterialsUnder(*first), own) << "a later write goes to the same copy";
+    EXPECT_EQ(BaseColor(*own[0]), (std::array<float, 4>{0.0f, 1.0f, 0.0f, 1.0f}));
+    EXPECT_EQ(registry.GetMaterialCount(), before + 1);
+    for (int frame = 0; frame < 3; ++frame)
+        m_Application->Tick();
+
+    ECS::World& world = *EngineCore::GetInstance().GetPrimaryWorld();
+    for (const ECS::EntityHandle mesh : MeshesUnder(*first))
+    {
+        world.DestroyEntityImmediate(mesh);
+        if (!MeshesUnder(*first).empty())
+        {
+            EXPECT_EQ(registry.GetMaterialCount(), before + 1) << "the copy stays while a mesh draws with it";
+        }
+    }
+    EXPECT_EQ(registry.GetMaterialCount(), before) << "the copy goes with the last mesh that draws with it";
+    for (int frame = 0; frame < 3; ++frame)
+        m_Application->Tick();
+    EXPECT_EQ(MaterialsUnder(*second), shared);
+}
+
+TEST_F(ModelsWithRenderer, AMaterialPropertyIsSetByNameOnTheInstanceAndOneItDoesNotHaveIsRefused)
+{
+    const std::string lantern = Id("Models/Lantern.glb");
+    const std::optional<uint32_t> first = InstantiateWhenLoaded(lantern);
+    const std::optional<uint32_t> second = InstantiateWhenLoaded(lantern);
+    ASSERT_TRUE(first.has_value() && second.has_value());
+    const std::vector<const Engine::Renderer::Material*> shared = MaterialsUnder(*first);
+    ASSERT_EQ(shared.size(), 1u);
+    ASSERT_NE(shared[0], nullptr);
+    const float roughness = shared[0]->GetFloat(HashStringId("roughness"));
+    const auto& registry = EngineCore::GetInstance().GetRenderServices()->Materials().Registry();
+    const size_t before = registry.GetMaterialCount();
+
+    // Refused before any copy is made.
+    EXPECT_NE(ScriptSetMaterialFloat(*first, "LanternPost_Mat", "glow", 1.0f).Result, GE_Result_Ok);
+    EXPECT_NE(LastScriptError().find("has no property 'glow'"), std::string::npos) << LastScriptError();
+    EXPECT_NE(ScriptSetMaterialFloat(*first, "LanternPost_Mat", "baseColor", 1.0f).Result, GE_Result_Ok);
+    EXPECT_NE(LastScriptError().find("SetMaterialVector"), std::string::npos) << LastScriptError();
+    EXPECT_NE(ScriptSetMaterialVector(*first, "LanternPost_Mat", "roughness", {1.0f, 1.0f, 1.0f, 1.0f}).Result, GE_Result_Ok);
+    EXPECT_NE(LastScriptError().find("SetMaterialFloat"), std::string::npos) << LastScriptError();
+    EXPECT_NE(ScriptSetMaterialFloat(*first, "LanternPost_Mat", "", 1.0f).Result, GE_Result_Ok);
+    EXPECT_NE(ScriptSetMaterialFloat(*first, "LanternPost_Mat", "roughness", std::numeric_limits<float>::infinity()).Result,
+              GE_Result_Ok);
+    EXPECT_NE(ScriptSetMaterialFloat(ECS::kInvalidEntity, "LanternPost_Mat", "roughness", 1.0f).Result, GE_Result_Ok);
+    EXPECT_EQ(ScriptSetMaterialFloat(*first, "no such material", "roughness", 1.0f).Entity, 0u);
+    EXPECT_EQ(registry.GetMaterialCount(), before) << "a refused call makes no copy";
+    EXPECT_EQ(MaterialsUnder(*first), shared);
+
+    const Call rough = ScriptSetMaterialFloat(*first, "LanternPost_Mat", "roughness", 0.875f);
+    ASSERT_EQ(rough.Result, GE_Result_Ok) << LastScriptError();
+    EXPECT_EQ(rough.Entity, 1u);
+    const std::vector<const Engine::Renderer::Material*> own = MaterialsUnder(*first);
+    ASSERT_EQ(own.size(), 1u);
+    ASSERT_NE(own[0], nullptr);
+    EXPECT_NE(own[0], shared[0]);
+    EXPECT_FLOAT_EQ(own[0]->GetFloat(HashStringId("roughness")), 0.875f);
+    EXPECT_FLOAT_EQ(shared[0]->GetFloat(HashStringId("roughness")), roughness);
+    EXPECT_EQ(MaterialsUnder(*second), shared);
+    // The copy draws as its source does: the same pipeline and textures, on a row of its own.
+    EXPECT_EQ(own[0]->GetGraphicsPipelineId().Value, shared[0]->GetGraphicsPipelineId().Value);
+    EXPECT_TRUE(std::ranges::equal(own[0]->GetBindlessTextureIndices(), shared[0]->GetBindlessTextureIndices()));
+    EXPECT_NE(own[0]->GetGpuSceneMaterialIndex(), shared[0]->GetGpuSceneMaterialIndex());
+
+    const Call tint = ScriptSetMaterialVector(*first, "LanternPost_Mat", "baseColor", {0.25f, 0.5f, 0.75f, 1.0f});
+    ASSERT_EQ(tint.Result, GE_Result_Ok) << LastScriptError();
+    EXPECT_EQ(tint.Entity, 1u);
+    EXPECT_EQ(MaterialsUnder(*first), own) << "every write goes to the instance's one copy";
+    EXPECT_EQ(BaseColor(*own[0]), (std::array<float, 4>{0.25f, 0.5f, 0.75f, 1.0f}));
+    EXPECT_EQ(registry.GetMaterialCount(), before + 1);
+}
+
 TEST_F(ModelsWithRenderer, AMaterialOfTheInstancesModelTakesTheColorItIsGiven)
 {
     const std::optional<uint32_t> fox = InstantiateWhenLoaded(Id("Models/Fox.glb"));
     ASSERT_TRUE(fox.has_value());
-    const auto color = [&]
-    {
-        float rgba[4] = {};
-        EngineCore::GetInstance().GetRenderServices()->Materials().Registry().ForEach(
-            [&](const GUID&, const Engine::Renderer::Material& material)
-            {
-                if (material.GetName() == "fox_material")
-                    material.GetVector(HashStringId("baseColor"), rgba, 4);
-            });
-        return std::array<float, 4>{rgba[0], rgba[1], rgba[2], rgba[3]};
-    };
+    const auto color = [&] { return BaseColor(*MaterialsUnder(*fox).at(0)); };
     const Call faint = ScriptSetMaterialColor(*fox, "fox_material", {1.0f, 0.5f, 0.5f, 0.25f});
     ASSERT_EQ(faint.Result, GE_Result_Ok) << LastScriptError();
     EXPECT_EQ(faint.Entity, 1u);

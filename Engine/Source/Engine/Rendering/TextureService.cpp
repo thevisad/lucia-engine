@@ -1015,9 +1015,40 @@ void TextureService::OnMaterialUnregistered(const GUID& matGuid)
     // Drop tracking entries so a future texture eviction doesn't try to
     // rebind a freed Material* (Find() would return nullptr but the
     // reverse-map walk would still cost cycles per evict).
+    {
+        std::lock_guard lock(m_PendingTexturesMutex);
+        m_EmbeddedSlotsByMaterial.erase(matGuid);
+        UntrackAllMaterialTextureRefsLocked(matGuid);
+    }
+    // The Classic profile's set of a material that goes is released with it.
+    if (m_IndexingMode == MaterialIndexingMode::Classic)
+        m_MaterialBindings.Invalidate(matGuid);
+}
+
+void TextureService::TrackMaterialCopy(const GUID& sourceGuid, const GUID& copyGuid)
+{
     std::lock_guard lock(m_PendingTexturesMutex);
-    m_EmbeddedSlotsByMaterial.erase(matGuid);
-    UntrackAllMaterialTextureRefsLocked(matGuid);
+    if (const auto refs = m_MaterialTextureRefs.find(sourceGuid); refs != m_MaterialTextureRefs.end())
+    {
+        // Tracking the copy inserts into the same map, so walk a copy of the slots.
+        const std::unordered_map<StringId, GUID> slots = refs->second;
+        for (const auto& [slotName, texGuid] : slots)
+            TrackMaterialTextureRefLocked(copyGuid, slotName, texGuid);
+    }
+    if (const auto embedded = m_EmbeddedSlotsByMaterial.find(sourceGuid); embedded != m_EmbeddedSlotsByMaterial.end())
+    {
+        EmbeddedMaterialSlots slots = embedded->second;
+        m_EmbeddedSlotsByMaterial[copyGuid] = std::move(slots);
+    }
+    const size_t pending = m_PendingTextureBinds.size();
+    for (size_t index = 0; index < pending; ++index)
+    {
+        if (m_PendingTextureBinds[index].MaterialGuid != sourceGuid)
+            continue;
+        PendingTextureBind bind = m_PendingTextureBinds[index];
+        bind.MaterialGuid = copyGuid;
+        m_PendingTextureBinds.push_back(bind);
+    }
 }
 
 void TextureService::ReloadEmbeddedForModel(const GUID& modelGuid, std::span<const EmbeddedImage> images)

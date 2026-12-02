@@ -106,6 +106,12 @@ class MaterialRegistry
     // the compose failure keeps the last good shader, and its lanes, running.
     void ApplyPropertyTable(Material& mat, std::shared_ptr<const Rendering::ShaderPropertyTable> table);
 
+    // Register a copy of the material bound to `source` under `copy`: the
+    // source's values, textures, compile inputs and pipelines, with no GPUScene
+    // material index yet. Returns the copy, the material already bound to
+    // `copy`, or nullptr when `source` is unbound.
+    Material* RegisterCopy(const GUID& source, const GUID& copy);
+
     // --- Lookup ---
 
     // Find a previously registered Material by GUID. Returns nullptr if not found.

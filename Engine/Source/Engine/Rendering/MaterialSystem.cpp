@@ -76,6 +76,7 @@
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "RenderServicesDetail.h"
@@ -424,6 +425,9 @@ void MaterialSystem::ShutdownPhaseB()
     m_RuntimeMaterialRegistry.SetPreUnregisterCallback(nullptr);
     m_PipelineVariants.reset();
     m_RuntimeMaterialRegistry.Shutdown();
+    // The registry freed every copy: a copy's last user that goes later releases nothing.
+    m_MaterialCopyUsers.Clear();
+    m_NewMaterialCopies.clear();
 
     m_MaterialCompiler.reset(); // was :1094
 
@@ -468,6 +472,11 @@ void MaterialSystem::BeginFrame()
     // Material* addresses don't survive into this frame's pass record. (was
     // RenderServicesFrameGraph.cpp:945)
     m_PipelineVariants->DrainPendingEvictions();
+
+    // A material copy made since the last frame draws with its source's
+    // published variants from this frame on. After the eviction drain, so a
+    // freed copy's address is out of the cache before any copy takes rows.
+    ShareVariantsWithNewCopies();
 
     // Apply base pipelines produced off-thread by async material registration.
     // Runs here on the serial frame-begin thread (before any parallel record
@@ -1098,6 +1107,102 @@ void MaterialSystem::PackMaterialSSBO()
     packedSlot.MappingGeneration = m_MaterialSSBOGeneration;
 }
 
+void MaterialSystem::AssignMaterialParamsRow(Material& mat)
+{
+    uint32_t idx;
+    if (!m_FreeMaterialSSBOIndices.empty())
+    {
+        idx = m_FreeMaterialSSBOIndices.back();
+        m_FreeMaterialSSBOIndices.pop_back();
+    }
+    else
+    {
+        idx = m_NextMaterialSSBOIndex++;
+    }
+    mat.m_GpuSceneMaterialIndex = idx;
+
+    if (idx >= m_MaterialsBySSBOIndex.size())
+        m_MaterialsBySSBOIndex.resize(idx + 1, nullptr);
+    m_MaterialsBySSBOIndex[idx] = &mat;
+    ++m_MaterialSSBOGeneration;
+    // Bindless defaults are seeded by MaterialRegistry::Register the
+    // moment the Material is constructed, so every observable Material
+    // has valid bindless indices for all 8 slots — no need to re-seed here.
+
+    // A real materialIndex must never reach the shadow table's class
+    // sentinels (top of the 24-bit sort domain) or an eligible caster
+    // would collide with a class group. maxMaterials is 10k, so this is a
+    // guard, not a live limit.
+    assert(idx < Rendering::GPUDrawStreamBuilder::kSharedDepthDoubleSidedSentinel
+           && "materialIndex collides with a shadow-depth class sentinel");
+}
+
+void MaterialSystem::ClassifyMaterialParamsRow(const Material& mat)
+{
+    const uint32_t idx = mat.GetGpuSceneMaterialIndex();
+    if (idx == Material::kInvalidSSBOIndex)
+        return;
+    if (idx >= m_MaterialDepthClass.size())
+        m_MaterialDepthClass.resize(idx + 1, static_cast<uint8_t>(Rendering::MaterialDepthClass::MaterialDependent));
+    m_MaterialDepthClass[idx] = static_cast<uint8_t>(ClassifyMaterialDepthClass(mat));
+    // Same edge, same reasons: a modifier reference or an alpha mode
+    // added or removed by a re-registration moves the material into or
+    // out of the deformer lane.
+    if (idx >= m_MaterialDeformationMotion.size())
+        m_MaterialDeformationMotion.resize(idx + 1, 0u);
+    m_MaterialDeformationMotion[idx] = SupportsDeformationMotion(mat) ? 1u : 0u;
+}
+
+Material* MaterialSystem::AcquireMaterialCopy(const GUID& source, const GUID& copy)
+{
+    assert(IsOwnerThread() && "AcquireMaterialCopy is owner-thread only");
+    if (uint32_t* users = m_MaterialCopyUsers.Find(copy))
+    {
+        ++*users;
+        return m_RuntimeMaterialRegistry.Find(copy);
+    }
+    Material* made = m_RuntimeMaterialRegistry.RegisterCopy(source, copy);
+    if (!made)
+        return nullptr;
+    m_MaterialCopyUsers.InsertOrAssign(copy, 1u);
+    AssignMaterialParamsRow(*made);
+    ClassifyMaterialParamsRow(*made);
+    m_Textures->TrackMaterialCopy(source, copy);
+    // A source whose own compile is in flight (a first registration or a shader edit) has no pipeline to share: the
+    // copy builds its own.
+    if (made->GetGraphicsPipelineId().IsValid())
+        m_NewMaterialCopies.push_back({source, copy, m_RuntimeMaterialRegistry.GetRegistrationGeneration(copy)});
+    else
+        RecompileMaterialForShaderEdit(copy);
+    return made;
+}
+
+void MaterialSystem::ReleaseMaterialCopy(const GUID& copy)
+{
+    assert(IsOwnerThread() && "ReleaseMaterialCopy is owner-thread only");
+    uint32_t* users = m_MaterialCopyUsers.Find(copy);
+    if (!users)
+        return;
+    if (--*users != 0)
+        return;
+    m_MaterialCopyUsers.Erase(copy);
+    m_RuntimeMaterialRegistry.Unregister(copy);
+}
+
+void MaterialSystem::ShareVariantsWithNewCopies()
+{
+    for (const NewMaterialCopy& made : std::exchange(m_NewMaterialCopies, {}))
+    {
+        const Material* source = m_RuntimeMaterialRegistry.Find(made.Source);
+        const Material* copy = m_RuntimeMaterialRegistry.Find(made.Copy);
+        // A copy released since, or a source recompiled since (its variants are of a newer shader), shares nothing.
+        if (!source || !copy || m_RuntimeMaterialRegistry.GetRegistrationGeneration(made.Copy) != made.CopyGeneration ||
+            source->GetVersion() != copy->GetVersion())
+            continue;
+        m_PipelineVariants->ShareVariants(*source, *copy);
+    }
+}
+
 Material* MaterialSystem::RegisterMaterialFromDocument(
     const GUID& guid,
     const MaterialDocument& doc,
@@ -1282,56 +1387,14 @@ Material* MaterialSystem::RegisterMaterialFromDocument(
 
     // Assign a stable MaterialParams SSBO index if this material is new.
     if (mat && mat->GetGpuSceneMaterialIndex() == Material::kInvalidSSBOIndex)
-    {
-        uint32_t idx;
-        if (!m_FreeMaterialSSBOIndices.empty())
-        {
-            idx = m_FreeMaterialSSBOIndices.back();
-            m_FreeMaterialSSBOIndices.pop_back();
-        }
-        else
-        {
-            idx = m_NextMaterialSSBOIndex++;
-        }
-        mat->m_GpuSceneMaterialIndex = idx;
-
-        if (idx >= m_MaterialsBySSBOIndex.size())
-            m_MaterialsBySSBOIndex.resize(idx + 1, nullptr);
-        m_MaterialsBySSBOIndex[idx] = mat;
-        ++m_MaterialSSBOGeneration;
-        // Bindless defaults are seeded by MaterialRegistry::Register the
-        // moment the Material is constructed, so every observable Material
-        // has valid bindless indices for all 8 slots — no need to re-seed here.
-
-        // A real materialIndex must never reach the shadow table's class
-        // sentinels (top of the 24-bit sort domain) or an eligible caster
-        // would collide with a class group. maxMaterials is 10k, so this is a
-        // guard, not a live limit.
-        assert(idx < Rendering::GPUDrawStreamBuilder::kSharedDepthDoubleSidedSentinel
-               && "materialIndex collides with a shadow-depth class sentinel");
-    }
+        AssignMaterialParamsRow(*mat);
 
     // Refresh the depth-batch class on every register AND re-register: material
     // edits that flip alpha mode / double-sided / vertex-modifier / transmission
     // change how the caster batches in shadow, and extraction's flags bits ride
     // the R1.1 skip gate (LastFlags) so the change re-uploads the instance.
     if (mat)
-    {
-        const uint32_t idx = mat->GetGpuSceneMaterialIndex();
-        if (idx != Material::kInvalidSSBOIndex)
-        {
-            if (idx >= m_MaterialDepthClass.size())
-                m_MaterialDepthClass.resize(
-                    idx + 1, static_cast<uint8_t>(Rendering::MaterialDepthClass::MaterialDependent));
-            m_MaterialDepthClass[idx] = static_cast<uint8_t>(ClassifyMaterialDepthClass(*mat));
-            // Same edge, same reasons: a modifier reference or an alpha mode
-            // added or removed by a re-registration moves the material into or
-            // out of the deformer lane.
-            if (idx >= m_MaterialDeformationMotion.size())
-                m_MaterialDeformationMotion.resize(idx + 1, 0u);
-            m_MaterialDeformationMotion[idx] = SupportsDeformationMotion(*mat) ? 1u : 0u;
-        }
-    }
+        ClassifyMaterialParamsRow(*mat);
 
     // The color class needs the same "on register AND re-register" treatment, but
     // it is a cached whole-array build rather than a per-material byte, and its
@@ -1898,7 +1961,7 @@ void MaterialSystem::ResubmitMaterialPipeline(const GUID& guid, Material* mat, c
     const Rendering::ShaderCompileTarget lastGoodTarget = mat->m_GraphicsPipelineTarget;
     mat->m_GraphicsPipelineId = {};
     {
-        std::lock_guard lock(*mat->m_PerFlagsIdMutex);
+        std::lock_guard lock(mat->m_PerFlagsIdMutex.Mutex);
         mat->m_PerFlagsId.clear();
     }
     ++mat->m_Version;
@@ -2327,7 +2390,7 @@ void MaterialSystem::CompileMaterialPipeline(Material& mat, const MaterialDocume
     {
         // Per-flags interned ids reference the previous m_GraphicsPipelineId.
         // Drop them here so the next draw re-derives against the new base.
-        std::lock_guard lock(*mat.m_PerFlagsIdMutex);
+        std::lock_guard lock(mat.m_PerFlagsIdMutex.Mutex);
         mat.m_PerFlagsId.clear();
     }
     ++mat.m_Version;
@@ -2591,7 +2654,7 @@ void MaterialSystem::ApplyPendingPipelinePublishes()
         {
             // Per-flags interned ids reference the previous (invalid) base — drop
             // them so the next draw re-derives against the published base.
-            std::lock_guard lock(*mat->m_PerFlagsIdMutex);
+            std::lock_guard lock(mat->m_PerFlagsIdMutex.Mutex);
             mat->m_PerFlagsId.clear();
         }
         // Version bump retires any stale variant-cache entries keyed on the old

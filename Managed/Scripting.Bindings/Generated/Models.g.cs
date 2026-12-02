@@ -15,14 +15,16 @@ namespace GameEngine.Scripting
     /// </summary>
     public static unsafe partial class Models
     {
-        private static readonly BindingTable s_Table = BindingTable.Acquire("Models", 0x9C00C57254D0F117UL, 7);
+        private static readonly BindingTable s_Table = BindingTable.Acquire("Models", 0x4C8403AF24E8D538UL, 9);
         private static readonly delegate* unmanaged[Cdecl]<byte*, int, byte*, int, int*, int> s_AvatarInfo = (delegate* unmanaged[Cdecl]<byte*, int, byte*, int, int*, int>)s_Table[0];
         private static readonly delegate* unmanaged[Cdecl]<byte*, int, byte*, int, byte*, int, int*, int> s_HumanoidClip = (delegate* unmanaged[Cdecl]<byte*, int, byte*, int, byte*, int, int*, int>)s_Table[1];
         private static readonly delegate* unmanaged[Cdecl]<byte*, int, uint*, int> s_Instantiate = (delegate* unmanaged[Cdecl]<byte*, int, uint*, int>)s_Table[2];
         private static readonly delegate* unmanaged[Cdecl]<uint, byte*, int, float, int*, int> s_SetExpression = (delegate* unmanaged[Cdecl]<uint, byte*, int, float, int*, int>)s_Table[3];
         private static readonly delegate* unmanaged[Cdecl]<uint, byte*, int, Vector4*, int*, int> s_SetMaterialColor = (delegate* unmanaged[Cdecl]<uint, byte*, int, Vector4*, int*, int>)s_Table[4];
-        private static readonly delegate* unmanaged[Cdecl]<uint, byte*, int, float, int*, int> s_SetMorphWeight = (delegate* unmanaged[Cdecl]<uint, byte*, int, float, int*, int>)s_Table[5];
-        private static readonly delegate* unmanaged[Cdecl]<uint, byte*, int, Quaternion*, int*, int> s_TurnBone = (delegate* unmanaged[Cdecl]<uint, byte*, int, Quaternion*, int*, int>)s_Table[6];
+        private static readonly delegate* unmanaged[Cdecl]<uint, byte*, int, byte*, int, float, int*, int> s_SetMaterialFloat = (delegate* unmanaged[Cdecl]<uint, byte*, int, byte*, int, float, int*, int>)s_Table[5];
+        private static readonly delegate* unmanaged[Cdecl]<uint, byte*, int, byte*, int, Vector4*, int*, int> s_SetMaterialVector = (delegate* unmanaged[Cdecl]<uint, byte*, int, byte*, int, Vector4*, int*, int>)s_Table[6];
+        private static readonly delegate* unmanaged[Cdecl]<uint, byte*, int, float, int*, int> s_SetMorphWeight = (delegate* unmanaged[Cdecl]<uint, byte*, int, float, int*, int>)s_Table[7];
+        private static readonly delegate* unmanaged[Cdecl]<uint, byte*, int, Quaternion*, int*, int> s_TurnBone = (delegate* unmanaged[Cdecl]<uint, byte*, int, Quaternion*, int*, int>)s_Table[8];
 
         /// <summary>
         /// What the VRM avatar `model` (a .vrm asset's id, as Assets.Find gives it) says about itself, as JSON text: {"specVersion": "1.0" or "0.x", "front": "+Z" or "-Z" (the way the model faces: VRM 0.x avatars face -Z), "meta": {"name", "version", "authors": [...], "copyrightInformation", "contactInformation", "references": [...], "licenseUrl", "licenseName" (VRM 0.x only), "otherLicenseUrl", "avatarPermission" ("onlyAuthor", "onlySeparatelyLicensedPerson" or "everyone"), "commercialUsage" ("personalNonProfit", "personalProfit" or "corporation"), "allowExcessivelyViolentUsage", "allowExcessivelySexualUsage", "allowPoliticalOrReligiousUsage", "allowAntisocialOrHateUsage", "creditNotation", "allowRedistribution", "modification"}, "humanBones": {"head": {"node": "&lt;the bone's name, as TurnBone takes it&gt;", "position": [x, y, z] (at rest)}, ...} with VRM 1.0's bone names, "expressions": [{"name", "preset", "binary"}, ...], "lookAt": {"type": "bone" or "expression", "offsetFromHead": [x, y, z]}, "springs": the number of swinging joints, "bounds": {"min": [x, y, z], "max": [x, y, z]} of its meshes at rest}, positions in metres in the model's axes. A VRM 0.x avatar's meta, bones and expressions are given in VRM 1.0's terms. The model's licence is its author's: show it to whoever uses the avatar. Empty text until the model has loaded (the first call starts loading it), and for a model that is not a VRM avatar. An id that names no asset or an asset that is not a model is refused.
@@ -134,7 +136,7 @@ namespace GameEngine.Scripting
             public Entity Entity => m_Entity;
 
             /// <summary>
-            /// Sets the expression `expression` of the VRM avatar instance under `root` (an instance Instantiate made of a .vrm model) to `weight`, 0 (off) to 1, and moves its face: the morph targets and material colors its expressions bind. Names are VRM 1.0's presets (happy, angry, sad, relaxed, surprised, aa, ih, ou, ee, oh, blink, blinkLeft, blinkRight, lookUp, lookDown, lookLeft, lookRight, neutral) or the avatar's own expressions. The weights mix as VRM says: a binary expression is on from 0.5, and an expression that overrides blink, look-at or the mouth keeps those shut while it is on. A material color is every instance's, as SetMaterialColor's is. Each expression holds its weight until it is set again. Returns how many morph targets and colors the expression binds: 0 when the avatar has no expression of that name (a VRM 0.x avatar has no surprised) or the instance is not of a VRM avatar. A weight that is not finite, an empty name and an entity that does not exist are refused.
+            /// Sets the expression `expression` of the VRM avatar instance under `root` (an instance Instantiate made of a .vrm model) to `weight`, 0 (off) to 1, and moves its face: the morph targets and material colors its expressions bind. Names are VRM 1.0's presets (happy, angry, sad, relaxed, surprised, aa, ih, ou, ee, oh, blink, blinkLeft, blinkRight, lookUp, lookDown, lookLeft, lookRight, neutral) or the avatar's own expressions. The weights mix as VRM says: a binary expression is on from 0.5, and an expression that overrides blink, look-at or the mouth keeps those shut while it is on. A material color is the instance's own, as SetMaterialColor's is. Each expression holds its weight until it is set again. Returns how many morph targets and colors the expression binds: 0 when the avatar has no expression of that name (a VRM 0.x avatar has no surprised) or the instance is not of a VRM avatar. A weight that is not finite, an empty name and an entity that does not exist are refused.
             /// </summary>
             /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
             public int SetExpression(string expression, float weight)
@@ -158,7 +160,7 @@ namespace GameEngine.Scripting
             }
 
             /// <summary>
-            /// Sets the base color factor of the material named `material` (as the model's file names it) that `root` or a mesh under it is drawn with: a blush that comes and goes by its alpha, a light that changes color. Red, green, blue and alpha, the color linear, multiply the material's texture; the alpha fades a material whose alpha mode is BLEND. It holds until it is set again. Every instance of the model shares the material. Returns how many materials it set: 0 when no mesh there is drawn with one of that name, and in a host without a renderer. A color that is not finite, an empty name and an entity that does not exist are refused.
+            /// Sets the base color factor of the material named `material` (as the model's file names it) that `root` or a mesh under it is drawn with: a blush that comes and goes by its alpha, a light that changes color. Red, green, blue and alpha, the color linear, multiply the material's texture; the alpha fades a material whose alpha mode is BLEND. It holds until it is set again. The color is the instance's own, as SetMaterialFloat's values are. Returns how many materials it set: 0 when no mesh there is drawn with one of that name, and in a host without a renderer. A color that is not finite, an empty name, a material that has no baseColor property and an entity that does not exist are refused.
             /// </summary>
             /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
             public int SetMaterialColor(string material, Vector4 color)
@@ -178,6 +180,62 @@ namespace GameEngine.Scripting
                 finally
                 {
                     materialUtf8.Dispose();
+                }
+            }
+
+            /// <summary>
+            /// Sets the float property `property` of the material named `material` (as the model's file names it) that `root` or a mesh under it is drawn with, and returns how many materials it set: 0 when no mesh there is drawn with one of that name, and in a host without a renderer. The property is one the material's surface shader declares with `// @property float`, or a fixed one of a surface that declares none, such as roughness. The value is the instance's own: the first value a script sets on an instance gives the instance a copy of the material, which its meshes then draw with, and every other instance keeps the material it had. It holds until it is set again; setting a value is cheap enough for every frame. A value that is not finite, an empty name, a property the material does not have or that is not a float, and an entity that does not exist are refused.
+            /// </summary>
+            /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
+            public int SetMaterialFloat(string material, string property, float value)
+            {
+                ArgumentNullException.ThrowIfNull(material);
+                ScriptText.In materialUtf8 = new ScriptText.In(material, stackalloc byte[ScriptText.StackBytes]);
+                ArgumentNullException.ThrowIfNull(property);
+                ScriptText.In propertyUtf8 = new ScriptText.In(property, stackalloc byte[ScriptText.StackBytes]);
+                try
+                {
+                    int result = default;
+                    int code;
+                    fixed (byte* materialPointer = materialUtf8.Bytes)
+                    fixed (byte* propertyPointer = propertyUtf8.Bytes)
+                        code = s_SetMaterialFloat(m_Entity.Id, materialPointer, materialUtf8.Bytes.Length, propertyPointer, propertyUtf8.Bytes.Length, value, &result);
+                    if (code != 0 && code != BindingErrors.NotInitialized)
+                        BindingErrors.Throw(code, "Models.SetMaterialFloat");
+                    return result;
+                }
+                finally
+                {
+                    materialUtf8.Dispose();
+                    propertyUtf8.Dispose();
+                }
+            }
+
+            /// <summary>
+            /// Sets the vector or color property `property` of the material named `material` (as the model's file names it) that `root` or a mesh under it is drawn with, as SetMaterialFloat sets a float, and returns how many materials it set. The property is one the material's surface shader declares with `// @property vec2`, `vec3`, `vec4` or `color`, or a fixed one of a surface that declares none, such as baseColor; it takes as many of x, y, z and w as it has, and a color is linear. A value that is not finite, an empty name, a property the material does not have or that is not a vector or a color, and an entity that does not exist are refused.
+            /// </summary>
+            /// <remarks>Call it on the main thread. A call from any other thread, or from a job, throws EngineCallException.</remarks>
+            public int SetMaterialVector(string material, string property, Vector4 value)
+            {
+                ArgumentNullException.ThrowIfNull(material);
+                ScriptText.In materialUtf8 = new ScriptText.In(material, stackalloc byte[ScriptText.StackBytes]);
+                ArgumentNullException.ThrowIfNull(property);
+                ScriptText.In propertyUtf8 = new ScriptText.In(property, stackalloc byte[ScriptText.StackBytes]);
+                try
+                {
+                    int result = default;
+                    int code;
+                    fixed (byte* materialPointer = materialUtf8.Bytes)
+                    fixed (byte* propertyPointer = propertyUtf8.Bytes)
+                        code = s_SetMaterialVector(m_Entity.Id, materialPointer, materialUtf8.Bytes.Length, propertyPointer, propertyUtf8.Bytes.Length, &value, &result);
+                    if (code != 0 && code != BindingErrors.NotInitialized)
+                        BindingErrors.Throw(code, "Models.SetMaterialVector");
+                    return result;
+                }
+                finally
+                {
+                    materialUtf8.Dispose();
+                    propertyUtf8.Dispose();
                 }
             }
 

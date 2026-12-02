@@ -39,6 +39,7 @@
 #include "JobSystem/TaskTypes.h"
 #include "Rendering/Materials/MaterialBuildService.h" // MaterialBuildContext
 #include "Rendering/Materials/Shader/ShaderVariantKey.h" // MaterialKeyword
+#include "Types/FlatMap.h"
 #include "Types/StringId.h"
 
 #include <atomic>
@@ -205,6 +206,19 @@ class MaterialSystem
                                          Rendering::MaterialKeyword additionalKeywords,
                                          Rendering::MaterialKeyword colorPassKeywords);
     bool IsOwnerThread() const { return std::this_thread::get_id() == m_OwnerThreadId; }
+
+    // One more user of the material copy `copy` of the registered material
+    // `source`: the first registers the copy (MaterialRegistry::RegisterCopy)
+    // with a MaterialParams row of its own, so values written to it reach only
+    // what draws with it, while every other user of `source` keeps its values.
+    // The copy samples the source's textures and follows their loads and
+    // reloads, and draws with the variants the source has published from the
+    // next BeginFrame on. Returns the copy, or nullptr when `source` is not
+    // registered. Owner thread.
+    Material* AcquireMaterialCopy(const GUID& source, const GUID& copy);
+    // One user less of a copy AcquireMaterialCopy made; the last unregisters it.
+    // A GUID that names no such copy is ignored. Owner thread.
+    void ReleaseMaterialCopy(const GUID& copy);
     // Warms the registered material's draw variants from its own variant key and
     // compile inputs.
     void PrewarmMaterialVariants(Material& mat, Rendering::MaterialKeyword colorPassKeywords);
@@ -440,6 +454,13 @@ class MaterialSystem
     // and PipelineVariantCache stale-serves them while workers rebuild. A
     // registry miss (material freed since the scan) is a no-op.
     void RecompileMaterialForShaderEdit(const GUID& guid);
+    // Give a material that has no MaterialParams row one (a free index first),
+    // and record its depth class and deformer lane for that row.
+    void AssignMaterialParamsRow(Material& mat);
+    void ClassifyMaterialParamsRow(const Material& mat);
+    // BeginFrame: hand each copy made since the last frame the variants its
+    // source has published (PipelineVariantCache::ShareVariants).
+    void ShareVariantsWithNewCopies();
     // The part of RecompileMaterialPipeline after the cache invalidation: drops
     // the material's own variant memos, refreshes its texture slots, retires its
     // pipeline id and submits the base compile. `resolved` has its shader
@@ -737,6 +758,19 @@ class MaterialSystem
     // AssetManager source-set version captured when PackageShaderDirs was
     // derived; re-derived on the serial path when the mount table moves.
     uint64_t m_MaterialBuildContextSourceVersion = 0;
+
+    // --- material copies (AcquireMaterialCopy) ---
+    // The users of each live copy.
+    FlatMap<GUID, uint32_t> m_MaterialCopyUsers;
+    // A copy made since the last BeginFrame, and the source whose variants it takes.
+    // The registration generation tells a copy unregistered meanwhile.
+    struct NewMaterialCopy
+    {
+        GUID Source;
+        GUID Copy;
+        uint64_t CopyGeneration = 0;
+    };
+    std::vector<NewMaterialCopy> m_NewMaterialCopies;
 
     // --- MaterialParams SSBO packing state (the R0.1 skip gate) ---
     uint32_t m_NextMaterialSSBOIndex = 0;

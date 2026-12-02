@@ -316,6 +316,14 @@ class PipelineVariantCache
     // frame via MaterialSystem::BeginFrame). Idempotent after the first call.
     void PreloadSharedDepthShaders();
 
+    // Give the material `copy` every colour and depth variant `source` has
+    // published, so a copy (MaterialRegistry::RegisterCopy) draws with its
+    // source's pipelines from its first frame instead of skipping its draws
+    // while it compiles its own. A variant the copy already has is kept.
+    // Serial frame-begin thread, before any record window opens (like
+    // ApplyPendingVariantPublishes).
+    void ShareVariants(const Material& source, const Material& copy);
+
     // Cross-thread variant eviction. Any thread may enqueue (the Material* is
     // an opaque address, never dereferenced after enqueue); the render thread
     // drains at BeginWorldDrawFrame and erases matching cache entries.

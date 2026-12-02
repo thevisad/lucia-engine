@@ -12,7 +12,9 @@ A component names an asset by its id: a `MeshRenderer`'s mesh, a `ParticleRender
 | `Models.Instantiate(model)` | Puts an instance of the glTF, GLB or VRM model with the id `model` into the world, and returns its root entity once the model has loaded. |
 | `entity.Models.SetMorphWeight(target, weight)` | Sets the morph target `target` on the instance's meshes, and returns how many targets it set. |
 | `entity.Models.TurnBone(bone, rotation)` | Turns the bone `bone` of the instance on top of its clip, and returns how many skeletons had it. |
-| `entity.Models.SetMaterialColor(material, color)` | Sets the base color of the material `material` of the instance's model, and returns how many materials it set. |
+| `entity.Models.SetMaterialColor(material, color)` | Sets the base color of the instance's material `material`, and returns how many materials it set. |
+| `entity.Models.SetMaterialFloat(material, property, value)` | Sets a float property of the instance's material `material`, and returns how many materials it set. |
+| `entity.Models.SetMaterialVector(material, property, value)` | Sets a vector or color property of the instance's material `material`, and returns how many materials it set. |
 | `Models.AvatarInfo(model)` | What the VRM avatar `model` says about itself (meta, humanoid bones, expressions), as JSON text. |
 | `entity.Models.SetExpression(expression, weight)` | Sets an expression of a VRM avatar's instance, and returns how many morph targets and colors it binds. |
 | `Models.HumanoidClip(model, clip)` | Makes the clip of the VRM animation `clip` playable on the VRM avatar `model`, and returns the clip's id. |
@@ -110,7 +112,7 @@ The turn holds through clips until you set it again, so ease it yourself, a litt
 bone go. It returns how many skeletons had the bone, 0 when none has. A rotation that is zero or not finite, an empty
 name and an entity that does not exist are refused. A skeleton with a turned bone is sampled on the CPU.
 
-### Colors that change
+### Material values that change
 
 `SetMaterialColor` sets the base color factor of a material, by the name the model's file gives it: a blush that comes and
 goes by its alpha, a light that changes color. The color is linear and multiplies the material's texture, and the alpha
@@ -120,9 +122,34 @@ fades a material whose alpha mode is `BLEND`:
 pet.Models.SetMaterialColor("blush_L", new Vector4(1, 1, 1, 0.3f));
 ```
 
-It holds until you set it again. Every instance of the model shares its materials, so they all change. It returns how many
-materials it set, 0 when the instance has none of that name. A color that is not finite, an empty name and an entity that
-does not exist are refused.
+`SetMaterialFloat` and `SetMaterialVector` set any other property of a material by name: a property its surface shader
+declares with `// @property` ([surface shaders](../rendering/surface-shader-authoring.mdx#4--parameters)), or one of the
+fixed properties of a surface that declares none, such as `roughness` and `metallic` of a glTF material. A `float`
+property takes `SetMaterialFloat`; a `vec2`, `vec3`, `vec4` or `color` property takes `SetMaterialVector`, which writes as
+many of x, y, z and w as the property has. A color is linear:
+
+```csharp title="Shift a skin shader's hue and glow every frame"
+pet.Models.SetMaterialFloat("skin", "hueShift", MathF.Sin(time) * 0.5f);
+pet.Models.SetMaterialVector("skin", "glowColor", new Vector4(0.2f, 0.9f, 1.0f, 1));
+```
+
+A value is the instance's own. The first value a script sets on an instance gives the instance a copy of the material:
+its meshes that draw the material draw the copy from then on, and every other instance of the model keeps the material it
+had, so two pets of one model can each have their own colors. An instance that no script writes to shares the model's
+material and costs nothing. The copy draws with the pipelines and textures of the material it was made from, so it
+compiles nothing and draws from its first frame. An opaque material's copy draws in the same batch as the other
+instances; the copy of a masked, blended or vertex-animated material draws in a batch of its own. The copy goes with the
+last of the instance's meshes that draw it.
+
+A value holds until it is set again. Setting a value writes one row of the material data the GPU reads, with no pipeline
+or descriptor change, so a script can set a few values on every frame while they move; a value set to what it already is
+changes nothing. An edit of a `.material` file reaches the instances whose values no script has set; a copy keeps the
+values it has.
+
+Each call returns how many materials it set: 0 when the instance has no material of that name. A value that is not
+finite, an empty name, a property the material does not have (the message lists the ones it has), a property of the
+other kind (a vector given to `SetMaterialFloat`, a `bool`, `int` or `enum` property) and an entity that does not exist
+are refused, and a refused call makes no copy.
 
 ### VRM avatars
 

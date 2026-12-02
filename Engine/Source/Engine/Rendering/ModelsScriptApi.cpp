@@ -11,6 +11,7 @@
 #include "Assets/ModelAsset.h"
 #include "Components/Animation/SkeletonRef.h"
 #include "Components/Hierarchy.h"
+#include "Components/Rendering/InstanceMaterial.h"
 #include "Components/Rendering/MeshRenderer.h"
 #include "Components/Rendering/MorphTargetWeights.h"
 #include "Core/Engine.h"
@@ -23,11 +24,13 @@
 #include "Engine/Rendering/MaterialRegistry.h"
 #include "Engine/Rendering/MaterialSystem.h"
 #include "Engine/Rendering/ModelEntityFactory.h"
-#include "Engine/Rendering/ModelMaterialBridge.h"
 #include "Engine/Rendering/RenderServices.h"
 #include "Engine/Rendering/TextureService.h"
 #include "Logger/Logger.h"
+#include "Rendering/Materials/LegacyMaterialLanes.h"
+#include "Rendering/Materials/Shader/ShaderPropertyTable.h"
 #include "SceneDrawWarm.h"
+#include "Types/FlatMap.h"
 #include "Types/PathUtils.h"
 
 #include <algorithm>
@@ -35,7 +38,9 @@
 #include <cmath>
 #include <format>
 #include <future>
+#include <iterator>
 #include <nlohmann/json.hpp>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -319,39 +324,202 @@ std::int32_t TurnBone(ECS::World& world, ECS::EntityHandle root, std::string_vie
     return found;
 }
 
-std::int32_t SetMaterialColor(ECS::World& world, ECS::EntityHandle root, std::string_view material, Mathematics::Vector4 color)
+namespace
+{
+
+// One mesh of a model instance: the material its model's file gives it and the material it draws with.
+struct InstanceMesh
+{
+    ECS::EntityHandle Entity;
+    uint32 ModelMaterial = 0; // the index of the material in the model's file
+    std::string ModelMaterialName;
+    GUID Drawn;   // MeshRenderer.materialAssetGuid
+    GUID OwnCopy; // the InstanceMaterial copy the mesh holds, null when it holds none
+};
+
+// The meshes at or under `root` whose model's file gives them a material.
+std::vector<InstanceMesh> InstanceMeshes(ECS::World& world, ECS::EntityHandle root)
+{
+    std::vector<InstanceMesh> meshes;
+    AssetManager* assets = EngineCore::GetInstance().TryGetAssetManager();
+    if (assets == nullptr)
+        return meshes;
+    SharedPtr<Asset> asset; // the model of the last mesh: the meshes of an instance are of one model
+    world.Query<ECS::Read<Components::MeshRenderer>>().Each(
+        [&](ECS::EntityHandle entity, const Components::MeshRenderer& renderer)
+        {
+            if (!IsUnder(world, entity, root))
+                return;
+            const GUID modelGuid = renderer.modelAssetGuid.ToGuid();
+            if (!asset || asset->GetGUID() != modelGuid)
+                asset = assets->GetAsset(modelGuid);
+            const auto* model = asset ? dynamic_cast<const ModelAsset*>(asset.get()) : nullptr;
+            if (model == nullptr || !model->IsLoaded() || renderer.meshId >= model->GetMeshCount())
+                return;
+            const uint32 index = model->GetMesh(renderer.meshId).MaterialIndex;
+            if (index >= model->GetMaterials().size())
+                return;
+            const auto* own = world.GetComponent<Components::InstanceMaterial>(entity);
+            meshes.push_back({entity, index, model->GetMaterials()[index].Name, renderer.materialAssetGuid.ToGuid(),
+                              own ? own->Copy.ToGuid() : GUID{}});
+        });
+    return meshes;
+}
+
+// Moves `mesh` to the material copy `copy`, which the caller has acquired for it, and releases the copy it held.
+void DrawWithCopy(ECS::World& world, const InstanceMesh& mesh, const GUID& copy)
+{
+    world.GetComponentForWrite<Components::MeshRenderer>(mesh.Entity)->materialAssetGuid.Set(copy);
+    if (!mesh.OwnCopy.IsNull())
+        world.RemoveComponentImmediate<Components::InstanceMaterial>(mesh.Entity);
+    Components::InstanceMaterial own{};
+    own.Copy.Set(copy);
+    world.AddComponentImmediate(mesh.Entity, own);
+}
+
+// The materials `meshes` draw with, each the instance's own: a mesh that draws a material it does not own moves to the
+// instance's copy of it first, one copy of each material for all of `meshes`. A value written to them reaches this
+// instance alone. A mesh whose material is not registered is left out.
+std::vector<Engine::Renderer::Material*> OwnMaterials(ECS::World& world, Engine::Renderer::MaterialSystem& materials,
+                                                      std::span<const InstanceMesh> meshes)
+{
+    Engine::Renderer::MaterialRegistry& registry = materials.Registry();
+    FlatMap<GUID, GUID> copies; // a material the meshes shared -> the copy this call made of it
+    std::vector<Engine::Renderer::Material*> own;
+    for (const InstanceMesh& mesh : meshes)
+    {
+        GUID drawn = mesh.Drawn;
+        if (drawn.IsNull() || registry.Find(drawn) == nullptr)
+            continue;
+        if (drawn != mesh.OwnCopy)
+        {
+            const GUID* made = copies.Find(drawn);
+            const GUID copy = made ? *made : GUID::Generate();
+            if (materials.AcquireMaterialCopy(drawn, copy) == nullptr)
+                continue;
+            copies.InsertOrAssign(drawn, copy);
+            DrawWithCopy(world, mesh, copy);
+            drawn = copy;
+        }
+        Engine::Renderer::Material* material = registry.Find(drawn);
+        if (material != nullptr && std::ranges::find(own, material) == own.end())
+            own.push_back(material);
+    }
+    return own;
+}
+
+// The property names a script may set on `material`, for an error message.
+std::string ScriptPropertyNames(const Engine::Renderer::Material& material)
+{
+    std::string names;
+    const Rendering::ShaderPropertyTable* declared = material.GetDeclaredProperties();
+    if (declared == nullptr || !declared->HasSurfaceDeclarations)
+        return "its surface declares no // @property, so it has the fixed ones (baseColor, metallic, roughness and the like)";
+    for (const Rendering::ShaderProperty& property : declared->Properties)
+    {
+        if (!property.HasLane || property.Type == Rendering::ShaderPropertyType::Bool ||
+            property.Type == Rendering::ShaderPropertyType::Int || property.Type == Rendering::ShaderPropertyType::Enum)
+            continue;
+        names += names.empty() ? "its surface declares " : ", ";
+        names += property.Name;
+    }
+    return names.empty() ? "its surface declares no float, vector or color property" : names;
+}
+
+// How many floats the property `property` of `material` holds, checked to be a float (`vector` false) or a vector or a
+// color (`vector` true). A property the material does not have, and one of another type, are refused.
+uint32_t ScriptPropertyComponents(const Engine::Renderer::Material& material, std::string_view property, bool vector)
+{
+    const Rendering::ShaderPropertyTable* declared = material.GetDeclaredProperties();
+    const bool declares = declared != nullptr && declared->HasSurfaceDeclarations;
+    uint32_t components = 0;
+    std::string_view type = "float";
+    if (const Rendering::ShaderProperty* found = declares ? declared->Find(property) : nullptr; found && found->HasLane)
+    {
+        type = Rendering::ShaderPropertyTypeName(found->Type);
+        if (found->Type == Rendering::ShaderPropertyType::Bool || found->Type == Rendering::ShaderPropertyType::Int ||
+            found->Type == Rendering::ShaderPropertyType::Enum)
+            throw std::invalid_argument(std::format("the property '{}' of material '{}' is a {}: a script sets float, "
+                                                    "vector and color properties",
+                                                    property, material.GetName(), type));
+        components = found->ComponentCount();
+    }
+    else if (!declares || declared->UsesLegacySurfaceLanes)
+    {
+        const auto lane = std::ranges::find(Rendering::kLegacyMaterialLanes, property, &Rendering::LegacyMaterialLane::Name);
+        if (lane != Rendering::kLegacyMaterialLanes.end())
+        {
+            components = lane->Components;
+            type = components == 1 ? "float" : "vector";
+        }
+    }
+    if (components == 0)
+        throw std::invalid_argument(std::format("material '{}' has no property '{}': {}", material.GetName(), property,
+                                                ScriptPropertyNames(material)));
+    if (vector != (components > 1))
+        throw std::invalid_argument(std::format("the property '{}' of material '{}' is a {}: set it with {}", property,
+                                                material.GetName(), type,
+                                                vector ? "SetMaterialFloat" : "SetMaterialVector"));
+    return components;
+}
+
+// Writes `values` (one float, or the x, y, z and w of a vector) to the property `property` of the instance's own copy
+// of each material named `material` that `root` or a mesh under it draws with, and returns how many it wrote.
+std::int32_t SetInstanceProperty(ECS::World& world, ECS::EntityHandle root, std::string_view material,
+                                 std::string_view property, std::span<const float> values)
 {
     if (!root.IsValid() || !world.IsValid(root))
         throw std::invalid_argument("the entity does not exist");
     if (material.empty())
         throw std::invalid_argument("the material name is empty");
-    const float rgba[4] = {color.x, color.y, color.z, color.w};
-    if (!std::ranges::all_of(rgba, [](float value) { return std::isfinite(value); }))
-        throw std::invalid_argument("the color is not finite");
+    if (property.empty())
+        throw std::invalid_argument("the property name is empty");
+    if (!std::ranges::all_of(values, [](float value) { return std::isfinite(value); }))
+        throw std::invalid_argument("the value is not finite");
     Engine::Renderer::RenderServices* renderServices = EngineCore::GetInstance().GetRenderServices();
     if (renderServices == nullptr)
         return 0;
 
-    Engine::Renderer::MaterialRegistry& registry = renderServices->Materials().Registry();
-    std::unordered_set<GUID> done;
+    Engine::Renderer::MaterialSystem& materials = renderServices->Materials();
+    std::vector<InstanceMesh> meshes = InstanceMeshes(world, root);
+    std::erase_if(meshes, [&](const InstanceMesh& mesh) { return mesh.ModelMaterialName != material; });
+    const bool vector = values.size() > 1;
+    // Refused before any copy is made.
+    for (const InstanceMesh& mesh : meshes)
+    {
+        if (const Engine::Renderer::Material* drawn = materials.Registry().Find(mesh.Drawn))
+            ScriptPropertyComponents(*drawn, property, vector);
+    }
+    const StringId name = HashStringId(property);
     std::int32_t set = 0;
-    // A skinned mesh has its material in a MeshRenderer too.
-    world.Query<ECS::Read<Components::MeshRenderer>>().Each(
-        [&](ECS::EntityHandle entity, const Components::MeshRenderer& renderer)
-        {
-            const GUID guid = renderer.materialAssetGuid.ToGuid();
-            if (guid.IsNull() || done.contains(guid) || !IsUnder(world, entity, root))
-                return;
-            done.insert(guid);
-            Engine::Renderer::Material* found = registry.Find(guid);
-            if (found == nullptr || found->GetName() != material)
-                return;
-            ++set;
-            float current[4] = {};
-            if (!found->GetVector(HashStringId("baseColor"), current, 4) || !std::ranges::equal(current, rgba))
-                found->SetColor(HashStringId("baseColor"), rgba);
-        });
+    for (Engine::Renderer::Material* own : OwnMaterials(world, materials, meshes))
+    {
+        const uint32_t components = ScriptPropertyComponents(*own, property, vector);
+        own->SetVector(name, values.data(), std::min<uint32_t>(components, static_cast<uint32_t>(values.size())));
+        ++set;
+    }
     return set;
+}
+
+} // namespace
+
+std::int32_t SetMaterialColor(ECS::World& world, ECS::EntityHandle root, std::string_view material, Mathematics::Vector4 color)
+{
+    const float rgba[4] = {color.x, color.y, color.z, color.w};
+    return SetInstanceProperty(world, root, material, "baseColor", rgba);
+}
+
+std::int32_t SetMaterialFloat(ECS::World& world, ECS::EntityHandle root, std::string_view material, std::string_view property,
+                              float value)
+{
+    return SetInstanceProperty(world, root, material, property, std::span<const float>(&value, 1));
+}
+
+std::int32_t SetMaterialVector(ECS::World& world, ECS::EntityHandle root, std::string_view material, std::string_view property,
+                               Mathematics::Vector4 value)
+{
+    const float xyzw[4] = {value.x, value.y, value.z, value.w};
+    return SetInstanceProperty(world, root, material, property, xyzw);
 }
 
 namespace
@@ -462,27 +630,29 @@ void ApplyMorphs(ECS::World& world, ECS::EntityHandle root, const ModelAsset& mo
         world.AddComponentImmediate(entity, weights);
 }
 
-// Writes the base colors of `mix` into the model's materials: each material's own color mixed toward its binds' targets.
-void ApplyBaseColors(const ModelAsset& model, const Animation::VrmExpressionMix& mix)
+// Writes the base colors of `mix` into the instance's own copies of the materials they bind: each material's own color
+// mixed toward its binds' targets.
+void ApplyBaseColors(ECS::World& world, ECS::EntityHandle root, const ModelAsset& model,
+                     const Animation::VrmExpressionMix& mix)
 {
     Engine::Renderer::RenderServices* renderServices = EngineCore::GetInstance().GetRenderServices();
     if (renderServices == nullptr || mix.BaseColors.Empty())
         return;
-    Engine::Renderer::MaterialRegistry& registry = renderServices->Materials().Registry();
     const auto& materials = model.GetMaterials();
+    const std::vector<InstanceMesh> meshes = InstanceMeshes(world, root);
     for (const auto& [index, color] : mix.BaseColors)
     {
         if (index < 0 || static_cast<size_t>(index) >= materials.size())
             continue;
-        Engine::Renderer::Material* material =
-            registry.Find(Engine::Renderer::ModelMaterialBridge::DeriveMaterialGuid(model.GetGUID(), static_cast<uint32>(index)));
-        if (material == nullptr)
-            continue;
+        std::vector<InstanceMesh> bound;
+        std::ranges::copy_if(meshes, std::back_inserter(bound),
+                             [&](const InstanceMesh& mesh) { return mesh.ModelMaterial == static_cast<uint32>(index); });
         const float* base = materials[static_cast<size_t>(index)].DiffuseColor;
         const float keep = std::max(0.0f, 1.0f - color.Weight);
         const float rgba[4] = {base[0] * keep + color.Colors.x, base[1] * keep + color.Colors.y,
                                base[2] * keep + color.Colors.z, base[3] * keep + color.Colors.w};
-        material->SetColor(HashStringId("baseColor"), rgba);
+        for (Engine::Renderer::Material* own : OwnMaterials(world, renderServices->Materials(), bound))
+            own->SetColor(HashStringId("baseColor"), rgba);
     }
 }
 
@@ -550,7 +720,7 @@ std::int32_t SetExpression(ECS::World& world, ECS::EntityHandle root, std::strin
     Animation::VrmExpressionMix mix;
     mix.Mix(avatar, weights);
     ApplyMorphs(world, root, *instance.Model, mix);
-    ApplyBaseColors(*instance.Model, mix);
+    ApplyBaseColors(world, root, *instance.Model, mix);
     const Animation::VrmAvatar::Expression& set = avatar.Expressions[static_cast<size_t>(index)];
     return static_cast<std::int32_t>(set.MorphBinds.size() + set.ColorBinds.size());
 }

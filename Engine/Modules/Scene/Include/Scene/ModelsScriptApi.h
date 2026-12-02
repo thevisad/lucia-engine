@@ -47,11 +47,33 @@ std::int32_t TurnBone(ECS::World& world, ECS::EntityHandle root, std::string_vie
 /// Sets the base color factor of the material named `material` (as the model's file names it) that `root` or a mesh under
 /// it is drawn with: a blush that comes and goes by its alpha, a light that changes color. Red, green, blue and alpha, the
 /// color linear, multiply the material's texture; the alpha fades a material whose alpha mode is BLEND. It holds until it is
-/// set again. Every instance of the model shares the material. Returns how many materials it set: 0 when no mesh there is
-/// drawn with one of that name, and in a host without a renderer. A color that is not finite, an empty name and an entity
-/// that does not exist are refused.
+/// set again. The color is the instance's own, as SetMaterialFloat's values are. Returns how many materials it set: 0 when
+/// no mesh there is drawn with one of that name, and in a host without a renderer. A color that is not finite, an empty
+/// name, a material that has no baseColor property and an entity that does not exist are refused.
 // @ge-script @ge-context
 std::int32_t SetMaterialColor(ECS::World& world, ECS::EntityHandle root, std::string_view material, Mathematics::Vector4 color);
+
+/// Sets the float property `property` of the material named `material` (as the model's file names it) that `root` or a
+/// mesh under it is drawn with, and returns how many materials it set: 0 when no mesh there is drawn with one of that
+/// name, and in a host without a renderer. The property is one the material's surface shader declares with
+/// `// @property float`, or a fixed one of a surface that declares none, such as roughness. The value is the instance's
+/// own: the first value a script sets on an instance gives the instance a copy of the material, which its meshes then
+/// draw with, and every other instance keeps the material it had. It holds until it is set again; setting a value is
+/// cheap enough for every frame. A value that is not finite, an empty name, a property the material does not have or
+/// that is not a float, and an entity that does not exist are refused.
+// @ge-script @ge-context
+std::int32_t SetMaterialFloat(ECS::World& world, ECS::EntityHandle root, std::string_view material, std::string_view property,
+                              float value);
+
+/// Sets the vector or color property `property` of the material named `material` (as the model's file names it) that
+/// `root` or a mesh under it is drawn with, as SetMaterialFloat sets a float, and returns how many materials it set. The
+/// property is one the material's surface shader declares with `// @property vec2`, `vec3`, `vec4` or `color`, or a
+/// fixed one of a surface that declares none, such as baseColor; it takes as many of x, y, z and w as it has, and a color
+/// is linear. A value that is not finite, an empty name, a property the material does not have or that is not a vector
+/// or a color, and an entity that does not exist are refused.
+// @ge-script @ge-context
+std::int32_t SetMaterialVector(ECS::World& world, ECS::EntityHandle root, std::string_view material, std::string_view property,
+                               Mathematics::Vector4 value);
 
 /// What the VRM avatar `model` (a .vrm asset's id, as Assets.Find gives it) says about itself, as JSON text:
 /// {"specVersion": "1.0" or "0.x", "front": "+Z" or "-Z" (the way the model faces: VRM 0.x avatars face -Z),
@@ -76,7 +98,7 @@ std::string AvatarInfo(std::string_view model);
 /// Names are VRM 1.0's presets (happy, angry, sad, relaxed, surprised, aa, ih, ou, ee, oh, blink, blinkLeft,
 /// blinkRight, lookUp, lookDown, lookLeft, lookRight, neutral) or the avatar's own expressions. The weights mix as VRM
 /// says: a binary expression is on from 0.5, and an expression that overrides blink, look-at or the mouth keeps those
-/// shut while it is on. A material color is every instance's, as SetMaterialColor's is. Each expression holds its weight
+/// shut while it is on. A material color is the instance's own, as SetMaterialColor's is. Each expression holds its weight
 /// until it is set again. Returns how many morph targets and colors the expression binds: 0 when the avatar has no
 /// expression of that name (a VRM 0.x avatar has no surprised) or the instance is not of a VRM avatar. A weight that is
 /// not finite, an empty name and an entity that does not exist are refused.
