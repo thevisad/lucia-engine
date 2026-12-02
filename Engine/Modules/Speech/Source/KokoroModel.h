@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -12,14 +13,32 @@
 namespace GameEngine::Speech
 {
 
+/// How the engine reads a language's text: English, Japanese or Mandarin, each as misaki does.
+enum class Reading
+{
+    English,
+    Japanese,
+    Mandarin,
+};
+
+/// A language a voice speaks: its code, how it is read, its style, and the files its text is read with.
+struct VoiceLanguage
+{
+    std::string code;
+    Reading reading = Reading::English;
+    std::string style;
+    std::vector<std::string> lexicons;
+};
+
 /// What a voice part's description names, with its folder's paths made whole.
 struct VoicePart
 {
     std::string id;
     std::string model;
-    std::string style;
     std::string vocabulary;
-    std::vector<std::string> lexicons;
+    /// The languages the voice speaks: the one of its own style and lexicons first, then those of "languages" the engine
+    /// reads (English, "ja" and "zh").
+    std::vector<VoiceLanguage> languages;
     std::uint32_t sampleRate = 24000;
     std::uint32_t frameHop = 600;
     float speed = 1.0f;
@@ -45,8 +64,11 @@ class KokoroModel
     KokoroModel(const KokoroModel&) = delete;
     KokoroModel& operator=(const KokoroModel&) = delete;
 
-    /// Makes the speech of some phonemes; symbols the model does not know are passed over.
-    bool Make(std::u32string_view phonemes, float speed, MadeSpeech& made, std::string& error);
+    /// A style's rows, one for each count of phonemes.
+    static bool ReadStyle(const std::string& path, std::vector<float>& style, std::string& error);
+
+    /// Makes the speech of some phonemes in a style; symbols the model does not know are passed over.
+    bool Make(std::u32string_view phonemes, std::span<const float> style, float speed, MadeSpeech& made, std::string& error);
     bool OnGpu() const { return m_OnGpu; }
 
     /// The phonemes the model reads at once.
@@ -60,7 +82,6 @@ class KokoroModel
     OrtSession* m_Session = nullptr;
     OrtMemoryInfo* m_Memory = nullptr;
     std::unordered_map<char32_t, std::int64_t> m_Vocabulary;
-    std::vector<float> m_Style;
     bool m_OnGpu = false;
 };
 

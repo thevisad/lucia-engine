@@ -8,10 +8,10 @@ A game can understand its player's voice without a server: the `Transcription` s
 | Call | What it does |
 |---|---|
 | `Transcription.OpenRecognizer(modelPath, useGpu)` | Starts loading a model, and returns its recognizer's id at once. |
-| `Transcription.GetRecognizerState(recognizer)`, `RecognizerError(recognizer)`, `RecognizerInfo(recognizer)` | Loading, Ready or Failed, why, and what it runs on. |
+| `Transcription.GetRecognizerState(recognizer)`, `RecognizerError(recognizer)`, `RecognizerInfo(recognizer)` | Loading, Ready or Failed, why, what it runs on and whether its model is multilingual. |
 | `Transcription.Recognize(recognizer, samples, language, prompt)` | Queues audio to be written down, and returns the transcript's id at once. |
 | `Transcription.GetTranscriptState(transcript)`, `TranscriptText(transcript)`, `TranscriptError(transcript)` | Where the transcript is, its text, and why it failed. |
-| `Transcription.TranscriptInfo(transcript)` | How sure the recognizer is, as JSON. |
+| `Transcription.TranscriptInfo(transcript)` | How sure the recognizer is, and the language it wrote, as JSON. |
 | `Transcription.CancelTranscript(transcript)`, `ReleaseTranscript(transcript)`, `CloseRecognizer(recognizer)` | Drop a transcript, forget it, close the recognizer. |
 
 Nothing here blocks: a recognizer loads, and works, on its own worker thread, and every call may be made from any thread.
@@ -33,5 +33,11 @@ if (Transcription.GetTranscriptState(transcript) == TranscriptState.Done)
 Give it one utterance at a time, cut where the player pauses. A recognizer makes something of any sound: for noise it may write a short phrase nobody said. `TranscriptInfo` helps you drop those: `no_speech` is how likely it is that nobody spoke, and `confidence` the mean of its words'. `prompt` is text the recognizer leans on, such as the names it may hear.
 
 The model is a file of the game's own, in whisper.cpp's format: a small English model (`ggml-small.en-q5_1.bin`, 190 MB) on a GPU, or a base one (`ggml-base.en-q5_1.bin`, 60 MB) on a processor. The environment variable `GE_TRANSCRIPTION_GPU=0` keeps every recognizer on the processor.
+
+## Other languages
+
+A multilingual model (one without `.en` in its name; `RecognizerInfo` says `"multilingual":true`) writes the language `language` names, such as `"ja"` or `"zh"`. `"auto"` lets it find which language is spoken, and codes apart by commas, such as `"en,ja,zh"`, let it find which of those it is: a piece it hears as another language is written again in the first code. Finding the language reads the audio once more, so it takes longer than naming it, most on a processor. `TranscriptInfo` gives the code of the language it wrote. A model of English alone writes English whatever it is asked.
+
+For Japanese and Mandarin, `ggml-large-v3-turbo-q5_0.bin` (574 MB) makes a third to a half of the mistakes the small multilingual model (`ggml-small-q5_1.bin`, 190 MB) makes, for about twice its time. The small models may write Mandarin in Traditional characters; a prompt in Simplified ones, such as `以下是普通话的句子。`, leans them to Simplified.
 
 The microphone is the player's: open it only after they asked for what needs it, and show that it is on. See [Streamed audio and the microphone](streamed-audio-and-microphone.mdx).

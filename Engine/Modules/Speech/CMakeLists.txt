@@ -9,14 +9,26 @@ file(GLOB_RECURSE SPEECH_PUBLIC_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/Include/Spee
 find_package(onnxruntime-upstream CONFIG QUIET)
 if(onnxruntime-upstream_FOUND)
     set(SPEECH_SOURCES
+        Source/ChineseNumbers.cpp
+        Source/ChineseNumbers.h
+        Source/ChineseWords.cpp
+        Source/ChineseWords.h
         Source/EnglishNumbers.cpp
         Source/EnglishNumbers.h
         Source/EnglishPhonemes.cpp
         Source/EnglishPhonemes.h
+        Source/JapaneseNumbers.cpp
+        Source/JapaneseNumbers.h
+        Source/JapanesePhonemes.cpp
+        Source/JapanesePhonemes.h
+        Source/JapaneseTokenizer.cpp
+        Source/JapaneseTokenizer.h
         Source/KokoroModel.cpp
         Source/KokoroModel.h
         Source/LetterSounds.cpp
         Source/LetterSounds.h
+        Source/MandarinPhonemes.cpp
+        Source/MandarinPhonemes.h
         Source/OnnxRuntime.cpp
         Source/OnnxRuntime.h
         Source/PhonemeText.cpp
@@ -53,5 +65,7 @@ target_link_libraries(Speech PUBLIC Logger Types)
 
 if(onnxruntime-upstream_FOUND)
     find_package(nlohmann_json CONFIG REQUIRED)
-    target_link_libraries(Speech PRIVATE nlohmann_json::nlohmann_json ${CMAKE_DL_LIBS})
+    # ICU's NFKC, which misaki's Japanese reads text in.
+    find_package(ICU REQUIRED COMPONENTS uc data)
+    target_link_libraries(Speech PRIVATE nlohmann_json::nlohmann_json ICU::uc ICU::data ${CMAKE_DL_LIBS})
 endif()

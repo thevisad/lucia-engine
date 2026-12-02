@@ -66,7 +66,7 @@
       "name": "CancelTranscript",
       "cpp": "GameEngine::Transcription::Script::CancelTranscript",
       "header": "Transcription/TranscriptionScriptApi.h",
-      "line": 80,
+      "line": 82,
       "doc": "Drops a transcript that waits; one that runs ends without its text.",
       "thread": "any",
       "returns": {
@@ -84,7 +84,7 @@
       "name": "CloseRecognizer",
       "cpp": "GameEngine::Transcription::Script::CloseRecognizer",
       "header": "Transcription/TranscriptionScriptApi.h",
-      "line": 88,
+      "line": 90,
       "doc": "Closes the recognizer: its transcripts are forgotten, and its memory is freed once its worker stops.",
       "thread": "any",
       "returns": {
@@ -121,7 +121,7 @@
       "name": "GetTranscriptState",
       "cpp": "GameEngine::Transcription::Script::GetTranscriptState",
       "header": "Transcription/TranscriptionScriptApi.h",
-      "line": 63,
+      "line": 65,
       "doc": "Where the transcript is; Failed for an id that is not known.",
       "thread": "any",
       "returns": {
@@ -162,8 +162,8 @@
       "name": "Recognize",
       "cpp": "GameEngine::Transcription::Script::Recognize",
       "header": "Transcription/TranscriptionScriptApi.h",
-      "line": 59,
-      "doc": "Queues audio (16 kHz mono, 16-bit; copied) to be written down, and returns the transcript's id (0 for a recognizer that is not open). `language` is a code such as \"en\", or \"auto\". `prompt` is text the recognizer leans on, such as names it may hear, or empty.",
+      "line": 61,
+      "doc": "Queues audio (16 kHz mono, 16-bit; copied) to be written down, and returns the transcript's id (0 for a recognizer that is not open). `language` is a code such as \"en\" or \"ja\"; \"auto\" to find which language is spoken; or codes apart by commas, such as \"en,ja,zh\", to find which of them it is (the first when it hears another). A model of English alone writes English whatever the code. `prompt` is text the recognizer leans on, such as names it may hear, or empty.",
       "thread": "any",
       "returns": {
         "kind": "UInt64"
@@ -213,8 +213,8 @@
       "name": "RecognizerInfo",
       "cpp": "GameEngine::Transcription::Script::RecognizerInfo",
       "header": "Transcription/TranscriptionScriptApi.h",
-      "line": 53,
-      "doc": "What the recognizer runs on, as JSON: {\"device\"}.",
+      "line": 54,
+      "doc": "The recognizer, as JSON: {\"device\", \"multilingual\"}; the device says what it runs on, and a model that is not multilingual writes English alone.",
       "thread": "any",
       "returns": {
         "kind": "String"
@@ -231,7 +231,7 @@
       "name": "ReleaseTranscript",
       "cpp": "GameEngine::Transcription::Script::ReleaseTranscript",
       "header": "Transcription/TranscriptionScriptApi.h",
-      "line": 84,
+      "line": 86,
       "doc": "Forgets a transcript. Transcripts are kept until released or their recognizer closes.",
       "thread": "any",
       "returns": {
@@ -249,7 +249,7 @@
       "name": "TranscriptError",
       "cpp": "GameEngine::Transcription::Script::TranscriptError",
       "header": "Transcription/TranscriptionScriptApi.h",
-      "line": 71,
+      "line": 73,
       "doc": "Why the transcript failed, or empty.",
       "thread": "any",
       "returns": {
@@ -267,8 +267,8 @@
       "name": "TranscriptInfo",
       "cpp": "GameEngine::Transcription::Script::TranscriptInfo",
       "header": "Transcription/TranscriptionScriptApi.h",
-      "line": 76,
-      "doc": "How sure the recognizer is, as JSON: {\"no_speech\" (0 to 1, how likely that nobody spoke), \"confidence\" (0 to 1, the mean of its words'), \"milliseconds\"}.",
+      "line": 78,
+      "doc": "How sure the recognizer is, as JSON: {\"no_speech\" (0 to 1, how likely that nobody spoke), \"confidence\" (0 to 1, the mean of its words'), \"language\" (the code of the language it wrote), \"milliseconds\"}.",
       "thread": "any",
       "returns": {
         "kind": "String"
@@ -285,7 +285,7 @@
       "name": "TranscriptText",
       "cpp": "GameEngine::Transcription::Script::TranscriptText",
       "header": "Transcription/TranscriptionScriptApi.h",
-      "line": 67,
+      "line": 69,
       "doc": "The transcript's text; complete once it is Done.",
       "thread": "any",
       "returns": {

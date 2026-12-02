@@ -67,7 +67,7 @@ namespace GameEngine.Scripting
     /// </summary>
     public static unsafe partial class Speech
     {
-        private static readonly BindingTable s_Table = BindingTable.Acquire("Speech", 0x4DF230D01F71FA2DUL, 14);
+        private static readonly BindingTable s_Table = BindingTable.Acquire("Speech", 0x1370F6EB3D470A2AUL, 15);
         private static readonly delegate* unmanaged[Cdecl]<ulong, int> s_CloseVoice = (delegate* unmanaged[Cdecl]<ulong, int>)s_Table[0];
         private static readonly delegate* unmanaged[Cdecl]<ulong, SpeechState*, int> s_GetSpeechState = (delegate* unmanaged[Cdecl]<ulong, SpeechState*, int>)s_Table[1];
         private static readonly delegate* unmanaged[Cdecl]<ulong, VoiceState*, int> s_GetVoiceState = (delegate* unmanaged[Cdecl]<ulong, VoiceState*, int>)s_Table[2];
@@ -77,11 +77,12 @@ namespace GameEngine.Scripting
         private static readonly delegate* unmanaged[Cdecl]<ulong, int, short*, int, int*, int> s_ReadSpeech = (delegate* unmanaged[Cdecl]<ulong, int, short*, int, int*, int>)s_Table[6];
         private static readonly delegate* unmanaged[Cdecl]<ulong, int> s_ReleaseSpeech = (delegate* unmanaged[Cdecl]<ulong, int>)s_Table[7];
         private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, float, ulong*, int> s_Say = (delegate* unmanaged[Cdecl]<ulong, byte*, int, float, ulong*, int>)s_Table[8];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int> s_SpeechError = (delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int>)s_Table[9];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, int*, int> s_SpeechSamples = (delegate* unmanaged[Cdecl]<ulong, int*, int>)s_Table[10];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, int> s_StopSpeech = (delegate* unmanaged[Cdecl]<ulong, int>)s_Table[11];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int> s_VoiceError = (delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int>)s_Table[12];
-        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int> s_VoiceInfo = (delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int>)s_Table[13];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, byte*, int> s_SetVoiceLanguage = (delegate* unmanaged[Cdecl]<ulong, byte*, int, byte*, int>)s_Table[9];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int> s_SpeechError = (delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int>)s_Table[10];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, int*, int> s_SpeechSamples = (delegate* unmanaged[Cdecl]<ulong, int*, int>)s_Table[11];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, int> s_StopSpeech = (delegate* unmanaged[Cdecl]<ulong, int>)s_Table[12];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int> s_VoiceError = (delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int>)s_Table[13];
+        private static readonly delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int> s_VoiceInfo = (delegate* unmanaged[Cdecl]<ulong, byte*, int, int*, int>)s_Table[14];
 
         /// <summary>
         /// Closes the voice: its speeches are stopped and forgotten, and its memory is freed once its worker stops.
@@ -145,7 +146,7 @@ namespace GameEngine.Scripting
         }
 
         /// <summary>
-        /// How the voice would say a text, in phonemes; empty until it is ready.
+        /// How the voice would say a text in its language now, in phonemes; empty until it is ready. The first call in a language waits while the voice reads that language's files.
         /// </summary>
         /// <remarks>Any thread may call it.</remarks>
         public static string Pronounce(ulong voice, string text)
@@ -242,6 +243,30 @@ namespace GameEngine.Scripting
         }
 
         /// <summary>
+        /// Makes the voice say the texts queued from now on in another of its languages (a code of VoiceInfo's "languages"), and reads that language's files on its worker. Returns false, and keeps the language it had, for a code the voice does not speak or a voice that is not ready.
+        /// </summary>
+        /// <remarks>Any thread may call it.</remarks>
+        public static bool SetVoiceLanguage(ulong voice, string language)
+        {
+            ArgumentNullException.ThrowIfNull(language);
+            ScriptText.In languageUtf8 = new ScriptText.In(language, stackalloc byte[ScriptText.StackBytes]);
+            try
+            {
+                byte result = default;
+                int code;
+                fixed (byte* languagePointer = languageUtf8.Bytes)
+                    code = s_SetVoiceLanguage(voice, languagePointer, languageUtf8.Bytes.Length, &result);
+                if (code != 0 && code != BindingErrors.NotInitialized)
+                    BindingErrors.Throw(code, "Speech.SetVoiceLanguage");
+                return result != 0;
+            }
+            finally
+            {
+                languageUtf8.Dispose();
+            }
+        }
+
+        /// <summary>
         /// Why the speech failed, or empty.
         /// </summary>
         /// <remarks>Any thread may call it.</remarks>
@@ -322,7 +347,7 @@ namespace GameEngine.Scripting
         }
 
         /// <summary>
-        /// The voice, as JSON: {"id", "sample_rate", "device"}; the device says what it runs on.
+        /// The voice, as JSON: {"id", "sample_rate", "device", "language", "languages"}; the device says what it runs on, and the languages are the codes of those it speaks, such as "en-us", "ja" and "zh", with the one it speaks now. Empty until it is ready.
         /// </summary>
         /// <remarks>Any thread may call it.</remarks>
         public static string VoiceInfo(ulong voice)

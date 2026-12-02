@@ -8,7 +8,8 @@ A character can speak lines nobody recorded, without a server: the `Speech` scri
 | Call | What it does |
 |---|---|
 | `Speech.OpenVoice(partPath, device)` | Starts loading a voice, and returns its id at once. |
-| `Speech.GetVoiceState(voice)`, `VoiceError(voice)`, `VoiceInfo(voice)` | Loading, Ready or Failed, why, and what it runs on. |
+| `Speech.GetVoiceState(voice)`, `VoiceError(voice)`, `VoiceInfo(voice)` | Loading, Ready or Failed, why, what it runs on and the languages it speaks. |
+| `Speech.SetVoiceLanguage(voice, language)` | Says the texts queued from now on in another of its languages. |
 | `Speech.Say(voice, text, speed)` | Queues a text to be said, and returns the speech's id at once. |
 | `Speech.GetSpeechState(speech)`, `SpeechError(speech)` | Where the speech is, and why it failed. |
 | `Speech.SpeechSamples(speech)`, `ReadSpeech(speech, from, samples)` | Its samples so far. |
@@ -46,7 +47,60 @@ A long text is made in pieces, sentence by sentence, and the first of a long sen
 
 A voice is a folder with a `voice_part.json` that names its files: the model (Kokoro, in ONNX form, with `input_ids`, `style` and `speed` in, `waveform` and `durations` out), the style, the vocabulary and the lexicons. The engine checks that they are there with the sizes the part names. Check their sha256 yourself before you open a voice that came from elsewhere.
 
-Text is read as American English: numbers, times, money, dates' ordinals and abbreviations in words, and a word no lexicon has from its letters.
+`language` is the code of the voice's own style and lexicons (`en-us` when it is left out). `languages` adds more, each with a style of that language's voices and its lexicon files, which the language's reader knows by their names; the engine passes over a code it does not read.
+
+```json title="voice_part.json, with Japanese and Mandarin"
+{
+  "voice": {
+    "arch": "kokoro", "language": "en-us",
+    "model": { "path": "voice/model.onnx", "bytes": 325537073, "sha256": "…" },
+    "vocab": { "path": "voice/vocab.json", "bytes": 1146, "sha256": "…" },
+    "style": { "path": "voice/af_heart.bin", "bytes": 522240, "sha256": "…" },
+    "lexicon": [ { "path": "voice/us_gold.json", "bytes": 3000469, "sha256": "…" } ],
+    "languages": {
+      "ja": {
+        "style": { "path": "voice/jf_alpha.bin", "bytes": 522240, "sha256": "…" },
+        "lexicon": [
+          { "path": "voice/ja/sys.dic", "bytes": 33925729, "sha256": "…" },
+          { "path": "voice/ja/unk.dic", "bytes": 5475, "sha256": "…" },
+          { "path": "voice/ja/char.bin", "bytes": 262496, "sha256": "…" },
+          { "path": "voice/ja/matrix.bin", "bytes": 71544726, "sha256": "…" },
+          { "path": "voice/ja/words.txt", "bytes": 1921140, "sha256": "…" }
+        ]
+      },
+      "zh": {
+        "style": { "path": "voice/zf_xiaobei.bin", "bytes": 522240, "sha256": "…" },
+        "lexicon": [
+          { "path": "voice/zh/words.txt", "bytes": 5071852, "sha256": "…" },
+          { "path": "voice/zh/hmm.txt", "bytes": 1040218, "sha256": "…" },
+          { "path": "voice/zh/phrases.txt", "bytes": 1210023, "sha256": "…" },
+          { "path": "voice/zh/characters.txt", "bytes": 395174, "sha256": "…" },
+          { "path": "voice/zh/syllables.txt", "bytes": 20678, "sha256": "…" }
+        ]
+      }
+    }
+  }
+}
+```
+
+`Tools/Scripts/voice_languages.py` makes a language's lexicon files and prints their entries: `japanese` from unidic-lite's dictionary (UniDic 2.1.2, BSD-3-Clause, cut to the pronunciations, about 108 MB) and misaki's word list, `chinese` from jieba, pypinyin and misaki (about 8 MB).
+
+## Languages
+
+A voice speaks the language of its own style and lexicons, American English for the stock voices, and the languages its part adds. `VoiceInfo` lists their codes in `languages` and gives the one it speaks now in `language`; `SetVoiceLanguage` changes it for the texts queued after the call, and returns false for a code the part does not name. Each language is read as misaki, the reader Kokoro's voices were trained with, reads it:
+
+| Code | How its text is read |
+|---|---|
+| `en-us` | Numbers, times, money, dates' ordinals and abbreviations in words, and a word no lexicon has from its letters. |
+| `ja` | Cut into words with a UniDic dictionary, each word said from its pronunciation, numbers in kana. |
+| `zh` | Mandarin, Simplified or Traditional: numbers in Chinese numerals, words cut with jieba's dictionary, each syllable with its tone. |
+
+A language's files load on the voice's worker when it is first set, a moment that the first line in it waits for: well under a second for Japanese, a few seconds for Mandarin in a debug build.
+
+```csharp title="Speak Japanese"
+if (Speech.SetVoiceLanguage(voice, "ja"))
+    Speech.Say(voice, "こんにちは！今日はいい天気だね。", 1f);
+```
 
 ## What it runs on
 

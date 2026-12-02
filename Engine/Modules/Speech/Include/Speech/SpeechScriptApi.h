@@ -65,11 +65,20 @@ VoiceState GetVoiceState(std::uint64_t voice);
 // @ge-script @ge-any-thread
 std::string VoiceError(std::uint64_t voice);
 
-/// The voice, as JSON: {"id", "sample_rate", "device"}; the device says what it runs on.
+/// The voice, as JSON: {"id", "sample_rate", "device", "language", "languages"}; the device says what it runs on, and the
+/// languages are the codes of those it speaks, such as "en-us", "ja" and "zh", with the one it speaks now. Empty until it
+/// is ready.
 // @ge-script @ge-any-thread
 std::string VoiceInfo(std::uint64_t voice);
 
-/// How the voice would say a text, in phonemes; empty until it is ready.
+/// Makes the voice say the texts queued from now on in another of its languages (a code of VoiceInfo's "languages"), and
+/// reads that language's files on its worker. Returns false, and keeps the language it had, for a code the voice does
+/// not speak or a voice that is not ready.
+// @ge-script @ge-any-thread
+bool SetVoiceLanguage(std::uint64_t voice, std::string_view language);
+
+/// How the voice would say a text in its language now, in phonemes; empty until it is ready. The first call in a language
+/// waits while the voice reads that language's files.
 // @ge-script @ge-any-thread
 std::string Pronounce(std::uint64_t voice, std::string_view text);
 

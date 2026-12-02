@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "Speech",
-  "hash": "0x4df230d01f71fa2d",
+  "hash": "0x1370f6eb3d470a2a",
   "constants": [],
   "enums": [
     {
@@ -85,7 +85,7 @@
       "name": "CloseVoice",
       "cpp": "GameEngine::Speech::Script::CloseVoice",
       "header": "Speech/SpeechScriptApi.h",
-      "line": 112,
+      "line": 121,
       "doc": "Closes the voice: its speeches are stopped and forgotten, and its memory is freed once its worker stops.",
       "thread": "any",
       "returns": {
@@ -103,7 +103,7 @@
       "name": "GetSpeechState",
       "cpp": "GameEngine::Speech::Script::GetSpeechState",
       "header": "Speech/SpeechScriptApi.h",
-      "line": 83,
+      "line": 92,
       "doc": "Where the speech is; Failed for an id that is not known.",
       "thread": "any",
       "returns": {
@@ -164,8 +164,8 @@
       "name": "Pronounce",
       "cpp": "GameEngine::Speech::Script::Pronounce",
       "header": "Speech/SpeechScriptApi.h",
-      "line": 74,
-      "doc": "How the voice would say a text, in phonemes; empty until it is ready.",
+      "line": 83,
+      "doc": "How the voice would say a text in its language now, in phonemes; empty until it is ready. The first call in a language waits while the voice reads that language's files.",
       "thread": "any",
       "returns": {
         "kind": "String"
@@ -186,7 +186,7 @@
       "name": "ReadSounds",
       "cpp": "GameEngine::Speech::Script::ReadSounds",
       "header": "Speech/SpeechScriptApi.h",
-      "line": 100,
+      "line": 109,
       "doc": "The speech's sounds from the one at `from` on, in order: for a mouth that moves with it. Returns how many there are from there so far. A sound is there before its samples are read.",
       "thread": "any",
       "returns": {
@@ -217,7 +217,7 @@
       "name": "ReadSpeech",
       "cpp": "GameEngine::Speech::Script::ReadSpeech",
       "header": "Speech/SpeechScriptApi.h",
-      "line": 95,
+      "line": 104,
       "doc": "The speech's samples from the one at `from` on, 16-bit. Returns how many there are from there so far.",
       "thread": "any",
       "returns": {
@@ -247,7 +247,7 @@
       "name": "ReleaseSpeech",
       "cpp": "GameEngine::Speech::Script::ReleaseSpeech",
       "header": "Speech/SpeechScriptApi.h",
-      "line": 108,
+      "line": 117,
       "doc": "Forgets a speech (a running one is stopped first). Speeches are kept until released or their voice closes.",
       "thread": "any",
       "returns": {
@@ -265,7 +265,7 @@
       "name": "Say",
       "cpp": "GameEngine::Speech::Script::Say",
       "header": "Speech/SpeechScriptApi.h",
-      "line": 79,
+      "line": 88,
       "doc": "Queues a text to be said and returns the speech's id (0 for a voice that is not open). Its samples come as they are made, the first of them soon: a long text is made in pieces. `speed` is 1 for the voice's own.",
       "thread": "any",
       "returns": {
@@ -287,11 +287,33 @@
       ]
     },
     {
+      "id": "Speech.SetVoiceLanguage",
+      "name": "SetVoiceLanguage",
+      "cpp": "GameEngine::Speech::Script::SetVoiceLanguage",
+      "header": "Speech/SpeechScriptApi.h",
+      "line": 78,
+      "doc": "Makes the voice say the texts queued from now on in another of its languages (a code of VoiceInfo's \"languages\"), and reads that language's files on its worker. Returns false, and keeps the language it had, for a code the voice does not speak or a voice that is not ready.",
+      "thread": "any",
+      "returns": {
+        "kind": "Bool"
+      },
+      "params": [
+        {
+          "name": "voice",
+          "kind": "UInt64"
+        },
+        {
+          "name": "language",
+          "kind": "String"
+        }
+      ]
+    },
+    {
       "id": "Speech.SpeechError",
       "name": "SpeechError",
       "cpp": "GameEngine::Speech::Script::SpeechError",
       "header": "Speech/SpeechScriptApi.h",
-      "line": 87,
+      "line": 96,
       "doc": "Why the speech failed, or empty.",
       "thread": "any",
       "returns": {
@@ -309,7 +331,7 @@
       "name": "SpeechSamples",
       "cpp": "GameEngine::Speech::Script::SpeechSamples",
       "header": "Speech/SpeechScriptApi.h",
-      "line": 91,
+      "line": 100,
       "doc": "How many samples the speech has so far (mono, at the voice's rate).",
       "thread": "any",
       "returns": {
@@ -327,7 +349,7 @@
       "name": "StopSpeech",
       "cpp": "GameEngine::Speech::Script::StopSpeech",
       "header": "Speech/SpeechScriptApi.h",
-      "line": 104,
+      "line": 113,
       "doc": "Stops a queued or running speech; its samples so far are kept.",
       "thread": "any",
       "returns": {
@@ -363,8 +385,8 @@
       "name": "VoiceInfo",
       "cpp": "GameEngine::Speech::Script::VoiceInfo",
       "header": "Speech/SpeechScriptApi.h",
-      "line": 70,
-      "doc": "The voice, as JSON: {\"id\", \"sample_rate\", \"device\"}; the device says what it runs on.",
+      "line": 72,
+      "doc": "The voice, as JSON: {\"id\", \"sample_rate\", \"device\", \"language\", \"languages\"}; the device says what it runs on, and the languages are the codes of those it speaks, such as \"en-us\", \"ja\" and \"zh\", with the one it speaks now. Empty until it is ready.",
       "thread": "any",
       "returns": {
         "kind": "String"
