@@ -1,0 +1,60 @@
+---
+title: A wake word on the player's computer
+description: Listen for a word, such as a character's name, in the microphone's samples, on the player's own computer.
+---
+
+A game can wait for its player to say a word before it listens to them: the `WakeWord` script API listens for one word, such as a character's name, on the player's own computer. Nothing it hears leaves the computer, and nothing is kept: it holds only what its models make of the last two seconds.
+
+| Call | What it does |
+|---|---|
+| `WakeWord.OpenWakeWord(partPath)` | Starts loading a wake word, and returns its id at once. |
+| `WakeWord.GetWakeWordState(wakeWord)`, `WakeWordError(wakeWord)`, `WakeWordInfo(wakeWord)` | Loading, Ready or Failed, why, and the word with how much work listening takes, as JSON. |
+| `WakeWord.ListenForWakeWord(wakeWord, samples)` | Gives it the next audio to listen to. |
+| `WakeWord.ReadWakeWordHeard(wakeWord, from, heard)` | The times the word was heard, from the one at `from` on. |
+| `WakeWord.ResetWakeWord(wakeWord)`, `CloseWakeWord(wakeWord)` | Forget what was heard (a gap in the audio), close it. |
+
+Nothing here blocks: a wake word loads, and listens, on its own worker thread, and every call may be made from any thread.
+
+```csharp title="Wait for the player to call the character"
+ulong wakeWord = WakeWord.OpenWakeWord(partPath);
+WakeWordHeard[] heard = new WakeWordHeard[4];
+int seen = 0;
+
+// Each frame, with the samples of Audio.ReadMicrophone (16 kHz mono):
+WakeWord.ListenForWakeWord(wakeWord, samples);
+int count = WakeWord.ReadWakeWordHeard(wakeWord, seen, heard);
+if (count > 0)
+{
+    seen += count;
+    StartListeningToTheRequest();   // what the player says next
+}
+```
+
+A time the word was heard (`WakeWordHeard`) has the sample at which it was heard, counted in all the audio given to the wake word since it opened, and the model's score. It comes about a tenth of a second after the word ends: what the player says next starts there.
+
+## The part
+
+A wake word is a folder of the game's own, described by its `wake_word.json`:
+
+```json title="wake_word.json"
+{
+  "wake_word": {
+    "id": "tomo",
+    "arch": "speech-embedding",
+    "words": ["Tomo", "Hey Tomo"],
+    "threshold": 0.5,
+    "embedding_step_ms": 80,
+    "melspectrogram": {"path": "melspectrogram.onnx", "bytes": 1087958},
+    "embedding": {"path": "embedding_model.onnx", "bytes": 1326578},
+    "classifier": {"path": "tomo.onnx", "bytes": 860000}
+  }
+}
+```
+
+The models are those of openWakeWord's design, in ONNX: a mel spectrogram of each 80 ms of audio, Google's speech embedding of the last 0.775 s of it, and a small classifier, trained for the word, that reads the last embeddings (`[1, embeddings, 96]`, `embedding_step_ms` apart) and scores the word from 0 to 1. The word is heard each time the score rises to `threshold`. The first two models serve every word; only the classifier is the word's own, so one character's name is one small file. Each file's `bytes` is checked when the part loads.
+
+## What it costs
+
+Listening takes about one or two percent of one processor core: a mel spectrogram every 80 ms, and an embedding and a score every `embedding_step_ms`. While all the audio the classifier would read is quiet (a microphone in a silent room), it makes no embedding and no score, and listening costs a tenth of that. `WakeWordInfo` says how many seconds of audio it listened to and how many seconds of work that took.
+
+Give it the audio after echo cancellation, so that the game's own voice does not say the word for the player. The microphone is the player's: open it only after they asked for what needs it, and show that it is on. See [Streamed audio and the microphone](streamed-audio-and-microphone.mdx).

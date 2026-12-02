@@ -2,10 +2,11 @@ cmake_minimum_required(VERSION 3.20)
 project(Speech LANGUAGES CXX)
 
 # A voice on the player's own computer, for the engine and its scripts (Kokoro on ONNX Runtime): docs/scripting/speech.mdx.
+# A word it listens for (openWakeWord's design on ONNX Runtime): docs/scripting/wake-word.mdx.
 file(GLOB_RECURSE SPEECH_PUBLIC_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/Include/Speech/*.h)
 
-# ONNX Runtime comes from the onnxruntime-upstream vcpkg port. Where it is not available the script API is built over a
-# stand-in that opens no voice and says why.
+# ONNX Runtime comes from the onnxruntime-upstream vcpkg port. Where it is not available the script APIs are built over
+# stand-ins that open nothing and say why.
 find_package(onnxruntime-upstream CONFIG QUIET)
 if(onnxruntime-upstream_FOUND)
     set(SPEECH_SOURCES
@@ -19,16 +20,22 @@ if(onnxruntime-upstream_FOUND)
         Source/LetterSounds.h
         Source/OnnxRuntime.cpp
         Source/OnnxRuntime.h
+        Source/PartFile.cpp
+        Source/PartFile.h
         Source/PhonemeText.cpp
         Source/PhonemeText.h
         Source/SpeechPieces.cpp
         Source/SpeechPieces.h
         Source/SpeechScriptApi.cpp
         Source/Voice.cpp
+        Source/WakeWord.cpp
+        Source/WakeWordModel.cpp
+        Source/WakeWordModel.h
+        Source/WakeWordScriptApi.cpp
     )
 else()
-    message(STATUS "Speech: no ONNX Runtime for this platform; the Speech script API opens no voice")
-    set(SPEECH_SOURCES Source/SpeechUnavailable.cpp)
+    message(STATUS "Speech: no ONNX Runtime for this platform; the Speech and WakeWord script APIs open no voice and no wake word")
+    set(SPEECH_SOURCES Source/SpeechUnavailable.cpp Source/WakeWordUnavailable.cpp)
 endif()
 
 add_library(Speech OBJECT ${SPEECH_PUBLIC_HEADERS} ${SPEECH_SOURCES})

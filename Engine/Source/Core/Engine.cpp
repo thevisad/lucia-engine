@@ -63,6 +63,7 @@
 #include "Audio/AudioSystem.h"
 #include "LanguageModel/LanguageModelsScriptApi.h"
 #include "Speech/SpeechScriptApi.h"
+#include "Speech/WakeWordScriptApi.h"
 #include "Transcription/TranscriptionScriptApi.h"
 #include "Vision/VisionScriptApi.h"
 #include "ECSModules/Audio/Systems/RegisterAudioSystems.h"
@@ -1220,6 +1221,7 @@ void EngineCore::Shutdown()
     LanguageModel::CloseAll();
     Transcription::Script::CloseAll();
     Speech::Script::CloseAll();
+    Speech::Script::CloseWakeWords();
     Vision::Script::CloseAll();
 
     // Join the async audio init before tearing audio down: the init job must

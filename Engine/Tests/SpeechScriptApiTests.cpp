@@ -201,7 +201,7 @@ TEST_F(SpeechScriptApiTest, AFileThatIsNotThereIsRefusedAndOneThatIsNoVoiceSaysW
     const uint64_t early = ScriptSay(voice, "Hello.");
     ASSERT_TRUE(WaitUntil([&] { return State(voice) != VoiceState::Loading; }));
     EXPECT_EQ(State(voice), VoiceState::Failed);
-    EXPECT_NE(Text(Table().VoiceError, voice).find("leaves the voice's folder"), std::string::npos) << Text(Table().VoiceError, voice);
+    EXPECT_NE(Text(Table().VoiceError, voice).find("leaves the part's folder"), std::string::npos) << Text(Table().VoiceError, voice);
     EXPECT_TRUE(WaitUntil([&] { return Spoken(early) == SpeechState::Failed; }));
     EXPECT_EQ(Spoken(ScriptSay(voice, "Hello.")), SpeechState::Failed);
     EXPECT_EQ(Table().CloseVoice(voice), GE_Result_Ok);
