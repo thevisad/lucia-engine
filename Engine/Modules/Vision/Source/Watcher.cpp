@@ -11,6 +11,7 @@
 #include <condition_variable>
 #include <cstdlib>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -152,36 +153,83 @@ struct Watcher::Implementation
             WatchPictures();
     }
 
+    // The camera asked for, or with none named each camera of the computer in turn until one gives pictures: the first
+    // one listed can give none (an infrared or a virtual camera, one another program holds, one Windows does not allow).
     void WatchCamera()
     {
         const float rate = std::chrono::duration<float>(Clock::duration(std::chrono::seconds(1))).count() /
                            std::chrono::duration<float>(every).count();
-        std::string why;
-        std::unique_ptr<CameraCapture> capture = CameraCapture::Open(camera, rate, why);
-        if (!capture)
+        std::vector<CameraInfo> cameras;
+        if (camera.empty())
         {
-            Fail(std::move(why));
-            return;
+            cameras = ListCameras();
+            std::string names;
+            for (const CameraInfo& one : cameras)
+                names += (names.empty() ? "'" : ", '") + one.name + "'";
+            Logger::Log::Info("Vision: {} camera(s): {}", cameras.size(), names.empty() ? std::string("none") : names);
+            if (cameras.empty())
+            {
+                Fail("there is no camera");
+                return;
+            }
         }
-        Logger::Log::Info("Vision: watching '{}'", capture->Name());
-        SetWatching();
+        else
+        {
+            cameras.push_back({camera, camera});
+        }
+        std::string reasons;
+        for (const CameraInfo& one : cameras)
+        {
+            std::string why;
+            if (WatchOne(one.id, rate, why) || Stopping())
+                return;
+            if (cameras.size() > 1)
+                Logger::Log::Warning("Vision: {}", why);
+            reasons += (reasons.empty() ? "" : "; ") + why;
+        }
+        Fail(std::move(reasons));
+    }
+
+    // Watches one camera until the watcher stops (true), or until it is lost (false, why in `why`). A camera that gave
+    // pictures and is lost fails the watcher; one that never gave a picture leaves the next camera to be tried.
+    bool WatchOne(const std::string& id, float rate, std::string& why)
+    {
+        std::unique_ptr<CameraCapture> capture = CameraCapture::Open(id, rate, why);
+        if (!capture)
+            return false;
+        Logger::Log::Info("Vision: opened '{}'", capture->Name());
+        bool gave = false;
         Image::Image8 picture;
         Clock::time_point next = Clock::now();
         while (!Stopping())
         {
             const Clock::time_point now = Clock::now();
-            const CameraCapture::Result result = capture->Next(now >= next && Due(now), picture, why);
+            // Every frame is read until the first: it is what says the camera works.
+            const CameraCapture::Result result = capture->Next(!gave || (now >= next && Due(now)), picture, why);
             if (result == CameraCapture::Result::Lost)
             {
-                Fail(std::move(why));
-                return;
+                if (gave)
+                {
+                    Fail(std::move(why));
+                    return true;
+                }
+                return false;
             }
             if (result != CameraCapture::Result::Frame)
                 continue;
+            if (!gave)
+            {
+                gave = true;
+                Logger::Log::Info("Vision: watching '{}'", capture->Name());
+                SetWatching();
+                if (!Due(now))
+                    continue;
+            }
             // A camera's frames never fall exactly on the asked times: half a frame of slack keeps the rate.
             next = std::max(next + every, now + every / 2);
             Look(picture);
         }
+        return true;
     }
 
     void WatchPictures()
