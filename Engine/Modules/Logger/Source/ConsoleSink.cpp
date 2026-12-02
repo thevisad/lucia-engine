@@ -17,6 +17,9 @@
 #else
 #include <unistd.h>
 #endif
+#if defined(__ANDROID__)
+#include <android/log.h>
+#endif
 
 namespace Logger
 {
@@ -152,11 +155,37 @@ ConsoleSink::ConsoleSink(const Config& config)
     m_ColorSupported = m_ColorSupported && m_Config.UseColors;
 }
 
+#if defined(__ANDROID__)
+namespace
+{
+// An Android app's standard output goes nowhere; the console of an app is the system log (logcat).
+android_LogPriority AndroidPriority(LogLevel level)
+{
+    switch (level)
+    {
+        case LogLevel::Trace: return ANDROID_LOG_VERBOSE;
+        case LogLevel::Debug: return ANDROID_LOG_DEBUG;
+        case LogLevel::Info: return ANDROID_LOG_INFO;
+        case LogLevel::Warning: return ANDROID_LOG_WARN;
+        case LogLevel::Error: return ANDROID_LOG_ERROR;
+        case LogLevel::Critical: return ANDROID_LOG_FATAL;
+        case LogLevel::Off: break;
+    }
+    return ANDROID_LOG_SILENT;
+}
+} // namespace
+#endif
+
 void ConsoleSink::Write(const LogMessage& message)
 {
     if (!ShouldLog(message.Level))
         return;
 
+#if defined(__ANDROID__)
+    // logcat stamps each line itself and shows the priority as its level.
+    const std::string& logcatLine = FormatMessage(message, false, false, m_Config.IncludeSource);
+    __android_log_write(AndroidPriority(message.Level), "Lucia", logcatLine.c_str());
+#else
     std::string formattedMessage = FormatMessage(message,
                                             m_Config.IncludeTimestamp,
                                             true,
@@ -186,6 +215,7 @@ void ConsoleSink::Write(const LogMessage& message)
     {
         output->flush();
     }
+#endif
 }
 
 void ConsoleSink::Flush()

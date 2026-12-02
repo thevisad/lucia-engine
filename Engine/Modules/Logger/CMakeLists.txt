@@ -80,6 +80,11 @@ target_include_directories(Logger PRIVATE Source)
 # Logger is standalone - no external dependencies except standard library
 # This makes it the foundation for all other modules
 
+# On Android the console sink writes to the system log (liblog).
+if(ANDROID)
+    target_link_libraries(Logger PUBLIC log)
+endif()
+
 # Platform-specific definitions
 if(WIN32)
     target_compile_definitions(Logger PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)

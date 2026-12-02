@@ -357,6 +357,9 @@ static int PlayerMainImpl(int argc, char** argv)
 #ifdef _WIN32
     SetUnhandledExceptionFilter(UnhandledSEHFilter);
 #endif
+#if !defined(__ANDROID__)
+    // Android's own crash handler (debuggerd) writes the crash's stack to the system log and a tombstone;
+    // a handler of ours would replace it.
     std::signal(SIGABRT, SignalHandler);
 #ifdef SIGSEGV
     std::signal(SIGSEGV, SignalHandler);
@@ -364,6 +367,7 @@ static int PlayerMainImpl(int argc, char** argv)
 #ifdef SIGTRAP
     // A failed libc++ check in DebugFast traps (SIGTRAP on arm64).
     std::signal(SIGTRAP, SignalHandler);
+#endif
 #endif
 
     // Initialize logger. The Player is a WIN32-subsystem app in every config, so
@@ -530,11 +534,12 @@ static int PlayerMainImpl(int argc, char** argv)
     }
 #endif
 
-    // Detect NativeAOT scripts library next to the executable. When present,
+    // Detect the NativeAOT scripts library (NativeAotScriptsLibraryPath). When present,
     // CoreCLR initialization is skipped entirely and ManagedSystemBridge loads
     // the AOT library via LoadLibrary/dlopen instead.
-    auto exeDir = GameEngine::ApplicationPaths::GetExecutableDirectory();
-    bool useNativeAOT = std::filesystem::exists(exeDir / GameEngine::kNativeAotScriptsLibraryName);
+    const std::filesystem::path nativeAotLibrary = GameEngine::NativeAotScriptsLibraryPath();
+    std::error_code nativeAotEc;
+    const bool useNativeAOT = !nativeAotLibrary.empty() && std::filesystem::exists(nativeAotLibrary, nativeAotEc);
 
     // Packaged-game detection is a POSITIVE signal from the shipped layout:
     // game.config plus the staged asset-identity manifest (Assets/.assetmanifest),

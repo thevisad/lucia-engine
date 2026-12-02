@@ -1,6 +1,5 @@
 #include "Scripting/ManagedSystemBridge.h"
 
-#include "Core/ApplicationPaths.h"
 #include "Core/Engine.h"
 #include "Scripting/CoreCLRHost.h"
 #include "Scripting/NativeAotScriptsLibrary.h"
@@ -30,10 +29,9 @@ static const char* kExportsTypeName =
 
 bool ManagedSystemBridge::TryLoadNativeAOT()
 {
-    auto exeDir = ApplicationPaths::GetExecutableDirectory();
-    auto nativeLibPath = exeDir / kNativeAotScriptsLibraryName;
-
-    if (!std::filesystem::exists(nativeLibPath))
+    const std::filesystem::path nativeLibPath = NativeAotScriptsLibraryPath();
+    std::error_code ec;
+    if (nativeLibPath.empty() || !std::filesystem::exists(nativeLibPath, ec))
         return false;
 
     Logger::Log::Info("[ManagedSystemBridge] Found NativeAOT library at '{}'", nativeLibPath.string());

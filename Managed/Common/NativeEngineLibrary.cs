@@ -54,10 +54,12 @@ namespace GameEngine.Interop
                 }
             }
 
-            // OS loader search paths (covers hosts that pre-load the shim or set library paths).
-            if (NativeLibrary.TryLoad(kLogicalName, out nint handle))
+            // OS loader search paths (covers hosts that pre-load the shim or set library paths, and Android, where
+            // the shim is one of the app's own libraries). The file name, not the logical one: a name given to
+            // NativeLibrary.TryLoad goes to the loader as it is, without the lib prefix or the .so suffix.
+            if (NativeLibrary.TryLoad(FileName, out nint handle))
             {
-                loadedFrom = kLogicalName;
+                loadedFrom = FileName;
                 return handle;
             }
 

@@ -23,6 +23,7 @@ namespace GameEngine.Scripting.Runtime
         {
             try
             {
+                NativeAotConsoleLog.Install();
                 GameSystemRunner.Initialize(worldHandle);
                 return 0;
             }

@@ -28,6 +28,7 @@ public final class PlayerActivity extends SDLActivity {
     // UI is responsive and before native code opens any packaged content.
     @Override
     protected void main() {
+        applyAppDirectories();
         applyDebugEnvironment();
         try {
             prepareContent();
@@ -35,6 +36,13 @@ public final class PlayerActivity extends SDLActivity {
             throw new IllegalStateException("Cannot extract packaged game content", error);
         }
         super.main();
+    }
+
+    // An app process has no HOME and no writable /tmp. Native code and the C# runtime find the user's folders
+    // (XDG locations, Environment.GetFolderPath, Path.GetTempPath) from these, so they land in the app's own storage.
+    private void applyAppDirectories() {
+        nativeSetenv("HOME", getFilesDir().getAbsolutePath());
+        nativeSetenv("TMPDIR", getCacheDir().getAbsolutePath());
     }
 
     private void applyDebugEnvironment() {

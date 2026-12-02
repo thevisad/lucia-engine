@@ -203,6 +203,7 @@ set(ENGINE_SOURCES
 
     # Engine-owned managed and native scripting ECS bridges
     Source/Scripting/ManagedSystemBridge.cpp
+    Source/Scripting/NativeAotScriptsLibrary.cpp
     Source/Scripting/NativePostSimulationSystem.cpp
 
     # Element types defined outside C++: the native proxy and its orphan policy. The

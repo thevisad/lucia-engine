@@ -677,7 +677,11 @@ endif()
 
 # Find .NET hosting libraries (nethost) with architecture detection
 include(cmake/DotnetHostVersions.cmake)
-if(WIN32)
+if(GE_MOBILE)
+    # Android and iOS have no CoreCLR host: their C# is a NativeAOT library the Player loads
+    # (ManagedSystemBridge), so no host pack is looked up for the build machine's runtime.
+    message(STATUS "Mobile build: no CoreCLR hosting; C# scripts run as a NativeAOT library")
+elseif(WIN32)
     # Detect target architecture — prefer the generator platform (VS generators)
     # over CMAKE_SYSTEM_PROCESSOR which reports the host, not the target.
     if(CMAKE_GENERATOR_PLATFORM MATCHES "ARM64|arm64")
