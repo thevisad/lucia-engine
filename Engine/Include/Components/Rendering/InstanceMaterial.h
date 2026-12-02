@@ -17,6 +17,8 @@ struct InstanceMaterial
     static constexpr bool NotToggleable = true;
 
     MaterialRef Copy;
+    // The material the copy was made from.
+    MaterialRef Source;
 };
 
 } // namespace GameEngine::Components

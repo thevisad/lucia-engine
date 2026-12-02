@@ -1,6 +1,6 @@
 ---
 title: Assets from scripts
-description: Find an asset's id by its path, mount a folder of files the game gets while it runs, such as downloads, so they become assets that components can use, and put a model, a VRM avatar among them, into the world.
+description: Find an asset's id by its path, mount a folder of files the game gets while it runs, such as downloads, so they become assets that components can use, put a model, a VRM avatar among them, into the world, and set the values and materials of each instance.
 ---
 
 A component names an asset by its id: a `MeshRenderer`'s mesh, a `ParticleRenderer`'s texture, an `AudioEmitter`'s clip. A scene file names assets by path, and the engine resolves the paths when it loads the scene. The `Assets` script API does the same for a script, and it adds folders the game fills while it runs.
@@ -15,6 +15,7 @@ A component names an asset by its id: a `MeshRenderer`'s mesh, a `ParticleRender
 | `entity.Models.SetMaterialColor(material, color)` | Sets the base color of the instance's material `material`, and returns how many materials it set. |
 | `entity.Models.SetMaterialFloat(material, property, value)` | Sets a float property of the instance's material `material`, and returns how many materials it set. |
 | `entity.Models.SetMaterialVector(material, property, value)` | Sets a vector or color property of the instance's material `material`, and returns how many materials it set. |
+| `entity.Models.SetMaterialAsset(material, path)` | Draws the instance's meshes that have the material `material` with the `.material` file at `path`, and returns how many meshes it set once the file's shaders are built. |
 | `Models.AvatarInfo(model)` | What the VRM avatar `model` says about itself (meta, humanoid bones, expressions), as JSON text. |
 | `entity.Models.SetExpression(expression, weight)` | Sets an expression of a VRM avatar's instance, and returns how many morph targets and colors it binds. |
 | `Models.HumanoidClip(model, clip)` | Makes the clip of the VRM animation `clip` playable on the VRM avatar `model`, and returns the clip's id. |
@@ -150,6 +151,48 @@ Each call returns how many materials it set: 0 when the instance has no material
 finite, an empty name, a property the material does not have (the message lists the ones it has), a property of the
 other kind (a vector given to `SetMaterialFloat`, a `bool`, `int` or `enum` property) and an entity that does not exist
 are refused, and a refused call makes no copy.
+
+### Materials from a package
+
+A model's file gives each mesh a glTF material. `SetMaterialAsset` draws the meshes of an instance that have the material
+`material` with a `.material` file instead, such as one a character package ships with its own surface shader and
+textures. `path` is the file's path as `Assets.Find` takes it: relative to the project's asset root, or `alias:path` in a
+folder `Assets.Mount` mounted. The material's surface shader and each of its textures given by a path alone are read
+beside the `.material` ([the .material file](../rendering/surface-shader-authoring.mdx#7--the-material-file)), so the
+package keeps them together:
+
+```text title="A character package"
+pet-package/
+  materials/
+    skin.material        surfaceShader "skin_surface.glsl", textures { "patternMap": { "path": "textures/pattern.png" } }
+    skin_surface.glsl    // @property color tint, // @property float stripes, // @texture patternMap
+    textures/pattern.png
+```
+
+The first call loads the file and builds its shaders for the instance's meshes, which takes a moment the first time a
+shader is built. Until its shaders are built and its textures are bound, every call returns 0 and the meshes keep
+drawing what they draw, so no frame shows them without a material. Call it again on a later frame:
+
+```csharp title="Give the pet its package's skin, then color it"
+Assets.Mount("pet", packageFolder);
+
+public override void OnUpdate(float deltaTime)
+{
+    if (!m_SkinReady)
+    {
+        m_SkinReady = pet.Models.SetMaterialAsset("skin", "pet:materials/skin.material") > 0;
+        return;
+    }
+    pet.Models.SetMaterialVector("skin", "tint", m_Tint);
+}
+```
+
+It then returns how many of the instance's meshes have that material. Instances share the material file until a script
+sets a value on one of them, which gives that instance its own copy, as for a model's own materials; a mesh moved to the
+file drops the values the instance had set on the material it drew before, and setting the same file again keeps the
+instance's values. An empty name or path, a material name none of the instance's meshes has, a path that names no asset
+or an asset that is not a material, a material whose shader does not build (the message has its first error) and an
+entity that does not exist are refused.
 
 ### VRM avatars
 

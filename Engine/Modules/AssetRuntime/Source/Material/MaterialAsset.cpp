@@ -6,6 +6,7 @@
 #include "Rendering/Materials/Shader/ShaderVariantKey.h"
 #include "Rendering/Materials/UserKeyword.h"
 #include "Types/ParseNumber.h"
+#include "Types/PathUtils.h"
 #include "Types/StringUtils.h"
 
 #include "AssetCore/SharedFileRead.h"
@@ -303,6 +304,27 @@ static std::string CanonicalLightingModel(const std::string& authored)
 
 // A .material's JSON. A file that is not JSON, or a field of a type it cannot hold, is refused
 // with the reason in `outErrors`; the parse never throws (the web build has no exception catching).
+// A texture written by its path alone, with no id (a hand-written .material, such as one a package ships beside its
+// textures), names the file at that path beside the .material: it takes that file's id. A path that names no file there
+// leaves the texture unbound.
+static void ResolveTexturePathsBesideMaterial(AssetRegistry& registry, const std::filesystem::path& materialPath,
+                                              MaterialDocument& doc)
+{
+    for (auto& [slot, guid] : doc.textures)
+    {
+        const auto authored = doc.texturePaths.find(slot);
+        if (!guid.empty() || authored == doc.texturePaths.end() || authored->second.empty())
+            continue;
+        const std::filesystem::path relative = PathFromUtf8(authored->second);
+        const std::filesystem::path file = (materialPath.parent_path() / relative).lexically_normal();
+        std::error_code ec;
+        if (relative.is_absolute() || !std::filesystem::is_regular_file(file, ec))
+            continue;
+        if (const auto found = registry.RegisterAssetByPath(file); found.IsOk())
+            guid = found.Value().ToString();
+    }
+}
+
 static bool ParseJsonMaterial(std::string_view text, MaterialDocument& outDoc, std::vector<std::string>& outErrors)
 {
     nlohmann::json j;
@@ -661,7 +683,12 @@ bool MaterialAsset::ParseFromText(std::string_view text, const std::filesystem::
     }
     if (trimmed.front() != '{')
         return ParseUnityMaterial(std::string(text), sourcePathForRelativeErrors, m_Doc, m_Errors);
-    return ParseJsonMaterial(text, m_Doc, m_Errors);
+    if (!ParseJsonMaterial(text, m_Doc, m_Errors))
+        return false;
+    // The registry of the AssetManager that loads the material (null in raw test harnesses, where paths stay as written).
+    if (AssetManager* am = AssetManager::GetThreadCurrent())
+        ResolveTexturePathsBesideMaterial(am->GetRegistry(), sourcePathForRelativeErrors, m_Doc);
+    return true;
 }
 
 nlohmann::json SerializeMaterialDocument(const MaterialDocument& doc)

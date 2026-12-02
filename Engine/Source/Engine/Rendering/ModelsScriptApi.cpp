@@ -4,10 +4,13 @@
 #include "Animation/Vrm/HumanoidClipRetarget.h"
 #include "Animation/Vrm/VrmAvatar.h"
 #include "Animation/Vrm/VrmExpressionMix.h"
+#include "AssetCore/AssetsScriptApi.h"
 #include "AssetCore/GUID.h"
+#include "AssetCore/PathNormalization.h"
 #include "Assets/AnimationClip.h"
 #include "Assets/AssetManager.h"
 #include "Assets/AssetRegistry.h"
+#include "Assets/MaterialAsset.h"
 #include "Assets/ModelAsset.h"
 #include "Components/Animation/SkeletonRef.h"
 #include "Components/Hierarchy.h"
@@ -25,12 +28,14 @@
 #include "Engine/Rendering/MaterialSystem.h"
 #include "Engine/Rendering/ModelEntityFactory.h"
 #include "Engine/Rendering/RenderServices.h"
+#include "Engine/Rendering/ShaderCompileErrorLog.h"
 #include "Engine/Rendering/TextureService.h"
 #include "Logger/Logger.h"
 #include "Rendering/Materials/LegacyMaterialLanes.h"
 #include "Rendering/Materials/Shader/ShaderPropertyTable.h"
 #include "SceneDrawWarm.h"
 #include "Types/FlatMap.h"
+#include "Types/FlatSet.h"
 #include "Types/PathUtils.h"
 
 #include <algorithm>
@@ -333,8 +338,9 @@ struct InstanceMesh
     ECS::EntityHandle Entity;
     uint32 ModelMaterial = 0; // the index of the material in the model's file
     std::string ModelMaterialName;
-    GUID Drawn;   // MeshRenderer.materialAssetGuid
-    GUID OwnCopy; // the InstanceMaterial copy the mesh holds, null when it holds none
+    GUID Drawn;      // MeshRenderer.materialAssetGuid
+    GUID OwnCopy;    // the InstanceMaterial copy the mesh holds, null when it holds none
+    GUID CopySource; // the material that copy was made from
 };
 
 // The meshes at or under `root` whose model's file gives them a material.
@@ -361,19 +367,21 @@ std::vector<InstanceMesh> InstanceMeshes(ECS::World& world, ECS::EntityHandle ro
                 return;
             const auto* own = world.GetComponent<Components::InstanceMaterial>(entity);
             meshes.push_back({entity, index, model->GetMaterials()[index].Name, renderer.materialAssetGuid.ToGuid(),
-                              own ? own->Copy.ToGuid() : GUID{}});
+                              own ? own->Copy.ToGuid() : GUID{}, own ? own->Source.ToGuid() : GUID{}});
         });
     return meshes;
 }
 
-// Moves `mesh` to the material copy `copy`, which the caller has acquired for it, and releases the copy it held.
-void DrawWithCopy(ECS::World& world, const InstanceMesh& mesh, const GUID& copy)
+// Moves `mesh` to the material copy `copy` of `source`, which the caller has acquired for it, and releases the copy it
+// held.
+void DrawWithCopy(ECS::World& world, const InstanceMesh& mesh, const GUID& copy, const GUID& source)
 {
     world.GetComponentForWrite<Components::MeshRenderer>(mesh.Entity)->materialAssetGuid.Set(copy);
     if (!mesh.OwnCopy.IsNull())
         world.RemoveComponentImmediate<Components::InstanceMaterial>(mesh.Entity);
     Components::InstanceMaterial own{};
     own.Copy.Set(copy);
+    own.Source.Set(source);
     world.AddComponentImmediate(mesh.Entity, own);
 }
 
@@ -398,7 +406,7 @@ std::vector<Engine::Renderer::Material*> OwnMaterials(ECS::World& world, Engine:
             if (materials.AcquireMaterialCopy(drawn, copy) == nullptr)
                 continue;
             copies.InsertOrAssign(drawn, copy);
-            DrawWithCopy(world, mesh, copy);
+            DrawWithCopy(world, mesh, copy, drawn);
             drawn = copy;
         }
         Engine::Renderer::Material* material = registry.Find(drawn);
@@ -520,6 +528,170 @@ std::int32_t SetMaterialVector(ECS::World& world, ECS::EntityHandle root, std::s
 {
     const float xyzw[4] = {value.x, value.y, value.z, value.w};
     return SetInstanceProperty(world, root, material, property, xyzw);
+}
+
+namespace
+{
+
+// A material file whose draws on an instance's meshes are warming, from the call that registered it.
+struct WarmingMaterial
+{
+    FlatSet<uint64> Watched; // the meshes whose draws with the material are watched
+    std::chrono::steady_clock::time_point Since;
+    uint32_t Calls = 0;
+};
+
+// Main thread only, as SetMaterialAsset is.
+std::unordered_map<GUID, WarmingMaterial>& WarmingMaterials()
+{
+    static std::unordered_map<GUID, WarmingMaterial> materials;
+    return materials;
+}
+
+// The material file `path` names, as Assets.Find reads a path, once it has loaded; null while it loads (the first call
+// starts the load). A path that names no asset, an asset that is not a material and one that could not be loaded are
+// refused.
+SharedPtr<const MaterialAsset> LoadedMaterial(std::string_view path)
+{
+    const std::string id = AssetCore::Script::Find(path);
+    if (id.empty())
+        throw std::invalid_argument(std::format("no asset is at '{}': give a path in the project's assets, or \"alias:path\" "
+                                                "in a folder Assets.Mount mounted",
+                                                path));
+    const GUID guid{id};
+    AssetManager& assets = EngineCore::GetInstance().GetAssetManager();
+    SharedPtr<Asset> asset = assets.GetAsset(guid);
+    if (!asset)
+    {
+        AssetFuture load = assets.LoadAssetAsync(guid);
+        if (!load.Valid() || load.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready)
+            return nullptr;
+        asset = load.get();
+        if (!asset)
+            throw std::runtime_error(std::format("the material '{}' could not be loaded; the log has why", path));
+    }
+    if (asset->GetType() != AssetType::Material)
+        throw std::invalid_argument(std::format("'{}' is not a material: give a .material file", path));
+    if (!asset->IsLoaded())
+        return nullptr;
+    return std::static_pointer_cast<const MaterialAsset>(asset);
+}
+
+// The first line a failed build of `material` (registered from a material file) logged, empty when none is recorded.
+std::string ShaderBuildError(Engine::Renderer::MaterialSystem& materials, const Engine::Renderer::Material& material)
+{
+    const std::string path = AssetPaths::NormalizeForRegistryKey(material.GetMaterialAssetPath());
+    for (const Engine::Renderer::ShaderCompileErrorLog::Entry& entry : materials.ShaderErrors().Snapshot())
+    {
+        if (entry.MaterialName == material.GetName() && !entry.Errors.empty() &&
+            AssetPaths::NormalizeForRegistryKey(entry.MaterialAssetPath) == path)
+            return entry.Errors.front();
+    }
+    return {};
+}
+
+// Whether the meshes of `meshes` can draw with the material file `guid` from the next frame on: its shaders are built
+// for them and its textures are bound. The first call registers the material and watches its draws with the scene warm
+// (SceneDrawWarm), which builds them over the next frames; the calls after it ask whether they are done. A material
+// whose shader did not build is refused.
+bool MaterialDrawsWarm(Engine::Renderer::RenderServices& renderServices, ECS::World& world, const GUID& guid,
+                       const MaterialAsset& asset, std::string_view path, std::span<const InstanceMesh> meshes)
+{
+    Engine::Renderer::MaterialSystem& materials = renderServices.Materials();
+    auto [found, first] = WarmingMaterials().try_emplace(guid);
+    WarmingMaterial& warming = found->second;
+    if (first)
+        warming.Since = std::chrono::steady_clock::now();
+    ++warming.Calls;
+    const double ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - warming.Since).count();
+
+    const Engine::Renderer::Material* registered = materials.Registry().Find(guid);
+    if (registered == nullptr)
+        registered = renderServices.RegisterAndPrewarmMaterial(guid, asset.GetDocument());
+    if (registered == nullptr)
+    {
+        WarmingMaterials().erase(found);
+        throw std::runtime_error(std::format("the material '{}' could not be registered; the log has why", path));
+    }
+    if (!registered->GetGraphicsPipelineId().IsValid() && !materials.IsBaseCompileInFlight(guid))
+    {
+        if (const std::string error = ShaderBuildError(materials, *registered); !error.empty() || ms >= kWarmLimitMs)
+        {
+            WarmingMaterials().erase(found);
+            throw std::runtime_error(std::format("the shader of the material '{}' did not build: {}", path,
+                                                 error.empty() ? "the log has why" : error));
+        }
+        // Registered before the engine could build shaders: registering it again builds it.
+        renderServices.RegisterAndPrewarmMaterial(guid, asset.GetDocument());
+        return false;
+    }
+
+    Engine::Renderer::SceneDrawWarm& warm = materials.SceneWarm();
+    // A host whose views declare no world pass (none has rendered yet after a few calls, or its render graph has none)
+    // has no draws to warm.
+    const bool nothingToWarm =
+        warming.Calls > kCallsBeforeNoWorldPass && !Engine::Renderer::SceneDrawWarm::HasWorldView(renderServices);
+    bool warmDraws = true;
+    for (const InstanceMesh& mesh : meshes)
+    {
+        const Rendering::MeshGPUHandle handle(world.GetComponent<Components::MeshRenderer>(mesh.Entity)->meshGpuHandleId);
+        if (warming.Watched.Insert(static_cast<uint64>(handle)))
+            warm.Watch(handle, guid);
+        warmDraws = warmDraws && warm.IsWarm(handle, guid, renderServices);
+    }
+    const bool ready = registered->GetGraphicsPipelineId().IsValid() &&
+                       renderServices.Textures().IsMaterialTextureBindingComplete(guid) && (nothingToWarm || warmDraws);
+    if (!ready && (ms < kWarmLimitMs || !registered->GetGraphicsPipelineId().IsValid()))
+        return false;
+    if (!ready)
+        Logger::Log::Warning("Models.SetMaterialAsset: the draws of '{}' are not all warm after {:.0f} ms; the meshes take it "
+                             "anyway, and a draw whose pipeline still builds is drawn once it is ready",
+                             path, ms);
+    else
+        Logger::Log::Info("Models.SetMaterialAsset: '{}' draws on {} mesh(es), warm {:.0f} ms after the first call", path,
+                          meshes.size(), ms);
+    WarmingMaterials().erase(found);
+    return true;
+}
+
+} // namespace
+
+std::int32_t SetMaterialAsset(ECS::World& world, ECS::EntityHandle root, std::string_view material, std::string_view path)
+{
+    if (!root.IsValid() || !world.IsValid(root))
+        throw std::invalid_argument("the entity does not exist");
+    if (material.empty())
+        throw std::invalid_argument("the material name is empty");
+    if (path.empty())
+        throw std::invalid_argument("the path is empty");
+    Engine::Renderer::RenderServices* renderServices = EngineCore::GetInstance().GetRenderServices();
+    if (renderServices == nullptr)
+        return 0;
+
+    std::vector<InstanceMesh> meshes = InstanceMeshes(world, root);
+    std::erase_if(meshes, [&](const InstanceMesh& mesh) { return mesh.ModelMaterialName != material; });
+    if (meshes.empty())
+        throw std::invalid_argument(std::format("no mesh of the instance is drawn with a material named '{}' in its model's "
+                                                "file",
+                                                material));
+    const SharedPtr<const MaterialAsset> loaded = LoadedMaterial(path);
+    if (!loaded)
+        return 0;
+    const GUID guid = loaded->GetGUID();
+    // A mesh already on the material, or on the instance's copy of it, keeps what it draws.
+    std::vector<InstanceMesh> moving;
+    std::ranges::copy_if(meshes, std::back_inserter(moving), [&](const InstanceMesh& mesh)
+                         { return mesh.Drawn != guid && (mesh.Drawn != mesh.OwnCopy || mesh.CopySource != guid); });
+    if (!moving.empty() && !MaterialDrawsWarm(*renderServices, world, guid, *loaded, path, moving))
+        return 0;
+    for (const InstanceMesh& mesh : moving)
+    {
+        world.GetComponentForWrite<Components::MeshRenderer>(mesh.Entity)->materialAssetGuid.Set(guid);
+        if (!mesh.OwnCopy.IsNull())
+            world.RemoveComponentImmediate<Components::InstanceMaterial>(mesh.Entity);
+    }
+    return static_cast<std::int32_t>(meshes.size());
 }
 
 namespace

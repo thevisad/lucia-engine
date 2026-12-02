@@ -6,9 +6,11 @@
 // target on every mesh under an instance's root, and only there. TurnBone turns a named bone of the instance it was asked
 // for, over its clip, until it is let go. SetMaterialColor, SetMaterialFloat and SetMaterialVector write a material
 // property by name on the instance's own copy of the material, which the instance's meshes share and which goes with
-// them, while other instances keep the model's material; a property the material does not have is refused. A VRM
+// them, while other instances keep the model's material; a property the material does not have is refused.
+// SetMaterialAsset draws a model's material with a package's .material, its surface and texture read beside it. A VRM
 // avatar tells its meta, humanoid bones and expressions (AvatarInfo), an instance of it swings its spring bones and sets
 // its expressions (SetExpression), and a VRM animation's clip becomes a clip of the avatar's bones (HumanoidClip).
+#include "AssetCore/AssetsScriptApi.h"
 #include "AssetCore/GUID.h"
 #include "Assets/AnimationClip.h"
 #include "Assets/AssetManager.h"
@@ -34,10 +36,12 @@
 #include "Engine/Rendering/MaterialRegistry.h"
 #include "Engine/Rendering/MaterialSystem.h"
 #include "Engine/Rendering/RenderServices.h"
+#include "Engine/Rendering/TextureService.h"
 #include "Mathematics/Vector4.h"
 #include "Rendering/Common/Utils.h"
 #include "GltfTestFiles.h"
 #include "ScopedPlatformCacheRoot.h"
+#include "StagedTestPaths.h"
 #include "Scripting/ScriptingABI.h"
 #include "Scripting/ScriptsConfig.h"
 #include "scripting/Models.script.gen.h"
@@ -144,6 +148,16 @@ Call ScriptSetMaterialVector(uint32_t root, std::string_view material, std::stri
     int32_t set = 0;
     call.Result = Table().SetMaterialVector(root, material.data(), static_cast<int32_t>(material.size()), property.data(),
                                             static_cast<int32_t>(property.size()), &value, &set);
+    call.Entity = static_cast<uint32_t>(set);
+    return call;
+}
+
+Call ScriptSetMaterialAsset(uint32_t root, std::string_view material, std::string_view path)
+{
+    Call call;
+    int32_t set = 0;
+    call.Result = Table().SetMaterialAsset(root, material.data(), static_cast<int32_t>(material.size()), path.data(),
+                                           static_cast<int32_t>(path.size()), &set);
     call.Entity = static_cast<uint32_t>(set);
     return call;
 }
@@ -671,6 +685,116 @@ TEST_F(ModelsWithRenderer, AMaterialPropertyIsSetByNameOnTheInstanceAndOneItDoes
     EXPECT_EQ(MaterialsUnder(*first), own) << "every write goes to the instance's one copy";
     EXPECT_EQ(BaseColor(*own[0]), (std::array<float, 4>{0.25f, 0.5f, 0.75f, 1.0f}));
     EXPECT_EQ(registry.GetMaterialCount(), before + 1);
+}
+
+namespace
+{
+// A package's surface shader: two declared properties and a texture of its own.
+constexpr std::string_view kPackageSurface = R"(// @property color tint "Tint" default=1,1,1
+// @property float stripes "Stripes" default=4 range=0,32
+// @texture patternMap srgb
+SurfaceOutput EvaluateSurface(SurfaceInput sIn)
+{
+    SurfaceOutput o = DefaultSurfaceOutput();
+    float band = step(0.5, fract(sIn.uv0.y * Props.stripes));
+    o.baseColor = Props.tint * mix(0.4, 1.0, band) * texture(GE_USER_TEXTURE(patternMap), sIn.uv0).rgb;
+    o.normalWS = normalize(sIn.normalWS);
+    return o;
+}
+)";
+
+// Its .material: the surface and the texture beside it, the texture by its path alone.
+constexpr std::string_view kPackageMaterial = R"({
+  "schemaVersion": 3,
+  "materialName": "Skin",
+  "lightingModel": "StandardPBR",
+  "surfaceShader": "skin_surface.glsl",
+  "alphaMode": "Opaque",
+  "properties": {"stripes": 6},
+  "textures": {"patternMap": {"path": "textures/pattern.png"}}
+})";
+
+// Calls SetMaterialAsset each frame, as a script polls, until it answers meshes; the last call at the frame cap.
+Call MaterialAssetWhenReady(Application& application, uint32_t root, std::string_view material, std::string_view path)
+{
+    Call call;
+    for (int frame = 0; frame < kFrameCap; ++frame)
+    {
+        call = ScriptSetMaterialAsset(root, material, path);
+        if (call.Result != GE_Result_Ok || call.Entity != 0)
+            return call;
+        application.Tick();
+    }
+    return call;
+}
+} // namespace
+
+TEST_F(ModelsWithRenderer, AModelsMaterialIsDrawnWithAPackagesMaterialFileWhoseValuesAreTheInstancesOwn)
+{
+    const fs::path package = m_Root / "package";
+    WriteFile(package / "materials/skin_surface.glsl", kPackageSurface);
+    WriteFile(package / "materials/skin.material", kPackageMaterial);
+    fs::create_directories(package / "materials/textures");
+    fs::copy_file(fs::path(GE_SOURCE_DIR) / "Engine/Assets/Textures/GroundGrid.png", package / "materials/textures/pattern.png");
+    ASSERT_TRUE(AssetCore::Script::Mount("pkg", package.string()));
+    // The adapters a surface composes with, which test executables do not stage beside themselves as a Player does.
+    Rendering::MaterialBuildContext context{};
+    context.AdapterShaderDir = TestPaths::StagedRenderingShadersDir();
+    context.IncludeDirs = {context.AdapterShaderDir};
+    context.CacheRoot = m_Root / "shader-cache";
+    EngineCore::GetInstance().GetRenderServices()->Materials().SetMaterialBuildContext(context);
+    const std::string lantern = Id("Models/Lantern.glb");
+    const std::optional<uint32_t> first = InstantiateWhenLoaded(lantern);
+    const std::optional<uint32_t> second = InstantiateWhenLoaded(lantern);
+    ASSERT_TRUE(first.has_value() && second.has_value());
+    const std::vector<const Engine::Renderer::Material*> model = MaterialsUnder(*first);
+
+    EXPECT_NE(ScriptSetMaterialAsset(*first, "no such material", "pkg:materials/skin.material").Result, GE_Result_Ok);
+    EXPECT_NE(LastScriptError().find("no mesh of the instance"), std::string::npos) << LastScriptError();
+    EXPECT_NE(ScriptSetMaterialAsset(*first, "LanternPost_Mat", "pkg:materials/none.material").Result, GE_Result_Ok);
+    EXPECT_NE(LastScriptError().find("no asset is at"), std::string::npos) << LastScriptError();
+    EXPECT_NE(ScriptSetMaterialAsset(*first, "LanternPost_Mat", "").Result, GE_Result_Ok);
+    EXPECT_EQ(MaterialsUnder(*first), model);
+
+    const Call mapped = MaterialAssetWhenReady(*m_Application, *first, "LanternPost_Mat", "pkg:materials/skin.material");
+    ASSERT_EQ(mapped.Result, GE_Result_Ok) << LastScriptError();
+    EXPECT_EQ(mapped.Entity, 3u) << "the lantern's three meshes";
+    const std::vector<const Engine::Renderer::Material*> skin = MaterialsUnder(*first);
+    ASSERT_EQ(skin.size(), 1u);
+    ASSERT_NE(skin[0], nullptr);
+    EXPECT_EQ(skin[0]->GetGuid().ToString(), AssetCore::Script::Find("pkg:materials/skin.material"));
+    EXPECT_TRUE(skin[0]->GetGraphicsPipelineId().IsValid()) << "the package's surface shader built";
+    EXPECT_FLOAT_EQ(skin[0]->GetFloat(HashStringId("stripes")), 6.0f) << "the .material's value";
+    GUID pattern;
+    ASSERT_TRUE(EngineCore::GetInstance().GetRenderServices()->Textures().MaterialTextureRefForTesting(
+        skin[0]->GetGuid(), HashStringId("patternMap"), pattern))
+        << "the texture given by its path is bound";
+    EXPECT_EQ(pattern.ToString(), AssetCore::Script::Find("pkg:materials/textures/pattern.png"))
+        << "the path is read beside the .material";
+    EXPECT_EQ(MaterialsUnder(*second), model) << "the other instance keeps the model's material";
+
+    ASSERT_EQ(MaterialAssetWhenReady(*m_Application, *second, "LanternPost_Mat", "pkg:materials/skin.material").Entity, 3u);
+    EXPECT_EQ(MaterialsUnder(*second), skin) << "instances that set no value share the material file";
+
+    const Call stripes = ScriptSetMaterialFloat(*first, "LanternPost_Mat", "stripes", 12.0f);
+    ASSERT_EQ(stripes.Result, GE_Result_Ok) << LastScriptError();
+    EXPECT_EQ(stripes.Entity, 1u);
+    ASSERT_EQ(ScriptSetMaterialVector(*first, "LanternPost_Mat", "tint", {1.0f, 0.25f, 0.0f, 1.0f}).Result, GE_Result_Ok)
+        << LastScriptError();
+    const std::vector<const Engine::Renderer::Material*> own = MaterialsUnder(*first);
+    ASSERT_EQ(own.size(), 1u);
+    EXPECT_NE(own[0], skin[0]);
+    EXPECT_FLOAT_EQ(own[0]->GetFloat(HashStringId("stripes")), 12.0f);
+    float tint[3] = {};
+    ASSERT_TRUE(own[0]->GetVector(HashStringId("tint"), tint, 3));
+    EXPECT_FLOAT_EQ(tint[1], 0.25f);
+    EXPECT_FLOAT_EQ(skin[0]->GetFloat(HashStringId("stripes")), 6.0f) << "the package's material is not written";
+    EXPECT_EQ(MaterialsUnder(*second), skin);
+    EXPECT_NE(ScriptSetMaterialFloat(*first, "LanternPost_Mat", "roughness", 0.5f).Result, GE_Result_Ok);
+    EXPECT_NE(LastScriptError().find("its surface declares tint, stripes"), std::string::npos) << LastScriptError();
+
+    EXPECT_EQ(ScriptSetMaterialAsset(*first, "LanternPost_Mat", "pkg:materials/skin.material").Entity, 3u);
+    EXPECT_EQ(MaterialsUnder(*first), own) << "the same material file again keeps the instance's values";
 }
 
 TEST_F(ModelsWithRenderer, AMaterialOfTheInstancesModelTakesTheColorItIsGiven)

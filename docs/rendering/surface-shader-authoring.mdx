@@ -188,7 +188,7 @@ Nothing yet cross-checks that a material keyword is consumed by the surface (or 
 }
 ```
 
-The editor writes GUID references alongside paths when you assign assets through the inspector. Hand-authored paths self-heal into GUIDs. `alphaMode` owns blending: the shader just writes `o.opacity` (`Mask` discards below the adapter's `alphaCutoff` property; declare it in your surface to expose the slider; `Blend` composites it). A key no declaration owns is stored but never reaches the shader. The inspector lists it with the nearest declared name.
+The editor writes GUID references alongside paths when you assign assets through the inspector. A texture given by its `path` alone, with no `guid`, names the file at that path beside the `.material` (`Textures/crystal_albedo.png` above is in a `Textures` folder next to it), so a hand-written material and the textures beside it can move or ship together, as a package mounted with `Assets.Mount` does. A path that names no file there leaves the slot on its default. `alphaMode` owns blending: the shader just writes `o.opacity` (`Mask` discards below the adapter's `alphaCutoff` property; declare it in your surface to expose the slider; `Blend` composites it). A key no declaration owns is stored but never reaches the shader. The inspector lists it with the nearest declared name.
 
 ## 8 · The iteration loop
 

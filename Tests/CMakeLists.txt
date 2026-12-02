@@ -221,6 +221,7 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/Engine/Assets)
       FbxAxisConversionTests
       GltfImportTests
       EditorSkinnedSpawnTests
+      ModelsScriptApiTests
       ShaderVariantKeyTests)
     if(TARGET ${_ge_fixture_test})
       add_dependencies(${_ge_fixture_test} StageTestAssets)

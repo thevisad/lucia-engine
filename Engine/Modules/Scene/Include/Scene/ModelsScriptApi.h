@@ -75,6 +75,20 @@ std::int32_t SetMaterialFloat(ECS::World& world, ECS::EntityHandle root, std::st
 std::int32_t SetMaterialVector(ECS::World& world, ECS::EntityHandle root, std::string_view material, std::string_view property,
                                Mathematics::Vector4 value);
 
+/// Draws the meshes of the instance under `root` that the model's file gives the material named `material` with the
+/// material file at `path` instead: a .material, relative to the project's asset root or as "alias:path" in a folder
+/// Assets.Mount mounted, as Assets.Find takes it. The material's surface shader, and each of its textures given by a path
+/// alone, are read beside the .material, so a package ships them together. The first call starts loading the material
+/// and building its shaders for the meshes, and every call returns 0 until they are built and its textures are bound,
+/// while the meshes keep drawing with what they draw: call it again on a later frame. Then returns how many meshes of
+/// the instance the model gives that material, all drawn with the material file. Values a script then sets with
+/// SetMaterialFloat and the like are the instance's own; a mesh moved to the material file drops the values the instance
+/// had set on its material before. An empty name or path, a name no mesh of the instance has, a path that names no
+/// asset or an asset that is not a material, a material whose shader does not build, and an entity that does not exist
+/// are refused.
+// @ge-script @ge-context
+std::int32_t SetMaterialAsset(ECS::World& world, ECS::EntityHandle root, std::string_view material, std::string_view path);
+
 /// What the VRM avatar `model` (a .vrm asset's id, as Assets.Find gives it) says about itself, as JSON text:
 /// {"specVersion": "1.0" or "0.x", "front": "+Z" or "-Z" (the way the model faces: VRM 0.x avatars face -Z),
 /// "meta": {"name", "version", "authors": [...], "copyrightInformation", "contactInformation", "references": [...],
