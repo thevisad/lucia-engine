@@ -124,7 +124,7 @@ namespace GameEngine.Scripting
         }
 
         /// <summary>
-        /// Queues audio (16 kHz mono, 16-bit; copied) to be written down, and returns the transcript's id (0 for a recognizer that is not open). `language` is a code such as "en", or "auto". `prompt` is text the recognizer leans on, such as names it may hear, or empty.
+        /// Queues audio (16 kHz mono, 16-bit; copied) to be written down, and returns the transcript's id (0 for a recognizer that is not open). `language` is a code such as "en" or "ja"; "auto" to find which language is spoken; or codes apart by commas, such as "en,ja,zh", to find which of them it is (the first when it hears another). A model of English alone writes English whatever the code. `prompt` is text the recognizer leans on, such as names it may hear, or empty.
         /// </summary>
         /// <remarks>Any thread may call it.</remarks>
         public static ulong Recognize(ulong recognizer, ReadOnlySpan<short> samples, string language, string prompt)
@@ -181,7 +181,7 @@ namespace GameEngine.Scripting
         }
 
         /// <summary>
-        /// What the recognizer runs on, as JSON: {"device"}.
+        /// The recognizer, as JSON: {"device", "multilingual"}; the device says what it runs on, and a model that is not multilingual writes English alone.
         /// </summary>
         /// <remarks>Any thread may call it.</remarks>
         public static string RecognizerInfo(ulong recognizer)
@@ -248,7 +248,7 @@ namespace GameEngine.Scripting
         }
 
         /// <summary>
-        /// How sure the recognizer is, as JSON: {"no_speech" (0 to 1, how likely that nobody spoke), "confidence" (0 to 1, the mean of its words'), "milliseconds"}.
+        /// How sure the recognizer is, as JSON: {"no_speech" (0 to 1, how likely that nobody spoke), "confidence" (0 to 1, the mean of its words'), "language" (the code of the language it wrote), "milliseconds"}.
         /// </summary>
         /// <remarks>Any thread may call it.</remarks>
         public static string TranscriptInfo(ulong transcript)

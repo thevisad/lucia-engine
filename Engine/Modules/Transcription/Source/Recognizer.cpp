@@ -79,6 +79,20 @@ std::string Trimmed(std::string text)
     const std::size_t to = text.find_last_not_of(" \t\r\n");
     return from == std::string::npos ? std::string() : text.substr(from, to - from + 1);
 }
+
+// The codes of a language asked for: one, "auto" for any, or several apart by commas to choose among.
+std::vector<std::string> Languages(std::string_view asked)
+{
+    std::vector<std::string> codes;
+    for (std::size_t at = 0; at <= asked.size();)
+    {
+        const std::size_t end = std::min(asked.find(',', at), asked.size());
+        if (std::string code = Trimmed(std::string(asked.substr(at, end - at))); !code.empty())
+            codes.push_back(std::move(code));
+        at = end + 1;
+    }
+    return codes;
+}
 } // namespace
 
 struct Recognizer::Implementation
@@ -206,7 +220,7 @@ struct Recognizer::Implementation
         {
             std::lock_guard guard(lock);
             state = Script::RecognizerState::Ready;
-            info = nlohmann::json({{"device", onGpu ? "GPU" : "processor"}}).dump();
+            info = nlohmann::json({{"device", onGpu ? "GPU" : "processor"}, {"multilingual", whisper_is_multilingual(context) != 0}}).dump();
         }
         for (;;)
         {
@@ -268,7 +282,13 @@ struct Recognizer::Implementation
         parameters.print_special = false;
         parameters.suppress_blank = true;
         parameters.suppress_nst = true;
-        parameters.language = work.language.empty() ? "en" : work.language.c_str();
+        // A model of English alone writes English. Of several languages, whisper finds which; one it was not to choose is
+        // written again in the first.
+        const bool multilingual = whisper_is_multilingual(context) != 0;
+        std::vector<std::string> languages = multilingual ? Languages(work.language) : std::vector<std::string>();
+        if (languages.empty())
+            languages.emplace_back("en");
+        parameters.language = languages.size() > 1 ? "auto" : languages.front().c_str();
         parameters.initial_prompt = work.prompt.empty() ? nullptr : work.prompt.c_str();
         if (!onGpu)
             parameters.audio_ctx =
@@ -288,6 +308,13 @@ struct Recognizer::Implementation
         }
         if (whisper_full(context, parameters, samples->data(), static_cast<int>(samples->size())) != 0)
             return false;
+        const auto heard = [&] { return std::string(multilingual ? whisper_lang_str(whisper_full_lang_id(context)) : "en"); };
+        if (languages.size() > 1 && std::find(languages.begin(), languages.end(), heard()) == languages.end())
+        {
+            parameters.language = languages.front().c_str();
+            if (whisper_full(context, parameters, samples->data(), static_cast<int>(samples->size())) != 0)
+                return false;
+        }
         text.clear();
         double sure = 0.0, silence = 0.0;
         int words = 0;
@@ -307,6 +334,7 @@ struct Recognizer::Implementation
         text = Trimmed(std::move(text));
         details = nlohmann::json({{"no_speech", silence},
                                   {"confidence", words > 0 ? sure / words : 0.0},
+                                  {"language", heard()},
                                   {"milliseconds", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count()}})
                       .dump();
         return true;

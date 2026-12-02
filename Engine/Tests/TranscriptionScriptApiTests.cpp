@@ -1,10 +1,13 @@
 // The Transcription script API through its generated table, the calls a C# script makes
 // (Managed/Scripting.Bindings/Generated/Transcription.g.cs), on a headless engine: a file that is not there is refused and
 // one that is no model says why, unknown ids answer Failed, and, with a real model and a voice that speaks to it, what is
-// said is written down, silence is known for what it is, a short piece is read too, and a transcript can be cancelled.
+// said is written down, silence is known for what it is, a short piece is read too, and a transcript can be cancelled. A
+// multilingual model writes Japanese and Mandarin in their own language and finds which of the languages asked is
+// spoken; a model of English alone writes English whatever it is asked.
 //
 // The tests that recognize read a whisper.cpp model from LUCIA_TEST_WHISPER and a Kokoro voice's voice_part.json from
-// LUCIA_TEST_VOICE, and are skipped without them. They run on the processor unless LUCIA_TEST_WHISPER_GPU is set.
+// LUCIA_TEST_VOICE, and are skipped without them; those of Japanese and Mandarin also want a multilingual model and a voice
+// that speaks both. They run on the processor unless LUCIA_TEST_WHISPER_GPU is set.
 #include "AssetCore/GUID.h"
 #include "Core/Engine.h"
 #include "Scripting/ScriptingABI.h"
@@ -25,6 +28,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -79,11 +83,11 @@ RecognizerState State(uint64_t recognizer)
     return state;
 }
 
-uint64_t Ask(uint64_t recognizer, const std::vector<std::int16_t>& samples, std::string_view prompt = {})
+uint64_t Ask(uint64_t recognizer, const std::vector<std::int16_t>& samples, std::string_view prompt = {}, std::string_view language = "en")
 {
     uint64_t id = 99;
-    EXPECT_EQ(Table().Recognize(recognizer, samples.data(), static_cast<int32_t>(samples.size()), "en", 2, prompt.data(),
-                                static_cast<int32_t>(prompt.size()), &id),
+    EXPECT_EQ(Table().Recognize(recognizer, samples.data(), static_cast<int32_t>(samples.size()), language.data(),
+                                static_cast<int32_t>(language.size()), prompt.data(), static_cast<int32_t>(prompt.size()), &id),
               GE_Result_Ok);
     return id;
 }
@@ -220,11 +224,33 @@ class ARecognizerHears : public TranscriptionScriptApiTest
 
     std::string Written(const std::vector<std::int16_t>& samples, std::string_view prompt = {})
     {
-        const uint64_t transcript = Ask(m_Recognizer, samples, prompt);
+        return Plain(WrittenIn(samples, "en", prompt).first);
+    }
+
+    // The text, as it is written, and the language it is written in.
+    std::pair<std::string, std::string> WrittenIn(const std::vector<std::int16_t>& samples, std::string_view language, std::string_view prompt = {})
+    {
+        const uint64_t transcript = Ask(m_Recognizer, samples, prompt, language);
         EXPECT_TRUE(WaitUntil([&] { return Final(Made(transcript)); }));
         EXPECT_EQ(Made(transcript), TranscriptState::Done) << Text(Table().TranscriptError, transcript);
-        std::cout << "    " << Text(Table().TranscriptText, transcript) << "  " << Text(Table().TranscriptInfo, transcript) << "\n";
-        return Plain(Text(Table().TranscriptText, transcript));
+        const std::string details = Text(Table().TranscriptInfo, transcript);
+        std::cout << "    " << Text(Table().TranscriptText, transcript) << "  " << details << "\n";
+        const std::size_t at = details.find("\"language\":\"");
+        const std::string written = at == std::string::npos ? std::string() : details.substr(at + 12, details.find('"', at + 12) - at - 12);
+        return {Text(Table().TranscriptText, transcript), written};
+    }
+
+    bool Multilingual() const
+    {
+        return Text(Table().RecognizerInfo, m_Recognizer).find("\"multilingual\":true") != std::string::npos;
+    }
+
+    // Whether the voice speaks the language, now set.
+    bool Speaks(std::string_view language)
+    {
+        std::uint8_t set = 0;
+        SpeechTable().SetVoiceLanguage(m_Voice, language.data(), static_cast<int32_t>(language.size()), &set);
+        return set == 1;
     }
 
     uint64_t m_Recognizer = 0;
@@ -264,6 +290,46 @@ TEST_F(ARecognizerHears, WhatIsSaidIsWrittenDown)
     EXPECT_EQ(Written(Said("Please remind me to call my sister.")), "please remind me to call my sister");
     EXPECT_EQ(Written(Said("Hello!")), "hello") << "a piece shorter than a second";
     EXPECT_NE(Written(Said("Tomomaru, can you dance for me?"), "Tomomaru").find("can you dance for me"), std::string::npos);
+}
+
+TEST_F(ARecognizerHears, AModelOfEnglishAloneWritesEnglishWhateverItIsAsked)
+{
+    if (Multilingual())
+        GTEST_SKIP() << "the model of LUCIA_TEST_WHISPER is multilingual";
+    const std::vector<std::int16_t> samples = Said("What is the weather like tomorrow morning?");
+    for (const std::string_view language : {"ja", "auto", "en,ja,zh"})
+    {
+        const auto [text, written] = WrittenIn(samples, language);
+        EXPECT_EQ(Plain(text), "what is the weather like tomorrow morning") << language;
+        EXPECT_EQ(written, "en") << language;
+    }
+}
+
+TEST_F(ARecognizerHears, JapaneseAndMandarinAreWrittenInTheirOwnLanguage)
+{
+    if (!Multilingual())
+        GTEST_SKIP() << "the model of LUCIA_TEST_WHISPER is for English alone";
+    const std::string english = WrittenIn(Said("What is the weather like tomorrow morning?"), "en,ja,zh").second;
+    EXPECT_EQ(english, "en");
+    if (!Speaks("ja") || !Speaks("zh"))
+        GTEST_SKIP() << "the voice of LUCIA_TEST_VOICE speaks no Japanese or Mandarin";
+
+    ASSERT_TRUE(Speaks("ja"));
+    const std::vector<std::int16_t> japanese = Said("今日はいい天気ですね。");
+    const auto [fixed, fixedLanguage] = WrittenIn(japanese, "ja");
+    EXPECT_NE(fixed.find("天気"), std::string::npos) << fixed;
+    EXPECT_EQ(fixedLanguage, "ja");
+    const auto [found, foundLanguage] = WrittenIn(japanese, "en,ja,zh");
+    EXPECT_NE(found.find("天気"), std::string::npos) << found;
+    EXPECT_EQ(foundLanguage, "ja");
+
+    ASSERT_TRUE(Speaks("zh"));
+    // Small models may write Traditional characters (天氣) for Mandarin: the words checked are the same in both.
+    const std::vector<std::int16_t> mandarin = Said("今天天气真好。");
+    const auto [chinese, chineseLanguage] = WrittenIn(mandarin, "en,ja,zh");
+    EXPECT_NE(chinese.find("今天"), std::string::npos) << chinese;
+    EXPECT_EQ(chineseLanguage, "zh");
+    EXPECT_EQ(WrittenIn(mandarin, "en,ja").second, "en") << "a language that was not asked for is written in the first";
 }
 
 TEST_F(ARecognizerHears, SilenceIsNotSpeech)
