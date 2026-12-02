@@ -13,6 +13,8 @@
 #include "GltfAccessorUnpack.h"
 #include "GltfAllocationBudget.h"
 #include "GltfAxisConversion.h"
+#include "GltfSkinUnion.h"
+#include "ModelAssetLoadVrm.h"
 #include "Logger/Logger.h"
 #include "ModelAxisConversion.h"
 #include "SparseMorphTarget.h"
@@ -483,11 +485,18 @@ void CgltfReleaseSharedFile(const cgltf_memory_options*, const cgltf_file_option
 // KHR_materials_emissive_strength: LoadGLTF multiplies the emission by it.
 // KHR_mesh_quantization: every accessor is read through cgltf's typed readers,
 // which convert each component type the extension allows. MSFT_lod: LoadGLTF
-// assembles the authored LOD chains.
-constexpr std::array<std::string_view, 3> kImplementedGltfExtensions = {
+// assembles the authored LOD chains. VRMC_vrm, VRMC_springBone,
+// VRMC_vrm_animation: ModelAssetLoadVrm reads the avatar, its spring bones
+// and an animation's humanoid; a VRM toon material (VRMC_materials_mtoon) is
+// drawn as a matte PBR material of its base color.
+constexpr std::array<std::string_view, 7> kImplementedGltfExtensions = {
     "KHR_materials_emissive_strength",
     "KHR_mesh_quantization",
     "MSFT_lod",
+    "VRMC_materials_mtoon",
+    "VRMC_springBone",
+    "VRMC_vrm",
+    "VRMC_vrm_animation",
 };
 
 std::string_view CgltfResultName(cgltf_result result)
@@ -1187,6 +1196,45 @@ std::string DataUriBufferPastItsPayload(const cgltf_data& document)
     return {};
 }
 
+// The skin of glTF mesh `meshIndex`: the skin of the first node that draws it, or -1.
+int32 SkinOfMesh(const cgltf_data& document, const std::vector<std::vector<int32>>& meshSourceNodes, size_t meshIndex)
+{
+    if (meshIndex >= meshSourceNodes.size() || meshSourceNodes[meshIndex].empty())
+        return -1;
+    const cgltf_skin* skin = document.nodes[static_cast<size_t>(meshSourceNodes[meshIndex].front())].skin;
+    return skin ? static_cast<int32>(skin - document.skins) : -1;
+}
+
+// Moves the joints of `mesh`, skinned by skin `skin`, to the union's. A vertex weighted to a joint its skin binds
+// at another pose than the union keeps is skinned at the union's bind; the mesh is named once, with their count.
+void RemapToSkinUnion(Mesh& mesh, const GltfSkinUnion& skins, int32 skin, const std::filesystem::path& path)
+{
+    if (skin < 0 || static_cast<size_t>(skin) >= skins.Remap.size())
+        return;
+    const std::vector<uint16>& remap = skins.Remap[static_cast<size_t>(skin)];
+    const std::vector<uint8>& differs = skins.BindDiffers[static_cast<size_t>(skin)];
+    size_t movedVertices = 0;
+    const size_t vertexCount = mesh.Joints0.size() / 4u;
+    for (size_t vertex = 0; vertex < vertexCount; ++vertex)
+    {
+        bool moved = false;
+        for (size_t influence = 0; influence < 4u; ++influence)
+        {
+            uint16& joint = mesh.Joints0[vertex * 4u + influence];
+            if (joint >= remap.size())
+                continue;
+            moved = moved || (differs[joint] != 0u && mesh.Weights0[vertex * 4u + influence] > 0.0f);
+            joint = remap[joint];
+        }
+        movedVertices += moved ? 1u : 0u;
+    }
+    if (movedVertices > 0)
+        Logger::Log::Warning("glTF '{}': mesh '{}' binds {} vertices to joints at another pose than the first skin "
+                             "that lists those joints, and the model skins them at that first skin's pose. Bind every "
+                             "skin at one pose to keep them where they are.",
+                             path.generic_string(), mesh.Name, movedVertices);
+}
+
 } // namespace
 
 void GltfDocumentRelease::operator()(cgltf_data* document)
@@ -1383,6 +1431,8 @@ bool ModelAsset::LoadGLTF(std::span<const uint8> data, const FbxLoaderOptions& l
     }
     ReportIgnoredGltfExtensions(*gltf, GetPath());
     SetExtras(std::make_shared<const ModelExtras>(RetainGltfExtras(*gltf, GetPath())));
+    m_VrmAvatar = ReadVrmAvatar(*gltf, axisConversion, GetPath());
+    m_VrmAnimationHumanoid = ReadVrmAnimationHumanoid(*gltf, GetPath());
 
     // An index or attribute accessor without data (AccessorHasData) is skipped. UnpackAccessorFloats and
     // UnpackAccessorIntegers report a buffer that holds no data; OpenGltfDocument bounded the count of an
@@ -1505,6 +1555,7 @@ bool ModelAsset::LoadGLTF(std::span<const uint8> data, const FbxLoaderOptions& l
     }
 
     const auto archiveAxes = ModelImport::MakeEngineConversion(GltfImport::SourceConversion(), {});
+    const GltfSkinUnion skinUnion = UniteGltfSkins(*gltf);
     // Iterate meshes/primitives and convert into engine Mesh records.
     for (size_t mi = 0; mi < gltf->meshes_count; ++mi) {
         const cgltf_mesh& m = gltf->meshes[mi];
@@ -1866,6 +1917,8 @@ bool ModelAsset::LoadGLTF(std::span<const uint8> data, const FbxLoaderOptions& l
             mesh.Skinned =
                 (mesh.Joints0.size() == mesh.Vertices.size() * 4u) &&
                 (mesh.Weights0.size() == mesh.Vertices.size() * 4u);
+            if (mesh.Skinned)
+                RemapToSkinUnion(mesh, skinUnion, SkinOfMesh(*gltf, meshSourceNodes, mi), GetPath());
 
             if (!mesh.IsSkinned() && mi < meshSourceNodes.size() && meshSourceNodes[mi].size() > 1u) {
                 mesh.ExtraPlacements.resize(meshSourceNodes[mi].size() - 1u);
@@ -1914,38 +1967,31 @@ bool ModelAsset::LoadGLTF(std::span<const uint8> data, const FbxLoaderOptions& l
             }
 
             if (gltf->skins_count > 0) {
-                const cgltf_skin& skin = gltf->skins[0];
-                const uint32 jointCount = static_cast<uint32>(skin.joints_count);
+                // Every skin's joints, once (GltfSkinUnion): each mesh's joints were remapped to them.
+                const uint32 jointCount = static_cast<uint32>(skinUnion.Joints.size());
                 skeleton->SkinJointCount = jointCount;
                 skeleton->JointNodes.resize(jointCount);
-                // The inverse bind matrices are read per element through cgltf_accessor_read_float from
-                // a buffer view whose buffer holds data; without one every joint keeps the identity. A
-                // sparse block is not applied: the reader reads nothing from a sparse accessor and
-                // leaves the matrix zero.
-                const cgltf_buffer_view* inverseBindView =
-                    skin.inverse_bind_matrices ? skin.inverse_bind_matrices->buffer_view : nullptr;
-                if (inverseBindView && inverseBindView->buffer && inverseBindView->buffer->data) {
-                    for (uint32 jointIndex = 0; jointIndex < jointCount; ++jointIndex) {
-                        const cgltf_node* jointNode = skin.joints[jointIndex];
-                        const int nodeIdx = nodeIndexOf(jointNode);
-                        if (nodeIdx < 0)
-                            continue;
-                        skeleton->JointNodes[jointIndex] = static_cast<uint32>(nodeIdx);
-                        float inverseBindMatrix[16]{};
-                        cgltf_accessor_read_float(skin.inverse_bind_matrices, jointIndex, inverseBindMatrix, 16);
-                        float convertedIbm[16];
-                        ModelImport::ConvertColumnMajor16(inverseBindMatrix, axisConversion, 1.0f, convertedIbm);
-                        const size_t offset = static_cast<size_t>(nodeIdx) * 16u;
-                        std::memcpy(&skeleton->InverseBind[offset], convertedIbm, 16 * sizeof(float));
-                    }
-                } else {
-                    for (uint32 jointIndex = 0; jointIndex < jointCount; ++jointIndex) {
-                        const int nodeIdx = nodeIndexOf(skin.joints[jointIndex]);
-                        if (nodeIdx >= 0)
-                            skeleton->JointNodes[jointIndex] = static_cast<uint32>(nodeIdx);
-                    }
+                for (uint32 jointIndex = 0; jointIndex < jointCount; ++jointIndex) {
+                    const GltfSkinUnion::Joint& joint = skinUnion.Joints[jointIndex];
+                    skeleton->JointNodes[jointIndex] = static_cast<uint32>(joint.Node);
+                    // The inverse bind matrices are read per element through cgltf_accessor_read_float from
+                    // a buffer view whose buffer holds data; without one the joint keeps the identity. A
+                    // sparse block is not applied: the reader reads nothing from a sparse accessor and
+                    // leaves the matrix zero.
+                    const cgltf_skin& skin = gltf->skins[joint.Skin];
+                    const cgltf_buffer_view* inverseBindView =
+                        skin.inverse_bind_matrices ? skin.inverse_bind_matrices->buffer_view : nullptr;
+                    if (!inverseBindView || !inverseBindView->buffer || !inverseBindView->buffer->data)
+                        continue;
+                    float inverseBindMatrix[16]{};
+                    cgltf_accessor_read_float(skin.inverse_bind_matrices, joint.SkinJoint, inverseBindMatrix, 16);
+                    float convertedIbm[16];
+                    ModelImport::ConvertColumnMajor16(inverseBindMatrix, axisConversion, 1.0f, convertedIbm);
+                    const size_t offset = static_cast<size_t>(joint.Node) * 16u;
+                    std::memcpy(&skeleton->InverseBind[offset], convertedIbm, 16 * sizeof(float));
                 }
 
+                const cgltf_skin& skin = gltf->skins[0];
                 if (skin.skeleton) {
                     const int skeletonRootIndex = nodeIndexOf(skin.skeleton);
                     if (skeletonRootIndex >= 0)
@@ -1955,7 +2001,7 @@ bool ModelAsset::LoadGLTF(std::span<const uint8> data, const FbxLoaderOptions& l
                 int meshRoot = -1;
                 for (size_t nodeIndex = 0; nodeIndex < gltf->nodes_count; ++nodeIndex) {
                     const cgltf_node& node = gltf->nodes[nodeIndex];
-                    if (node.mesh && node.skin == &skin) {
+                    if (node.mesh && node.skin) {
                         meshRoot = static_cast<int>(nodeIndex);
                         break;
                     }
@@ -2073,6 +2119,7 @@ bool ModelAsset::LoadGLTF(std::span<const uint8> data, const FbxLoaderOptions& l
 
     // Extract materials (glTF-level)
     m_Materials.clear();
+    const std::vector<uint8> toonMaterials = VrmToonMaterials(*gltf);
     if (gltf->materials_count > 0) {
         m_Materials.reserve(gltf->materials_count);
         for (size_t i = 0; i < gltf->materials_count; ++i) {
@@ -2102,6 +2149,13 @@ bool ModelAsset::LoadGLTF(std::span<const uint8> data, const FbxLoaderOptions& l
             mat.DiffuseColor[3] = (float)pbr.base_color_factor[3];
             mat.Metallic = (float)pbr.metallic_factor;
             mat.Roughness = (float)pbr.roughness_factor;
+            // A VRM toon material is flat colour: matte and not metal, whatever its glTF fallback says (glTF's
+            // metallic defaults to 1 when the file gives no metallic-roughness block).
+            if (i < toonMaterials.size() && toonMaterials[i] != 0u)
+            {
+                mat.Metallic = 0.0f;
+                mat.Roughness = 1.0f;
+            }
 
             // Emission per the glTF specification: emissiveFactor (default black) times
             // the sRGB emissiveTexture (white when absent, alpha ignored) times
@@ -2186,7 +2240,8 @@ bool ModelAsset::LoadGLTF(std::span<const uint8> data, const FbxLoaderOptions& l
     if (gltf->animations_count == 0 && gltf->skins_count == 0)
         MergeStaticPrimitivesByMaterial(m_Meshes, GetPath().string(), kMaxMergedGltfVertices);
 
-    return !m_Meshes.empty();
+    // A VRM animation is nodes and their clips, without a mesh.
+    return !m_Meshes.empty() || m_VrmAnimationHumanoid != nullptr;
 #else
     Logger::Log::Warning("GLTF/GLB loading requires cgltf. Falling back: {}", GetName());
     return false;

@@ -192,7 +192,7 @@ uint32 RegisterSyntheticClip()
     ch.keys = { k0, k1 };
 
     auto clip = MakeShared<AnimationClip>(g, std::filesystem::path("synthetic://clip"));
-    clip->SetChannelsAndDurationForTest(std::vector<AnimChannel>{ch}, 1.0f);
+    clip->SetChannelsAndDuration(std::vector<AnimChannel>{ch}, 1.0f);
     auto& clipStore = GERender::ClipStore::Instance();
     return clipStore.RegisterRuntimeClip(g, std::move(clip));
 }
@@ -754,7 +754,7 @@ TEST_F(HumanoidRetargetSystemTest, GPUDataStore_ReleaseOnAssetUnload)
     channel.path = AnimPath::Rotation;
     channel.keys = { key, key };
     auto clip = MakeShared<AnimationClip>(clipGuid, std::filesystem::path("synthetic://clip"));
-    clip->SetChannelsAndDurationForTest(std::vector<AnimChannel>{channel}, 1.0f);
+    clip->SetChannelsAndDuration(std::vector<AnimChannel>{channel}, 1.0f);
 
     // Synthetic rig pair via a built RetargetNode.
     auto& skeletonStore = GERender::SkeletonStore::Instance();
@@ -847,7 +847,7 @@ TEST_F(HumanoidRetargetSystemTest, GPUDataStore_SharedClip_NotReleasedByMapUnloa
     channel.path = AnimPath::Rotation;
     channel.keys = { key, key };
     auto clip = MakeShared<AnimationClip>(clipGuid, std::filesystem::path("synthetic://clip"));
-    clip->SetChannelsAndDurationForTest(std::vector<AnimChannel>{channel}, 1.0f);
+    clip->SetChannelsAndDuration(std::vector<AnimChannel>{channel}, 1.0f);
 
     // Two rig pairs share one clip and keep independent upload entries.
     GUID firstMapGuid = GUID::Generate();

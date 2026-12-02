@@ -232,7 +232,7 @@ uint32 RegisterSyntheticWalkClip()
         channels.push_back(ch);
     }
 
-    clip->SetChannelsAndDurationForTest(channels, 1.0f);
+    clip->SetChannelsAndDuration(channels, 1.0f);
     auto& clipStore = GERender::ClipStore::Instance();
     return clipStore.RegisterRuntimeClip(g, std::move(clip));
 }

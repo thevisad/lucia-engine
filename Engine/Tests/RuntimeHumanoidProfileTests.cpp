@@ -162,7 +162,7 @@ class RuntimeHumanoidProfileTest : public testing::Test
         AnimKeyframe key{};
         key.rotation[3] = 1;
         channel.keys.push_back(key);
-        clip->SetChannelsAndDurationForTest({channel}, 1);
+        clip->SetChannelsAndDuration({channel}, 1);
         Components::AnimatorRef animator;
         animator.ClipIndex = Renderer::ClipStore::Instance().RegisterRuntimeClip(clip->GetGUID(), clip);
         Components::SkeletonRef skeleton;

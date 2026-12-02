@@ -20,6 +20,9 @@
 #include "Engine/Rendering/AnimationSampling.h"
 #include "Engine/Rendering/AnimationEventDispatch.h"
 #include "Animation/PoseToSkinMatrices.h"
+#include "Animation/Vrm/SpringBoneSimulation.h"
+#include "Animation/Vrm/VrmConstraints.h"
+#include "Components/Transform.h"
 #include "Animation/Compression/AnimationClipData.h"
 #include "Animation/BoneEvaluationPlan.h"
 #include "Engine/Rendering/GPUAnimationDataStore.h"
@@ -40,6 +43,7 @@
 #include <filesystem>
 #include <fstream>
 #include <cmath>
+#include <glm/gtc/type_ptr.hpp>
 #include <mutex>
 #include <system_error>
 #include <unordered_set>
@@ -187,6 +191,35 @@ void ApplyMorphAnimationChannels(ECS::World& world,
         world.AddComponentImmediate(entity, *morph);
 }
 
+// Where `entity`'s skeleton is in the world: the entity's world transform, which places the skinned mesh's node,
+// times the inverse of that node's rest (the skin palette is relative to it). The entity's transform before the
+// hierarchy system first resolves it, the identity without one.
+glm::mat4 ModelToWorld(ECS::World& world, ECS::EntityHandle entity, const SkeletonData& skeleton)
+{
+    glm::mat4 placed(1.0f);
+    if (const auto* transform = world.GetComponent<Components::WorldTransform>(entity))
+    {
+        const float* basis = transform->Basis.Data();
+        placed = glm::mat4(glm::vec4(basis[0], basis[1], basis[2], 0.0f), glm::vec4(basis[3], basis[4], basis[5], 0.0f),
+                           glm::vec4(basis[6], basis[7], basis[8], 0.0f),
+                           glm::vec4(static_cast<float>(transform->Position.X), static_cast<float>(transform->Position.Y),
+                                     static_cast<float>(transform->Position.Z), 1.0f));
+    }
+    return placed * glm::inverse(glm::make_mat4(skeleton.MeshRootWorld));
+}
+
+// Turns the bones of `workspace` the runtime's turns name, then its constrained bones, then swings its spring bones by
+// `seconds`.
+void PoseOnTop(const SkeletonData& skeleton, PoseSampleWorkspace& workspace, SkeletonRuntimeState& runtime,
+               const glm::mat4& modelToWorld, float32 seconds)
+{
+    Animation::ApplyBoneTurns(skeleton, workspace, runtime.BoneTurns);
+    if (runtime.Constraints)
+        runtime.Constraints->Apply(skeleton, workspace);
+    if (runtime.Springs)
+        runtime.Springs->Step(skeleton, workspace, seconds, modelToWorld);
+}
+
 // One line per skeleton that the GPU animation path cannot hold, naming its model.
 // Once per process: the scene's animation system and the model thumbnail's each
 // route the skeleton, on their own threads.
@@ -218,7 +251,11 @@ void AnimationSystem::CollectWorkItem(ECS::World& world, ECS::EntityHandle entit
     const Components::MeshRenderer* meshRenderer, Components::MorphTargetWeights* morphWeights,
     ClipStore& clipStore, SkeletonStore& skeletonStore, float32 deltaTime)
 {
-    if (animator.ClipIndex == 0 || reference.skeletonId == 0 || reference.runtimeId == 0) return;
+    if (reference.skeletonId == 0 || reference.runtimeId == 0) return;
+    // Without a clip, a runtime with turned bones or spring bones is posed from its rest.
+    const auto* posedRuntime = skeletonStore.GetRuntime(reference.runtimeId);
+    const bool posedAtRest = posedRuntime && posedRuntime->PosedWithoutClip();
+    if (animator.ClipIndex == 0 && !posedAtRest) return;
     const uint64 runtimeGeneration = skeletonStore.GetRuntimeGeneration(reference.runtimeId);
     const bool proceduralReference = reference.runtimeGeneration == 0u && reference.sourceModelGuid.IsNull();
     if (runtimeGeneration == 0u || skeletonStore.GetRuntimeSkeletonId(reference.runtimeId) != reference.skeletonId ||
@@ -228,17 +265,24 @@ void AnimationSystem::CollectWorkItem(ECS::World& world, ECS::EntityHandle entit
     // Retargeted entities are evaluated by HumanoidRetargetSystem.
     if (world.HasComponent<HumanoidRetargeterComponent>(entity)) return;
 
-    auto clip = clipStore.Get(animator.ClipIndex);
-    if (!clip) return;
+    SharedPtr<AnimationClip> clip;
+    if (animator.ClipIndex != 0)
+    {
+        clip = clipStore.Get(animator.ClipIndex);
+        if (!clip) return;
+    }
 
     auto* skeleton = skeletonStore.Get(reference.skeletonId);
     if (!skeleton || skeleton->BoneCount == 0) return;
 
-    TickAnimatorRef(animator, clipStore, deltaTime, ClaimClipPlaybackEvents(world, entity));
+    if (clip)
+    {
+        TickAnimatorRef(animator, clipStore, deltaTime, ClaimClipPlaybackEvents(world, entity));
 
-    // Morph weights hard-cut to the incoming clip. Dual-sample lerp is
-    // skeletal locals only.
-    ApplyMorphAnimationChannels(world, entity, *clip, animator.Time, meshRenderer, morphWeights);
+        // Morph weights hard-cut to the incoming clip. Dual-sample lerp is
+        // skeletal locals only.
+        ApplyMorphAnimationChannels(world, entity, *clip, animator.Time, meshRenderer, morphWeights);
+    }
 
     WorkItem item{};
     item.SkeletonId = reference.skeletonId;
@@ -252,15 +296,21 @@ void AnimationSystem::CollectWorkItem(ECS::World& world, ECS::EntityHandle entit
     item.BlendAlpha = animator.BlendAlpha();
     item.RuntimeGeneration = runtimeGeneration;
     item.BoneSelection = m_BoneLODPolicy.Find(reference.runtimeId);
-    const auto data = clip->GetRuntimeData();
+    const auto data = clip ? clip->GetRuntimeData() : nullptr;
     const auto previousClip = clipStore.Get(item.PrevClipIndex);
     const auto previousData = previousClip ? previousClip->GetRuntimeData() : nullptr;
     item.ClipRevision = data ? data->Revision() : 0u;
     item.PreviousClipRevision = previousData ? previousData->Revision() : 0u;
-    if (const auto* runtime = skeletonStore.GetRuntime(reference.runtimeId))
+    if (posedRuntime)
     {
-        item.BoneTurnVersion = runtime->BoneTurnVersion;
-        item.HasBoneTurns = !runtime->BoneTurns.empty();
+        item.BoneTurnVersion = posedRuntime->BoneTurnVersion;
+        item.HasBoneTurns = !posedRuntime->BoneTurns.empty();
+        if (posedRuntime->Springs)
+        {
+            item.HasSprings = true;
+            item.ModelToWorld = ModelToWorld(world, entity, *skeleton);
+            item.SpringsSwing = !posedRuntime->Springs->IsSettledAt(item.ModelToWorld);
+        }
     }
     m_WorkItems.push_back(item);
 }
@@ -317,7 +367,10 @@ void AnimationSystem::Update(ECS::World& world, float32 deltaTime) {
             std::memcpy(&bits, &t, sizeof(bits));
             return bits;
         };
-        bool paletteChanged = m_WorkItems.size() != m_LastPaletteInputs.size();
+        // Swinging spring bones change the palette with no input changing.
+        bool paletteChanged = m_WorkItems.size() != m_LastPaletteInputs.size() ||
+                              std::any_of(m_WorkItems.begin(), m_WorkItems.end(),
+                                          [](const WorkItem& item) { return item.SpringsSwing; });
         if (!paletteChanged)
         {
             for (const WorkItem& item : m_WorkItems)
@@ -859,8 +912,9 @@ void AnimationSystem::Update(ECS::World& world, float32 deltaTime) {
 
     for (const auto& item : m_WorkItems)
     {
+        // A runtime without a clip is posed from its rest (CollectWorkItem).
         auto clipPtr = clipStore.Get(item.ClipIndex);
-        if (!clipPtr) continue;
+        if (!clipPtr && item.ClipIndex != 0) continue;
         const SharedPtr<const Animation::BoneEvaluationPlan> fullDetail;
         const auto& plan = item.BoneSelection && item.BoneSelection->Reduced
             ? item.BoneSelection->Data->ReducedPlan() : fullDetail;
@@ -870,7 +924,7 @@ void AnimationSystem::Update(ECS::World& world, float32 deltaTime) {
         // routed there; this loop handles same-rig sampling only.
 
         const bool blending = item.PrevClipIndex != 0 && item.BlendAlpha < 1.0f;
-        const bool itemGpuSafe = !blending && !item.HasBoneTurns && gpuReady
+        const bool itemGpuSafe = clipPtr && !blending && !item.HasBoneTurns && !item.HasSprings && gpuReady
             && IsClipSkeletonGPUSafe(item.SkeletonId, item.ClipIndex,
                                      *item.CachedSkeleton, clipStore, plan.get());
 
@@ -890,7 +944,7 @@ void AnimationSystem::Update(ECS::World& world, float32 deltaTime) {
             SampleAnimationPose(*item.CachedSkeleton, clipPtr.get(), item.Time,
                                 nullptr, nullptr, m_Workspace, plan.get());
             Animation::BlendLocalPoses(*item.CachedSkeleton, m_Workspace, m_BlendFrom, item.BlendAlpha, plan.get());
-            Animation::ApplyBoneTurns(*item.CachedSkeleton, m_Workspace, runtime->BoneTurns);
+            PoseOnTop(*item.CachedSkeleton, m_Workspace, *runtime, item.ModelToWorld, deltaTime);
             ::GameEngine::Animation::BuildPoseToSkinMatrices(
                 *item.CachedSkeleton, nullptr, &runtime->CompactSkinMatrices, m_Workspace, plan.get());
             continue;
@@ -947,10 +1001,10 @@ void AnimationSystem::Update(ECS::World& world, float32 deltaTime) {
         auto* runtime = skStore.GetRuntime(item.RuntimeId);
         if (!runtime || !item.CachedSkeleton)
             continue;
-        if (item.HasBoneTurns)
+        if (item.HasBoneTurns || item.HasSprings || !clipPtr)
         {
             SampleAnimationPose(*item.CachedSkeleton, clipPtr.get(), item.Time, nullptr, nullptr, m_Workspace, plan.get());
-            Animation::ApplyBoneTurns(*item.CachedSkeleton, m_Workspace, runtime->BoneTurns);
+            PoseOnTop(*item.CachedSkeleton, m_Workspace, *runtime, item.ModelToWorld, deltaTime);
             ::GameEngine::Animation::BuildPoseToSkinMatrices(
                 *item.CachedSkeleton, nullptr, &runtime->CompactSkinMatrices, m_Workspace, plan.get());
             continue;

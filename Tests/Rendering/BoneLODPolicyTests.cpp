@@ -154,7 +154,7 @@ protected:
         last.time = 1.0f;
         last.translation[0] = endX;
         channel.keys = {first, last};
-        clip->SetChannelsAndDurationForTest({channel}, 1.0f);
+        clip->SetChannelsAndDuration({channel}, 1.0f);
         return Renderer::ClipStore::Instance().RegisterRuntimeClip(guid, std::move(clip));
     }
 

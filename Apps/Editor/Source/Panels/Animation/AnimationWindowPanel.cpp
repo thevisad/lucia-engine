@@ -10216,7 +10216,7 @@ void AnimationWindowPanel::CreateNewAnimationAtPath(const std::filesystem::path&
     ch.boneIndex = 0;
     ch.path = AnimPath::Translation;
     ch.keys = {k0, k1};
-    m_NewClip->SetChannelsAndDurationForTest({ch}, 1.0f);
+    m_NewClip->SetChannelsAndDuration({ch}, 1.0f);
     m_CurrentClipAsset = m_NewClip;
     m_CurrentClipPath = path;
 

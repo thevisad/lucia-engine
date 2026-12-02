@@ -226,7 +226,7 @@ bool ModelAssetParser::ExtractDependencies(const GUID& referrer,
         return true;
     }
 
-    if (ext == ".glb")
+    if (ext == ".glb" || ext == ".vrm" || ext == ".vrma")
     {
         const std::string body = ParserExtraction::ReadFileBody(metadata.Path);
         if (body.empty())

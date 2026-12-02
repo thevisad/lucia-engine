@@ -288,7 +288,7 @@ uint32 RegisterBenchClip()
         ch.keys = { k0, k1, k2 };
         channels.push_back(ch);
     }
-    clip->SetChannelsAndDurationForTest(std::move(channels), 1.0f);
+    clip->SetChannelsAndDuration(std::move(channels), 1.0f);
     auto& clipStore = GERender::ClipStore::Instance();
     return clipStore.RegisterRuntimeClip(g, std::move(clip));
 }

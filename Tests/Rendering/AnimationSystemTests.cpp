@@ -93,7 +93,7 @@ TEST(AnimationSystemTests, SamplesTranslationAndBuildsPalette) {
 
     AnimChannel ch{}; ch.boneIndex = 0; ch.path = AnimPath::Translation; ch.keys = {k0, k1};
     auto clip = MakeShared<AnimationClip>(clipGuid, std::filesystem::path("Synthetic://Clip"));
-    clip->SetChannelsAndDurationForTest(std::vector<AnimChannel>{ch}, 1.0f);
+    clip->SetChannelsAndDuration(std::vector<AnimChannel>{ch}, 1.0f);
 
     // Inject into clip cache
     Engine::Renderer::TestHooks::ClearClipCacheForTest();
@@ -178,7 +178,7 @@ TEST(AnimationSystemTests, SetKeyframeTimeReSortsAndUpdatesDuration)
 
     AnimChannel ch{}; ch.boneIndex = 0; ch.path = AnimPath::Translation; ch.keys = {k0, k1, k2};
     auto clip = MakeShared<AnimationClip>(GUID::Generate(), std::filesystem::path("Synthetic://SetKeyTest"));
-    clip->SetChannelsAndDurationForTest(std::vector<AnimChannel>{ch}, 1.0f);
+    clip->SetChannelsAndDuration(std::vector<AnimChannel>{ch}, 1.0f);
 
     // Move the middle keyframe (t=0.5) to t=1.5 — should re-sort and extend duration
     EXPECT_TRUE(clip->SetKeyframeTime(0, 0.5f, 1.5f));
@@ -242,7 +242,7 @@ uint32 RegisterClipForGateTest(std::vector<AnimChannel>&& channels)
 {
     GUID g = GUID::Generate();
     auto clip = MakeShared<AnimationClip>(g, std::filesystem::path("Synthetic://GateTest"));
-    clip->SetChannelsAndDurationForTest(std::move(channels), 1.0f);
+    clip->SetChannelsAndDuration(std::move(channels), 1.0f);
     Engine::Renderer::TestHooks::SetClipCacheForTest(g, clip);
     return Engine::Renderer::ClipStore::Instance().GetIndexIfPresent(g);
 }
@@ -578,7 +578,7 @@ TEST(AnimationSystemTests, SetAnimationCrossfadeMidpointLerpsTranslation)
         ch.keys = {k0, k1};
         GUID guid = GUID::Generate();
         auto clip = MakeShared<AnimationClip>(guid, std::filesystem::path("Synthetic://Blend"));
-        clip->SetChannelsAndDurationForTest(std::vector<AnimChannel>{ch}, 1.0f);
+        clip->SetChannelsAndDuration(std::vector<AnimChannel>{ch}, 1.0f);
         Engine::Renderer::TestHooks::SetClipCacheForTest(guid, clip);
         return Engine::Renderer::ClipStore::Instance().GetIndexIfPresent(guid);
     };
@@ -660,7 +660,7 @@ struct ClipCommandFixture
             ch.keys = {k0, k1};
             GUID guid = GUID::Generate();
             auto clip = MakeShared<AnimationClip>(guid, std::filesystem::path("Synthetic://ClipCmd"));
-            clip->SetChannelsAndDurationForTest(std::vector<AnimChannel>{ch}, 1.0f);
+            clip->SetChannelsAndDuration(std::vector<AnimChannel>{ch}, 1.0f);
             Engine::Renderer::TestHooks::SetClipCacheForTest(guid, clip);
             return guid;
         };
@@ -1078,7 +1078,7 @@ SharedPtr<AnimationClip> MakeTranslationClip(float x)
     ch.path = AnimPath::Translation;
     ch.keys = {k0, k1};
     auto clip = MakeShared<AnimationClip>(GUID::Generate(), std::filesystem::path("Synthetic://GraphClip"));
-    clip->SetChannelsAndDurationForTest(std::vector<AnimChannel>{ch}, 1.0f);
+    clip->SetChannelsAndDuration(std::vector<AnimChannel>{ch}, 1.0f);
     return clip;
 }
 
@@ -1096,7 +1096,7 @@ SharedPtr<AnimationClip> MakeRootTravelClip()
     ch.path = AnimPath::Translation;
     ch.keys = {k0, k1};
     auto clip = MakeShared<AnimationClip>(GUID::Generate(), std::filesystem::path("Synthetic://RootTravel"));
-    clip->SetChannelsAndDurationForTest(std::vector<AnimChannel>{ch}, 1.0f);
+    clip->SetChannelsAndDuration(std::vector<AnimChannel>{ch}, 1.0f);
     return clip;
 }
 

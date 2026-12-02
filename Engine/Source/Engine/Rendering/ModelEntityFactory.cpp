@@ -3,6 +3,9 @@
 
 #include "Engine/Rendering/ModelEntityFactory.h"
 
+#include "Animation/Vrm/SpringBoneSimulation.h"
+#include "Animation/Vrm/VrmConstraints.h"
+#include "Animation/Vrm/VrmAvatar.h"
 #include "Assets/ModelAsset.h"
 #include "Components/Animation/AnimatedNodeRef.h"
 #include "Components/Animation/Animator.h"
@@ -125,6 +128,28 @@ bool SoleMeshIsPlacedByItsNode(const ModelAsset& modelAsset)
     return nodeIsAnimated || std::memcmp(mesh.SourceNodeTransform, kIdentity, sizeof(kIdentity)) != 0;
 }
 
+// The node constraints of a VRM avatar, or null for a model without them.
+std::shared_ptr<const Animation::VrmConstraints> MakeConstraints(const ModelAsset& modelAsset)
+{
+    const std::shared_ptr<const Animation::VrmAvatar>& avatar = modelAsset.GetVrmAvatar();
+    const auto* skeleton = Engine::Renderer::SkeletonStore::Instance().Get(modelAsset.GetSkeletonId());
+    if (!avatar || avatar->Constraints.empty() || !skeleton)
+        return nullptr;
+    auto constraints = std::make_shared<const Animation::VrmConstraints>(*avatar, *skeleton);
+    return constraints->IsEmpty() ? nullptr : constraints;
+}
+
+// The spring bones of one instance of a VRM avatar, or null for a model without them.
+std::shared_ptr<Animation::SpringBoneSimulation> MakeSpringBones(const ModelAsset& modelAsset)
+{
+    const std::shared_ptr<const Animation::VrmAvatar>& avatar = modelAsset.GetVrmAvatar();
+    const auto* skeleton = Engine::Renderer::SkeletonStore::Instance().Get(modelAsset.GetSkeletonId());
+    if (!avatar || avatar->Springs.empty() || !skeleton)
+        return nullptr;
+    auto springs = std::make_shared<Animation::SpringBoneSimulation>(*avatar, *skeleton);
+    return springs->IsEmpty() ? nullptr : springs;
+}
+
 } // namespace
 
 ModelEntityResult ModelEntityFactory::CreateFromModel(
@@ -207,6 +232,8 @@ ModelEntityResult ModelEntityFactory::CreateFromModel(
         runtime->Source.ModelGuid = modelGuid;
         runtime->Source.WorldId = world.GetWorldId();
         runtime->Source.WorldGeneration = world.GetLifecycleResetGeneration();
+        runtime->Springs = MakeSpringBones(modelAsset);
+        runtime->Constraints = MakeConstraints(modelAsset);
     }
 
     // Every SkeletonRef this factory writes holds one reference.

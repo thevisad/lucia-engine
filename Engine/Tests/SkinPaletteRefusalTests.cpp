@@ -348,7 +348,7 @@ TEST_F(SkinPaletteRefusalTest, MissingJointTableReservesCompleteAdjacentGpuPalet
     channel.keys.resize(2u);
     channel.keys[1].time = 1.0f;
     channel.keys[1].translation[0] = 2.0f;
-    clip->SetChannelsAndDurationForTest({channel}, 1.0f);
+    clip->SetChannelsAndDuration({channel}, 1.0f);
     const uint32 clipIndex = ClipStore::Instance().RegisterRuntimeClip(clip->GetGUID(), clip);
     ECS::World world;
     const std::array<uint32, 2u> runtimes{MakeRuntime(), MakeRuntime()};

@@ -186,8 +186,9 @@ class AnimationClip : public ::GameEngine::Asset
     // empty: the editable format (.anim) does not hold them.
     void CopyFrom(const AnimationClip& other);
 
-    // Test-only helper: allow injecting channels/duration without parsing
-    void SetChannelsAndDurationForTest(const std::vector<AnimChannel>& channels, float32 duration);
+    // Replaces the clip with `channels` lasting `duration` seconds and marks it loaded: a clip made in code, not parsed
+    // from a file.
+    void SetChannelsAndDuration(const std::vector<AnimChannel>& channels, float32 duration);
 
     // Editor: set keyframe time (e.g. when dragging in dope sheet). Finds key by currentTime (within epsilon), sets to newTime, re-sorts and updates duration.
     bool SetKeyframeTime(size_t channelIndex, float currentTime, float newTime);

@@ -208,7 +208,7 @@ protected:
         k1.scale[0] = k1.scale[1] = k1.scale[2] = 1.0f;
 
         ch.keys = {k0, k1};
-        clip->SetChannelsAndDurationForTest({ch}, duration);
+        clip->SetChannelsAndDuration({ch}, duration);
         return clip;
     }
 
@@ -236,7 +236,7 @@ protected:
         k1.translation[0] = hip1.x; k1.translation[1] = hip1.y; k1.translation[2] = hip1.z;
         hip.keys = {k0, k1};
         channels.push_back(hip);
-        clip->SetChannelsAndDurationForTest(channels, duration);
+        clip->SetChannelsAndDuration(channels, duration);
         return clip;
     }
 

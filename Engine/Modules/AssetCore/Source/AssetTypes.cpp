@@ -42,6 +42,8 @@ static const std::unordered_map<String, AssetType>& GetExtensionMap()
         {".fbx", AssetType::Model},
         {".gltf", AssetType::Model},
         {".glb", AssetType::Model},
+        {".vrm", AssetType::Model},
+        {".vrma", AssetType::Model},
         {".blend", AssetType::Model},
         {".gecluster", AssetType::Model},
 

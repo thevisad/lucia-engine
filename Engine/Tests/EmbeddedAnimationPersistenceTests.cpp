@@ -132,7 +132,7 @@ class EmbeddedAnimationPersistence : public testing::Test, public Scene::ISceneA
     {
         auto clip = MakeShared<AnimationClip>(ClipGuid, ModelPath);
         clip->SetSourceInfo(ModelPath, 0);
-        clip->SetChannelsAndDurationForTest({}, 2.0f);
+        clip->SetChannelsAndDuration({}, 2.0f);
         ClipStore::Instance().RegisterRuntimeClip(ClipGuid, clip);
     }
     std::string SaveAnimator(const Animator& animator)
@@ -516,7 +516,7 @@ TEST_F(EmbeddedAnimationPersistence, DirectStandaloneAssignmentReplacesStaleEmbe
     StandaloneGuid = GUID::Generate();
     auto clip = MakeShared<AnimationClip>(StandaloneGuid, Root / "standalone.anim");
     clip->SetSourceInfo(ModelPath, 0); // Imported .anim may retain origin info.
-    clip->SetChannelsAndDurationForTest({}, 2.0f);
+    clip->SetChannelsAndDuration({}, 2.0f);
     ASSERT_TRUE(clip->SaveToPath(Root / "standalone.anim"));
     const auto index = ClipStore::Instance().RegisterRuntimeClip(StandaloneGuid, clip);
     auto a = SourceAnimator();
@@ -607,7 +607,7 @@ TEST_F(EmbeddedAnimationPersistence, PendingSourceRetriesThroughExistingCommandO
     EXPECT_FLOAT_EQ(world.GetComponent<AnimatorRef>(h)->Time, 0.0f);
     const auto otherGuid = GUID::Generate();
     auto other = MakeShared<AnimationClip>(otherGuid, Root / "other.anim");
-    other->SetChannelsAndDurationForTest({}, 1.0f);
+    other->SetChannelsAndDuration({}, 1.0f);
     ClipStore::Instance().RegisterRuntimeClip(otherGuid, other);
     replay.PlayState(otherGuid);
     world.AddComponentImmediate(h, replay);
@@ -893,7 +893,7 @@ TEST_F(EmbeddedAnimationPersistence, PoseClipOfLengthZeroPlaysAndHoldsItsKey)
     channel.path = AnimPath::Translation;
     channel.keys = {key};
     auto clip = MakeShared<AnimationClip>(ClipGuid, ModelPath);
-    clip->SetChannelsAndDurationForTest({channel}, 0.0f);
+    clip->SetChannelsAndDuration({channel}, 0.0f);
     const uint32 clipIndex = ClipStore::Instance().RegisterRuntimeClip(ClipGuid, clip);
     AssetManager assets;
     const auto library = LibraryOf(ClipGuid);
@@ -930,7 +930,7 @@ TEST_F(EmbeddedAnimationPersistence, PoseClipOfLengthZeroPlaysAndHoldsItsKey)
 TEST_F(EmbeddedAnimationPersistence, EmptyClipWarnsWithItsCauseAndStaysAtRest)
 {
     auto clip = MakeShared<AnimationClip>(ClipGuid, ModelPath);
-    clip->SetChannelsAndDurationForTest({}, 0.0f);
+    clip->SetChannelsAndDuration({}, 0.0f);
     ClipStore::Instance().RegisterRuntimeClip(ClipGuid, clip);
     AssetManager assets;
     const auto library = LibraryOf(ClipGuid);

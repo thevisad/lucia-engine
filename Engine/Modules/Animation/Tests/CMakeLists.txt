@@ -32,6 +32,7 @@ add_executable(AnimationCoreTests
     BoneEvaluationPlanTests.cpp
     BoneTurnTests.cpp
     AnimationClipDataTests.cpp
+    VrmTests.cpp
 )
 target_compile_features(AnimationCoreTests PUBLIC cxx_std_20)
 target_link_libraries(AnimationCoreTests PRIVATE GTest::gtest GTest::gtest_main Animation AssetCore Logger GenerationalVector)

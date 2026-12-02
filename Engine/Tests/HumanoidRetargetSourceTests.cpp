@@ -193,7 +193,7 @@ class RetargetSourceTest : public testing::Test
         key.rotation[3] = .965926f;
         key.scale[0] = key.scale[1] = key.scale[2] = 1;
         channel.keys.push_back(key);
-        clip->SetChannelsAndDurationForTest({channel}, 1);
+        clip->SetChannelsAndDuration({channel}, 1);
         if (sourceInfo)
             clip->SetSourceInfo(SourcePath, 0);
         return R::ClipStore::Instance().RegisterRuntimeClip(clip->GetGUID(), clip);
@@ -432,7 +432,7 @@ TEST_F(RetargetSourceTest, ReplacedClipAtTheSameIndexIsResolvedWithoutRetainedFr
     model->SetMeshesForTest({});
     Assets->RegisterLoadedAsset(model->GetGUID(), model);
     auto replacement = std::make_shared<AnimationClip>(old->GetGUID(), old->GetPath());
-    replacement->SetChannelsAndDurationForTest(old->GetChannels(), old->GetDuration());
+    replacement->SetChannelsAndDuration(old->GetChannels(), old->GetDuration());
     replacement->SetSourceInfo(path, 0);
     ASSERT_EQ(R::ClipStore::Instance().RegisterRuntimeClip(replacement->GetGUID(), replacement), index);
     old.reset();
@@ -489,7 +489,7 @@ TEST_F(RetargetSourceTest, PausedCharacterReportsAReimportedClipAndAReloadedMap)
     // built while the slot still holds it, as a re-import does.
     const auto old = R::ClipStore::Instance().Get(index);
     auto replacement = std::make_shared<AnimationClip>(old->GetGUID(), old->GetPath());
-    replacement->SetChannelsAndDurationForTest(old->GetChannels(), old->GetDuration());
+    replacement->SetChannelsAndDuration(old->GetChannels(), old->GetDuration());
     replacement->SetSourceInfo(SourcePath, 0);
     ASSERT_EQ(R::ClipStore::Instance().RegisterRuntimeClip(replacement->GetGUID(), replacement), index);
     System->Update(*World, .1f);

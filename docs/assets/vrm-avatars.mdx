@@ -1,0 +1,62 @@
+---
+title: VRM avatars
+description: Using a VRM avatar (.vrm, VRM 1.0 or 0.x) as a model, with its meta, humanoid bones, expressions, spring bones and toon materials, and playing a VRM animation (.vrma) on it.
+---
+
+A VRM avatar is a glTF binary with the `.vrm` extension that describes a humanoid character: who made it and who may use it, which node is which humanoid bone, the expressions of its face, how it looks at things, and the hair, ears and clothes that swing. A VRM animation is a glTF binary with the `.vrma` extension that holds a clip of humanoid bones. The engine imports both as models, from the project or from a folder a game mounts while it runs ([Assets from scripts](../scripting/assets-from-scripts.mdx#use-files-the-game-gets-while-it-runs)), and reads VRM 1.0 (`VRMC_vrm`, `VRMC_springBone`, `VRMC_vrm_animation`) and VRM 0.x (`VRM`). A VRM 0.x avatar is read in VRM 1.0's terms: its meta, its bone names and its expression names are VRM 1.0's.
+
+## What the engine does with each part
+
+| Part | What the engine does |
+|---|---|
+| Meta: name, authors, licence, who may use the avatar and how | `Models.AvatarInfo` gives it to a script. The licence is the author's: show it to whoever uses the avatar. |
+| Humanoid bones | `Models.AvatarInfo` names each bone's node and its rest position; `TurnBone` turns it by that name; `Models.HumanoidClip` plays a humanoid clip on them. |
+| Expressions: the presets (happy, angry, sad, relaxed, surprised, aa, ih, ou, ee, oh, blink, look) and the avatar's own | `entity.Models.SetExpression` sets one by name and weight. Morph target binds and base color binds move; texture transform binds do not. |
+| Look-at | `Models.AvatarInfo` gives its type and the offset of the eyes from the head; the game turns the eye bones or sets the look expressions. |
+| Spring bones and their colliders | Every instance swings them, on the CPU, after its clip and its bone turns. |
+| MToon materials | Drawn as matte PBR materials (below). |
+| Node constraints (`VRMC_node_constraint`): rotation, roll and aim | Every instance applies them after its clip and its bone turns and before its spring bones: a sleeve aims at the elbow, a twist bone takes part of the hand's roll, an accessory turns with the arm it is fixed to. |
+| First person | Not used. |
+
+## Materials
+
+A VRM avatar's toon materials (`VRMC_materials_mtoon`, VRM 0.x's `VRM/MToon` and its unlit shaders) are drawn as matte PBR materials (metallic 0, roughness 1) of their glTF base color and base color texture, keeping their alpha mode, alpha cutoff, double-sidedness, normal map and emission. The scene's lights shade them, so in a scene whose exposure shows lit surfaces at their own color, the avatar's lit side is its authored color and its shaded side is darker by the scene's light, not MToon's shade color. MToon's shade color, rim, matcap, outline and UV animation are not drawn. An avatar's other materials are drawn as any glTF material.
+
+## Meshes with skins of their own
+
+A VRM file usually gives each mesh (body, face, hair) a skin of its own. The engine skins every mesh of a model with one joint palette: the joints of all the skins, each once, with the inverse bind matrix of the first skin that lists it. A mesh whose skin binds a joint at another pose than that first skin is named in the import log, with the number of its vertices that are skinned at the first skin's pose; bind every skin at one pose to keep them in place.
+
+## Spring bones
+
+Each joint's tip springs back toward the bone's rest direction (its stiffness), falls (its gravity), keeps a part of its speed (one minus its drag), stays at the bone's length, and is pushed out of the spring's sphere and capsule colliders; the joint turns to point at the tip. Tips are kept in the world, or in the axes of the spring's center node, so the springs swing when the model moves in the world and come back to rest when it stops. A frame longer than 1/60 s is stepped in parts, and one longer than 1/15 s counts as 1/15 s. The first frame, and a frame after the model moved more than half a metre at its scale, puts every tip at its rest. While the springs rest and the model does not move, the instance reports no change of its skin, so the frame's depth-derived passes settle.
+
+## Expressions
+
+`entity.Models.SetExpression(name, weight)` sets one expression of an instance, 0 (off) to 1, and moves the morph targets and colors its expressions bind. The weights mix as VRM says: a binary expression is on from 0.5, and an expression that overrides blink, look-at or the mouth blocks those (they count 0 while it is on) or blends them (they are scaled by one minus its weight). A morph target's weight is the sum of its binds, at most 1. Each expression holds its weight until it is set again. A color bind changes the material of every instance of the model.
+
+```csharp title="Blink, smile and say 'ah'"
+pet.Models.SetExpression("blink", 1);
+pet.Models.SetExpression("happy", 0.8f);
+if (pet.Models.SetExpression("aa", 0.6f) == 0)
+    Log("this avatar has no aa");
+```
+
+## Humanoid clips
+
+A VRM avatar has no clips of its own. `Models.HumanoidClip(model, clip)` makes the clip of a VRM animation playable on a VRM avatar and returns the id of the clip that plays it. Each bone of the clip turns the avatar's bone of the same humanoid name by the same turn in the world, from the avatar's own rest, whatever way the two skeletons' bones lie; a VRM 0.x avatar, which faces the other way, is turned half round. The hips' motion is scaled by the ratio of the avatar's hips height to the clip's. Bones the avatar does not have are left out, and its other bones keep their rest or swing. The clip is made once for each pair.
+
+```csharp title="Play wave.vrma on the avatar"
+string id = Models.HumanoidClip(avatarId, Assets.Find("Clips/wave.vrma"));
+if (id.Length > 0)
+{
+    // AnimatorApi passes Guid.ToByteArray() to the engine as it is: build the Guid from the id's bytes in text order.
+    var clip = new Guid(Convert.FromHexString(id.Replace("-", "")));
+    AnimatorApi.CrossFadeSeconds(world, pet.Id, clip, 0.2f);
+}
+```
+
+The first call starts loading both files and returns empty text until both have loaded: call it again on a later frame.
+
+## Who may use an avatar
+
+A VRM avatar's author says in its meta who may use it as an avatar (`avatarPermission`: only the author, people the author licensed, or everyone), whether it may be used commercially, for violent or sexual content, and under which licence. The engine reads these and nothing in it enforces them: a game that lets players bring their own avatar shows the licence and the author, and warns when the avatar is not for everyone.

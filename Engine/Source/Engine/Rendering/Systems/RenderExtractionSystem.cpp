@@ -381,7 +381,7 @@ SkinPaletteOffsets ResolveSkinPaletteOffsets(uint32 skeletonId, bool hasClipAnim
     if (skeletonId == 0 || runtimeId == 0)
         return offsets;
     const auto* runtime = SkeletonStore::Instance().GetRuntime(runtimeId);
-    if (runtime == nullptr || (!hasClipAnimation && !runtime->GraphPoseActive) ||
+    if (runtime == nullptr || (!hasClipAnimation && !runtime->GraphPoseActive && !runtime->PosedWithoutClip()) ||
         runtime->CompactSkinMatrices.empty())
         return offsets;
     offsets.Current = runtime->AtlasPaletteOffsetBones;
