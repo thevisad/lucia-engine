@@ -23,6 +23,8 @@ namespace
 constexpr std::uint32_t kSampleRate = 16000;
 // Audio this far behind is dropped unheard, rather than kept.
 constexpr std::size_t kMostWaiting = 4 * kSampleRate;
+// After the word is heard, it is not heard again within this much audio: a score that wavers as the word passes is one word.
+constexpr std::uint64_t kOnceWithin = kSampleRate;
 } // namespace
 
 struct WakeWord::Implementation
@@ -130,6 +132,7 @@ struct WakeWord::Implementation
         }
         std::vector<std::int16_t> steps;
         bool armed = true;
+        std::uint64_t quietUntil = 0;
         for (;;)
         {
             {
@@ -142,18 +145,20 @@ struct WakeWord::Implementation
                     reset = false;
                     model->Reset();
                     armed = true;
+                    quietUntil = 0;
                 }
                 const std::size_t whole = waiting.size() - waiting.size() % WakeWordModel::kStepSamples;
                 steps.assign(waiting.begin(), waiting.begin() + static_cast<std::ptrdiff_t>(whole));
                 waiting.erase(waiting.begin(), waiting.begin() + static_cast<std::ptrdiff_t>(whole));
             }
-            if (!Listen(steps, armed))
+            if (!Listen(steps, armed, quietUntil))
                 return;
         }
     }
 
-    // Listens to whole steps, outside the lock. The word is heard once each time the score rises to the threshold.
-    bool Listen(const std::vector<std::int16_t>& steps, bool& armed)
+    // Listens to whole steps, outside the lock. The word is heard once each time the score rises to the threshold, and not
+    // again within kOnceWithin.
+    bool Listen(const std::vector<std::int16_t>& steps, bool& armed, std::uint64_t& quietUntil)
     {
         for (std::size_t at = 0; at < steps.size(); at += WakeWordModel::kStepSamples)
         {
@@ -175,10 +180,11 @@ struct WakeWord::Implementation
                 passed += steps.size() - at - WakeWordModel::kStepSamples;
                 return true;
             }
-            if (score >= part.threshold && armed)
+            if (score >= part.threshold && armed && passed >= quietUntil)
             {
                 heard.push_back({passed, score});
                 armed = false;
+                quietUntil = passed + kOnceWithin;
             }
             else if (score < part.threshold)
                 armed = true;

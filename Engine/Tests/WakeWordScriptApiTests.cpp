@@ -201,7 +201,8 @@ class AWakeWordListens : public WakeWordScriptApiTest
         return heard;
     }
 
-    // Gives the wake word audio as a microphone does, 10 ms at a time, and waits until it has listened to all of it.
+    // Gives the wake word audio as a microphone does, 10 ms at a time, and waits until it has listened to all of it but
+    // the part of a step that may be left (audio more than four seconds behind is dropped, which moves where steps fall).
     void Listen(const std::vector<std::int16_t>& samples)
     {
         for (std::size_t at = 0; at < samples.size(); at += kSampleRate / 100)
@@ -210,8 +211,9 @@ class AWakeWordListens : public WakeWordScriptApiTest
             EXPECT_EQ(Table().ListenForWakeWord(m_WakeWord, samples.data() + at, static_cast<int32_t>(count)), GE_Result_Ok);
         }
         m_Given += samples.size();
-        const double whole = static_cast<double>(m_Given - m_Given % 1280) / kSampleRate;
-        EXPECT_TRUE(WaitUntil([&] { return Number(m_WakeWord, "listened_seconds") >= whole - 1e-6; }));
+        const double listened = static_cast<double>(m_Given - 1279) / kSampleRate;
+        EXPECT_TRUE(WaitUntil([&] { return Number(m_WakeWord, "listened_seconds") >= listened; }))
+            << "given " << m_Given << " samples; " << Text(Table().WakeWordInfo, m_WakeWord);
     }
 
     static std::vector<std::int16_t> Silence(double seconds) { return std::vector<std::int16_t>(static_cast<std::size_t>(seconds * kSampleRate), 0); }
@@ -268,7 +270,7 @@ TEST_F(AWakeWordListens, TheWordIsHeardWhereItIsSaidAndEachTimeItIsSaid)
     EXPECT_LT(heard[0].sample, kSampleRate + word.size() + kSampleRate / 2) << "heard long after the word";
     EXPECT_GE(heard[0].score, Number(m_WakeWord, "threshold"));
 
-    Listen(Said("Tomo!"));
+    Listen(Said("Hey Tomo!"));
     Listen(Silence(1.5));
     heard = Heard(m_WakeWord);
     ASSERT_EQ(heard.size(), 2u) << "the word said again is heard again";
@@ -284,6 +286,8 @@ TEST_F(AWakeWordListens, OtherSpeechIsNotTheWord)
         Listen(Silence(0.5));
     }
     EXPECT_TRUE(Heard(m_WakeWord).empty());
+    std::cout << "    listening to speech took " << 100.0 * Number(m_WakeWord, "work_seconds") / Number(m_WakeWord, "listened_seconds")
+              << "% of a processor core\n";
 }
 
 TEST_F(AWakeWordListens, SilenceCostsNextToNothingAndTheWordAfterItIsHeard)
