@@ -8,10 +8,10 @@ A game can see its player: a character that follows a face, a menu that answers 
 | Call | What it does |
 |---|---|
 | `Vision.ListCameras()` | The cameras of this computer, as JSON. |
-| `Vision.OpenCamera(camera, picturesPerSecond)` | Opens a camera, and returns its watcher's id at once. |
+| `Vision.OpenCamera(camera, picturesPerSecond)` | Opens a camera (an id from `ListCameras`, or `""` for the first one that gives pictures), and returns its watcher's id at once. |
 | `Vision.OpenPictures()`, `ShowPicture(watcher, pixels, width, height)` | A watcher of pictures the game shows it. |
 | `Vision.LookFor(watcher, sight, modelPath, everySeconds)` | What to look for, with which model, how often. |
-| `Vision.GetWatcherState(watcher)`, `WatcherError(watcher)` | Opening, Watching or Failed, and why. |
+| `Vision.GetWatcherState(watcher)`, `WatcherError(watcher)` | Opening, Watching (its camera gives pictures) or Failed, and why. |
 | `Vision.PictureCount(watcher)`, `PictureSize(watcher)`, `PictureBrightness(watcher)` | How many pictures it has looked at, and how large and how bright the latest is. |
 | `Vision.ReadPicture(watcher, corner, size, side, pixels)` | A part of the latest picture, for a model that sees. |
 | `Vision.ReadFaces`, `ReadFacePoints`, `ReadExpression`, `ExpressionNames` | The faces in the latest picture. |
@@ -31,6 +31,8 @@ A camera is on, with its light, from `OpenCamera` to `CloseWatcher`. Open it onl
 ulong watcher = Vision.OpenCamera("", picturesPerSecond: 10f);
 Vision.LookFor(watcher, Sight.Faces, modelPath: facePath, everySeconds: 0f);
 ```
+
+With no camera named, the watcher tries the computer's cameras in the order `ListCameras` gives them, and keeps the first that gives a picture within about five seconds: the first one listed can give none (an infrared or a virtual camera, one another program holds). If none does, the watcher fails, and `WatcherError` says what each camera did.
 
 ```csharp title="Each frame, when there is a new picture"
 ulong pictures = Vision.PictureCount(watcher);
