@@ -156,9 +156,13 @@ class Window
     static bool SupportsLayeredPresentation();
     // Shows `pixels` as the window's layered image from now on: rows top-down, `rowPitch` bytes apart,
     // four bytes a pixel in B, G, R, A order, the colour premultiplied by alpha. The window takes the
-    // image's size. Its swapchain presents are no longer seen. False where the platform has no layered
-    // windows or the call fails.
+    // image's size. A swapchain presenting into the same window can still cover the image (a driver
+    // that presents through DXGI flips its opaque frames over it), so the owner presents its swapchain
+    // into another, hidden window. False where the platform has no layered windows or the call fails.
     bool PresentLayered(const std::uint8_t* pixels, std::uint32_t width, std::uint32_t height, std::size_t rowPitch);
+    // Waits until the desktop compositor has drawn its next frame (DwmFlush on Windows), which paces
+    // layered images to the display. False, at once, where there is no compositor to wait for.
+    static bool WaitForCompositor();
 
     // Windows-specific: make the window use a smaller tool-window nonclient style
     // (no-op on non-Windows platforms). Typically removes taskbar button and uses

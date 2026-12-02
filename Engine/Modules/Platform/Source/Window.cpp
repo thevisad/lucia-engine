@@ -28,6 +28,7 @@
 #define OEMRESOURCE
 #endif
 #include <windows.h>
+#include <dwmapi.h>
 #elif defined(__APPLE__)
 // Forward declarations for macOS Objective-C++ implementations
 extern "C" {
@@ -1318,6 +1319,15 @@ bool Window::PresentLayered(const std::uint8_t* pixels, std::uint32_t width, std
     (void)width;
     (void)height;
     (void)rowPitch;
+    return false;
+#endif
+}
+
+bool Window::WaitForCompositor()
+{
+#if defined(_WIN32)
+    return SUCCEEDED(DwmFlush());
+#else
     return false;
 #endif
 }

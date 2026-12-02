@@ -121,11 +121,39 @@ bool RuntimeHost::InitWindow()
     desc.MousePassthrough = m_Desc.MousePassthrough;
     desc.PositionX = m_Desc.PositionX;
     desc.PositionY = m_Desc.PositionY;
+    // Windows has no Vulkan driver whose swapchain composites alpha over the desktop, so a transparent
+    // window shows its frames as layered images (RenderFrameRG). It starts hidden and shows with its
+    // first image: shown at once, the desktop would see a black square until the first frame is ready,
+    // seconds on a first start while the pipelines compile.
+    m_ShowWithFirstLayeredFrame = m_Desc.Transparent && Platform::Window::SupportsLayeredPresentation();
+    desc.StartHidden = m_ShowWithFirstLayeredFrame;
 
     if (!m_Window->Create(desc))
     {
         Logger::Log::Error("Runtime: Failed to create window");
         return false;
+    }
+    // The swapchain of such a window presents into a hidden window of the same size instead: in the
+    // window itself its opaque frames can cover the layered image (a driver that presents through DXGI
+    // flips them over it), and the desktop then shows a black background around the scene.
+    if (m_ShowWithFirstLayeredFrame)
+    {
+        int fbW = 0, fbH = 0;
+        m_Window->GetFramebufferSize(fbW, fbH);
+        Platform::WindowDesc frames{};
+        frames.Title = m_Desc.Title;
+        frames.Width = fbW > 0 ? fbW : desc.Width;
+        frames.Height = fbH > 0 ? fbH : desc.Height;
+        frames.Decorated = false;
+        frames.ToolWindow = true;
+        frames.StartHidden = true;
+        m_RenderWindow = std::make_unique<Platform::Window>();
+        if (!m_RenderWindow->Create(frames))
+        {
+            Logger::Log::Warning("Runtime: no hidden window for the transparent window's swapchain; it presents into "
+                                 "the window itself, whose background may then show black");
+            m_RenderWindow.reset();
+        }
     }
     if (m_Desc.Transparent && !m_Window->IsFramebufferTransparent())
         Logger::Log::Warning("Runtime: a transparent window was requested, but the window system does not composite "
@@ -184,7 +212,12 @@ void RuntimeHost::RecreateSwapchain(int width, int height)
 {
     // A minimized window reports zero, which no swapchain can take.
     if (m_RenderCtx && width > 0 && height > 0)
+    {
+        // A Win32 surface's swapchain takes its window's size, so the hidden render window follows.
+        if (m_RenderWindow)
+            m_RenderWindow->SetWindowSize(width, height);
         m_RenderCtx->RecreateWindowTargetSwapchain(static_cast<uint32>(width), static_cast<uint32>(height));
+    }
 }
 
 void RuntimeHost::FollowFramebufferSize(int width, int height)
@@ -223,7 +256,9 @@ bool RuntimeHost::InitRendering()
     desc.applicationName = m_Desc.Title;
     desc.vsync = m_Desc.VSync;
     desc.transparentWindowTargets = m_Desc.Transparent;
-    desc.compatibleWindow = m_Window ? m_Window->GetNativeHandle() : nullptr;
+    // The window the swapchain presents into: the hidden render window when there is one.
+    Platform::Window* frameWindow = m_RenderWindow ? m_RenderWindow.get() : m_Window.get();
+    desc.compatibleWindow = frameWindow ? frameWindow->GetNativeHandle() : nullptr;
     desc.hdrEnabled = m_Desc.HdrEnabled;
     desc.hdrMode = m_Desc.HdrMode;
     desc.hdrSwapchainBitDepth = m_Desc.HdrBitDepth;
@@ -236,7 +271,7 @@ bool RuntimeHost::InitRendering()
     m_RenderCtx = std::make_unique<Engine::Renderer::RenderDeviceContext>();
     Engine::Renderer::RenderDeviceContext::InitParams params{};
     params.deviceDesc = desc;
-    params.windowHandle = m_Window->GetNativeHandle();
+    params.windowHandle = frameWindow->GetNativeHandle();
 
     int fbW = 0, fbH = 0;
     m_Window->GetFramebufferSize(fbW, fbH);
@@ -487,6 +522,16 @@ void RuntimeHost::Render(float deltaTime)
 
     // Present MUST follow a successful BeginFrame to return the swapchain image.
     device->Present();
+
+    // A swapchain presenting into the hidden render window may not wait for the display (nothing of it
+    // is shown); a frame back in under 5 ms then waits for the desktop compositor, which shows the
+    // layered images, so the frame rate stays the display's.
+    if (m_RenderWindow && m_LayeredFrame)
+    {
+        if (std::chrono::steady_clock::now() - m_LastLayeredFrameEnd < std::chrono::milliseconds(5))
+            Platform::Window::WaitForCompositor();
+        m_LastLayeredFrameEnd = std::chrono::steady_clock::now();
+    }
 }
 
 void RuntimeHost::RenderFrameRG(Engine::Renderer::RenderServices& rs,
@@ -556,8 +601,10 @@ void RuntimeHost::RenderFrameRG(Engine::Renderer::RenderServices& rs,
     // when its swapchain composites alpha, or when the platform shows the frame as a layered window
     // instead (Windows, where NVIDIA's Vulkan swapchain is opaque): otherwise the cleared background
     // would present as black.
+    // With its swapchain in the hidden render window, the window shows only layered images.
     const bool composited = device.IsWindowTargetAlphaComposited();
-    const bool layered = m_Desc.Transparent && !composited && Platform::Window::SupportsLayeredPresentation();
+    const bool layered = m_Desc.Transparent &&
+                         (m_RenderWindow || (!composited && Platform::Window::SupportsLayeredPresentation()));
     const bool transparent = m_Desc.Transparent && (composited || layered);
     m_LayeredFrame = layered;
     if (layered)
@@ -569,7 +616,12 @@ void RuntimeHost::RenderFrameRG(Engine::Renderer::RenderServices& rs,
                               "layered window (its frames read back; clicks pass where it is clear)");
         }
         Rendering::ViewReadbackResult shown;
-        if (m_LayeredPresent->TakeNewest(shown))
+        // The window takes its layered image's size, so an image read back before a resize would size it
+        // back: one of another size is skipped, unless the sizes keep differing.
+        const bool taken = m_LayeredPresent->TakeNewest(shown);
+        const bool sized = taken && shown.width == w && shown.height == h;
+        m_LayeredSizeMismatches = taken && !sized ? m_LayeredSizeMismatches + 1 : 0;
+        if (taken && (sized || m_LayeredSizeMismatches > 8))
         {
             if (m_Window->PresentLayered(shown.pixels.data(), shown.width, shown.height, std::size_t{shown.width} * 4))
             {
@@ -581,6 +633,13 @@ void RuntimeHost::RenderFrameRG(Engine::Renderer::RenderServices& rs,
             {
                 Logger::Log::Warning("Runtime: the layered window refused a frame; the overlay may not show");
                 m_WarnedLayeredPresent = true;
+            }
+            // The window was created hidden: it shows with its first image (or the first refusal, after
+            // which it would never show at all).
+            if (m_ShowWithFirstLayeredFrame)
+            {
+                m_Window->Show();
+                m_ShowWithFirstLayeredFrame = false;
             }
         }
     }
@@ -965,6 +1024,11 @@ void RuntimeHost::Shutdown()
     {
         m_Window->Destroy();
         m_Window.reset();
+    }
+    if (m_RenderWindow)
+    {
+        m_RenderWindow->Destroy();
+        m_RenderWindow.reset();
     }
 
     Platform::Window::Terminate();

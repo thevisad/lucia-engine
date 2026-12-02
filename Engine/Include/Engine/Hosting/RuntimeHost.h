@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <chrono>
 #include <memory>
 #include <string>
 
@@ -200,6 +201,18 @@ private:
     bool m_LayeredFrame = false;
     bool m_WarnedLayeredPresent = false;
     bool m_LayeredShown = false;
+    // Windows, transparent window: the swapchain presents into this hidden window instead, so its
+    // opaque frames never cover the layered image on the desktop. Null everywhere else (and if it
+    // could not be made, when the window's own swapchain is used as before).
+    std::unique_ptr<Platform::Window> m_RenderWindow;
+    // The window was created hidden and shows with its first layered frame, so the desktop never
+    // sees it before it has an image (a black square while the first frame's pipelines compile).
+    bool m_ShowWithFirstLayeredFrame = false;
+    // When the last frame of the hidden render window ended: its swapchain may not wait for the
+    // display, and then the desktop compositor paces the frames.
+    std::chrono::steady_clock::time_point m_LastLayeredFrameEnd{};
+    // Layered images in a row whose size was not the window's (one read back before a resize).
+    uint32_t m_LayeredSizeMismatches = 0;
 
     // Game UI host: composites UIDocument entities over FinalColor before the
     // terminal encode — the runtime HUD. Lazy-created on first render.
