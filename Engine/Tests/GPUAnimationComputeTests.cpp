@@ -154,7 +154,7 @@ uint32 RegisterClip(std::vector<AnimChannel> channels)
 {
     const GUID clipGuid = GUID::Generate();
     auto clip = MakeShared<AnimationClip>(clipGuid, std::filesystem::path("Synthetic://GPUTest"));
-    clip->SetChannelsAndDurationForTest(std::move(channels), 1.0f);
+    clip->SetChannelsAndDuration(std::move(channels), 1.0f);
     return ClipStore::Instance().RegisterRuntimeClip(clipGuid, std::move(clip));
 }
 

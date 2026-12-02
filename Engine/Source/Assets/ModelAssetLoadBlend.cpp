@@ -1838,7 +1838,7 @@ bool ModelAsset::LoadFromBlendData(std::span<const uint8> data,
             auto clip = std::make_shared<AnimationClip>(clipGuid, sidecarPath);
             clip->SetSelectedAnimationIndex(static_cast<uint32>(actionIndex));
             clip->SetSourceInfo(GetPath(), static_cast<uint32>(actionIndex));
-            clip->SetChannelsAndDurationForTest(channels, duration);
+            clip->SetChannelsAndDuration(channels, duration);
 
             // Persist as a sidecar so re-imports / external clip browsers
             // can resolve via path. Skip when this is a staging clone

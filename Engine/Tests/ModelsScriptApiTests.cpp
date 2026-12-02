@@ -4,8 +4,11 @@
 // meshes gets an entity for each, the call answers no entity until the model has loaded, and ids that are not models,
 // and a model that cannot load, are refused; a headless host answers no entity. SetMorphWeight sets a named morph
 // target on every mesh under an instance's root, and only there. TurnBone turns a named bone of the instance it was asked
-// for, over its clip, until it is let go.
+// for, over its clip, until it is let go. A VRM avatar tells its meta, humanoid bones and expressions (AvatarInfo), an
+// instance of it swings its spring bones and sets its expressions (SetExpression), and a VRM animation's clip becomes
+// a clip of the avatar's bones (HumanoidClip).
 #include "AssetCore/GUID.h"
+#include "Assets/AnimationClip.h"
 #include "Assets/AssetManager.h"
 #include "Assets/AssetRegistry.h"
 #include "Components/Animation/Animator.h"
@@ -21,6 +24,7 @@
 #include "ECS/ECSTemplates.h"
 #include "ECS/Query.h"
 #include "ECS/World.h"
+#include "ECSModules/Rendering/ClipStore.h"
 #include "ECSModules/Rendering/SkeletonStore.h"
 #include "Engine/Build/PackagedGameLayout.h"
 #include "Engine/Hosting/RuntimeHost.h"
@@ -38,6 +42,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <limits>
@@ -50,6 +55,7 @@
 #include <string_view>
 
 #include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
 
 using namespace GameEngine;
 namespace fs = std::filesystem;
@@ -128,6 +134,55 @@ Call ScriptTurnBone(uint32_t root, std::string_view bone, const Mathematics::Qua
     return call;
 }
 
+Call ScriptSetExpression(uint32_t root, std::string_view expression, float weight)
+{
+    Call call;
+    int32_t binds = -1;
+    call.Result = Table().SetExpression(root, expression.data(), static_cast<int32_t>(expression.size()), weight, &binds);
+    call.Entity = static_cast<uint32_t>(binds);
+    return call;
+}
+
+// The text a call answers, and its result code.
+struct TextCall
+{
+    int32_t Result = 0;
+    std::string Text;
+};
+
+TextCall ScriptAvatarInfo(std::string_view model)
+{
+    TextCall call;
+    char text[4096] = {};
+    int32_t length = 0;
+    call.Result = Table().AvatarInfo(model.data(), static_cast<int32_t>(model.size()), text, sizeof(text), &length);
+    call.Text.assign(text, static_cast<size_t>(std::clamp<int32_t>(length, 0, sizeof(text))));
+    return call;
+}
+
+TextCall ScriptHumanoidClip(std::string_view model, std::string_view clip)
+{
+    TextCall call;
+    char text[128] = {};
+    int32_t length = 0;
+    call.Result = Table().HumanoidClip(model.data(), static_cast<int32_t>(model.size()), clip.data(),
+                                       static_cast<int32_t>(clip.size()), text, sizeof(text), &length);
+    call.Text.assign(text, static_cast<size_t>(std::clamp<int32_t>(length, 0, sizeof(text))));
+    return call;
+}
+
+// A VRM 1.0 avatar of TestFiles::VrmAvatarGlb: its head, a blinking-blocking binary "happy" that bends the face's
+// second morph target half way, and a spring from HairRoot to HairTip.
+constexpr std::string_view kAvatarExtensions = R"({
+  "VRMC_vrm": {"specVersion": "1.0",
+    "meta": {"name": "Testa", "authors": ["Ann"], "licenseUrl": "https://vrm.dev/licenses/1.0/",
+             "avatarPermission": "onlyAuthor"},
+    "humanoid": {"humanBones": {"hips": {"node": 0}, "head": {"node": 1}}},
+    "expressions": {"preset": {"happy": {"isBinary": true, "overrideBlink": "block",
+                                         "morphTargetBinds": [{"node": 4, "index": 1, "weight": 0.5}]}}}},
+  "VRMC_springBone": {"specVersion": "1.0", "springs": [{"joints": [{"node": 2}, {"node": 3}]}]}
+})";
+
 std::string LastScriptError()
 {
     char text[512] = {};
@@ -163,6 +218,9 @@ class ModelsScriptApiTest : public ::testing::Test
         WriteFile(m_Root / "Assets/notes.txt", "not a model");
         WriteFile(m_Root / "Assets/Models/Broken.glb", "not a glTF binary");
         WriteFile(m_Root / "Assets/Models/Face.glb", TestFiles::MorphWeightsGlb(false));
+        WriteFile(m_Root / "Assets/Models/Testa.vrm",
+                  TestFiles::VrmAvatarGlb(R"(["VRMC_vrm", "VRMC_springBone"])", kAvatarExtensions));
+        WriteFile(m_Root / "Assets/Models/Nod.vrma", TestFiles::VrmAnimationGlb());
 
         ScriptsConfig scripts{};
         scripts.disableClr = true;
@@ -233,6 +291,21 @@ class ModelsScriptApiTest : public ::testing::Test
             m_Application->Tick();
         }
         return std::nullopt;
+    }
+
+    // Calls `call` each frame until it answers text; empty at the frame cap.
+    template <typename Ask>
+    std::string TextWhenLoaded(Ask ask)
+    {
+        for (int frame = 0; frame < kFrameCap; ++frame)
+        {
+            const TextCall answer = ask();
+            EXPECT_EQ(answer.Result, GE_Result_Ok) << LastScriptError();
+            if (!answer.Text.empty() || answer.Result != GE_Result_Ok)
+                return answer.Text;
+            m_Application->Tick();
+        }
+        return {};
     }
 
     fs::path m_PreviousCwd;
@@ -483,4 +556,105 @@ TEST_F(ModelsHeadless, AHostWithoutARendererAnswersNoEntity)
         m_Application->Tick();
     }
     EXPECT_EQ(Count<Components::Animator>(), 0);
+}
+
+TEST_F(ModelsHeadless, AVrmAvatarTellsItsMetaBonesAndExpressionsAndAGltfIsNotOne)
+{
+    const std::string testa = Id("Models/Testa.vrm");
+    const std::string text = TextWhenLoaded([&] { return ScriptAvatarInfo(testa); });
+    const nlohmann::json info = nlohmann::json::parse(text, nullptr, false);
+    ASSERT_TRUE(info.is_object()) << text;
+    EXPECT_EQ(info["specVersion"], "1.0");
+    EXPECT_EQ(info["front"], "+Z");
+    EXPECT_EQ(info["meta"]["name"], "Testa");
+    EXPECT_EQ(info["meta"]["avatarPermission"], "onlyAuthor");
+    EXPECT_EQ(info["humanBones"]["head"]["node"], "Head");
+    EXPECT_FLOAT_EQ(info["humanBones"]["head"]["position"][1].get<float>(), 1.3f);
+    EXPECT_EQ(info["expressions"][0]["name"], "happy");
+    EXPECT_EQ(info["springs"], 1);
+
+    const std::string face = Id("Models/Face.glb");
+    // Loaded, a plain glTF answers no text; it never answers before it has loaded either.
+    for (int frame = 0; frame < 30; ++frame)
+    {
+        const TextCall call = ScriptAvatarInfo(face);
+        ASSERT_EQ(call.Result, GE_Result_Ok) << LastScriptError();
+        EXPECT_TRUE(call.Text.empty());
+        m_Application->Tick();
+    }
+    // A text file is an asset too; once it has loaded, it is refused as not a model.
+    const std::string notes = Id("notes.txt");
+    TextCall refused;
+    for (int frame = 0; frame < kFrameCap && refused.Result == GE_Result_Ok; ++frame)
+    {
+        refused = ScriptAvatarInfo(notes);
+        m_Application->Tick();
+    }
+    EXPECT_NE(refused.Result, GE_Result_Ok);
+    EXPECT_NE(LastScriptError().find("is not a model"), std::string::npos) << LastScriptError();
+}
+
+TEST_F(ModelsHeadless, AVrmAnimationsClipBecomesAClipOfTheAvatarsBones)
+{
+    const std::string testa = Id("Models/Testa.vrm");
+    const std::string nod = Id("Models/Nod.vrma");
+    const std::string id = TextWhenLoaded([&] { return ScriptHumanoidClip(testa, nod); });
+    ASSERT_FALSE(id.empty()) << LastScriptError();
+    EXPECT_EQ(ScriptHumanoidClip(testa, nod).Text, id) << "the same pair gives the same clip";
+
+    auto& clips = Engine::Renderer::ClipStore::Instance();
+    const auto clip = clips.Get(clips.GetIndexIfPresent(GUID(id)));
+    ASSERT_NE(clip, nullptr);
+    EXPECT_FLOAT_EQ(clip->GetDuration(), 1.0f);
+    const auto& channels = clip->GetChannels();
+    ASSERT_EQ(channels.size(), 1u);
+    EXPECT_EQ(channels[0].targetName, "Head");
+    EXPECT_EQ(channels[0].boneIndex, 1u);
+    // Both rest poses are unturned: the head turns as the file's head does, a quarter about X.
+    EXPECT_NEAR(std::fabs(channels[0].keys.back().rotation[0]), 0.70710678f, 1.0e-5f);
+
+    EXPECT_NE(ScriptHumanoidClip(nod, testa).Result, GE_Result_Ok) << "the avatar and the clip swapped";
+    EXPECT_NE(LastScriptError().find("is not a VRM avatar"), std::string::npos) << LastScriptError();
+}
+
+TEST_F(ModelsWithRenderer, AVrmAvatarsInstanceSwingsItsSpringsAndSetsItsExpressions)
+{
+    const std::optional<uint32_t> root = InstantiateWhenLoaded(Id("Models/Testa.vrm"));
+    ASSERT_TRUE(root.has_value());
+    bool springs = false;
+    EngineCore::GetInstance().GetPrimaryWorld()->Query<ECS::Read<Components::SkeletonRef>>().Each(
+        [&](const Components::SkeletonRef& reference)
+        {
+            const auto* runtime = Engine::Renderer::SkeletonStore::Instance().GetRuntime(reference.runtimeId);
+            springs = springs || (runtime && runtime->Springs);
+        });
+    EXPECT_TRUE(springs) << "the instance's skeleton has its spring bones";
+    // With no clip playing, the instance is posed from its rest with its springs: its skin palette is made.
+    for (int frame = 0; frame < 3; ++frame)
+        m_Application->Tick();
+    bool posed = false;
+    EngineCore::GetInstance().GetPrimaryWorld()->Query<ECS::Read<Components::SkeletonRef>>().Each(
+        [&](const Components::SkeletonRef& reference)
+        {
+            const auto* runtime = Engine::Renderer::SkeletonStore::Instance().GetRuntime(reference.runtimeId);
+            posed = posed || (runtime && runtime->PosedWithoutClip() && !runtime->CompactSkinMatrices.empty());
+        });
+    EXPECT_TRUE(posed) << "the springs' pose is skinned without a clip";
+
+    const auto faceWeight = [&]
+    {
+        float weight = -1.0f;
+        EngineCore::GetInstance().GetPrimaryWorld()->Query<ECS::Read<Components::MorphTargetWeights>>().Each(
+            [&](const Components::MorphTargetWeights& morph) { weight = morph.weights[1]; });
+        return weight;
+    };
+    const Call happy = ScriptSetExpression(*root, "happy", 0.6f);
+    ASSERT_EQ(happy.Result, GE_Result_Ok) << LastScriptError();
+    EXPECT_EQ(happy.Entity, 1u) << "happy binds one morph target";
+    EXPECT_FLOAT_EQ(faceWeight(), 0.5f) << "binary: on from 0.5, at its bind's weight";
+    EXPECT_EQ(ScriptSetExpression(*root, "happy", 0.4f).Entity, 1u);
+    EXPECT_FLOAT_EQ(faceWeight(), 0.0f);
+    EXPECT_EQ(ScriptSetExpression(*root, "surprised", 1.0f).Entity, 0u) << "the avatar has no surprised";
+    EXPECT_NE(ScriptSetExpression(*root, "happy", std::numeric_limits<float>::quiet_NaN()).Result, GE_Result_Ok);
+    EXPECT_NE(ScriptSetExpression(*root, "", 1.0f).Result, GE_Result_Ok);
 }

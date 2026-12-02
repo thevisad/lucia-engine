@@ -29,7 +29,7 @@ protected:
         Engine::Renderer::ClipStore::Instance().ClearForTest();
         const GUID guid = GUID::Generate();
         auto clip = MakeShared<AnimationClip>(guid, "Synthetic://ClipTime");
-        clip->SetChannelsAndDurationForTest({}, 1.0f);
+        clip->SetChannelsAndDuration({}, 1.0f);
         Engine::Renderer::ClipStore::Instance().RegisterRuntimeClip(guid, clip);
         m_Animator.ClipIndex = Engine::Renderer::ClipStore::Instance().GetIndexIfPresent(guid);
         ASSERT_NE(m_Animator.ClipIndex, 0u);

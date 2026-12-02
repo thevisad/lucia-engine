@@ -43,6 +43,11 @@ set(ANIMATION_SOURCES
     Source/Skeleton/SkeletonProfile.cpp
     Source/TweenService.cpp
     Source/VRM1Importer.cpp
+    Source/Vrm/HumanoidClipRetarget.cpp
+    Source/Vrm/SpringBoneSimulation.cpp
+    Source/Vrm/VrmAvatar.cpp
+    Source/Vrm/VrmConstraints.cpp
+    Source/Vrm/VrmExpressionMix.cpp
     Source/Nodes/AdditiveBlendNode.cpp
     Source/Nodes/Blend2Node.cpp
     Source/Nodes/BlendSpace1DNode.cpp

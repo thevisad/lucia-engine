@@ -1,6 +1,6 @@
 ---
 title: Assets from scripts
-description: Find an asset's id by its path, mount a folder of files the game gets while it runs, such as downloads, so they become assets that components can use, and put a model into the world.
+description: Find an asset's id by its path, mount a folder of files the game gets while it runs, such as downloads, so they become assets that components can use, and put a model, a VRM avatar among them, into the world.
 ---
 
 A component names an asset by its id: a `MeshRenderer`'s mesh, a `ParticleRenderer`'s texture, an `AudioEmitter`'s clip. A scene file names assets by path, and the engine resolves the paths when it loads the scene. The `Assets` script API does the same for a script, and it adds folders the game fills while it runs.
@@ -9,10 +9,13 @@ A component names an asset by its id: a `MeshRenderer`'s mesh, a `ParticleRender
 |---|---|
 | `Assets.Find(path)` | The id of the asset at `path` as text, or the empty string when there is none. |
 | `Assets.Mount(alias, folder)` | Adds `folder`, an absolute path, as the asset source `alias`. Returns false when it cannot. |
-| `Models.Instantiate(model)` | Puts an instance of the glTF or GLB model with the id `model` into the world, and returns its root entity once the model has loaded. |
+| `Models.Instantiate(model)` | Puts an instance of the glTF, GLB or VRM model with the id `model` into the world, and returns its root entity once the model has loaded. |
 | `entity.Models.SetMorphWeight(target, weight)` | Sets the morph target `target` on the instance's meshes, and returns how many targets it set. |
 | `entity.Models.TurnBone(bone, rotation)` | Turns the bone `bone` of the instance on top of its clip, and returns how many skeletons had it. |
 | `entity.Models.SetMaterialColor(material, color)` | Sets the base color of the material `material` of the instance's model, and returns how many materials it set. |
+| `Models.AvatarInfo(model)` | What the VRM avatar `model` says about itself (meta, humanoid bones, expressions), as JSON text. |
+| `entity.Models.SetExpression(expression, weight)` | Sets an expression of a VRM avatar's instance, and returns how many morph targets and colors it binds. |
+| `Models.HumanoidClip(model, clip)` | Makes the clip of the VRM animation `clip` playable on the VRM avatar `model`, and returns the clip's id. |
 
 ## Find an asset by its path
 
@@ -120,5 +123,22 @@ pet.Models.SetMaterialColor("blush_L", new Vector4(1, 1, 1, 0.3f));
 It holds until you set it again. Every instance of the model shares its materials, so they all change. It returns how many
 materials it set, 0 when the instance has none of that name. A color that is not finite, an empty name and an entity that
 does not exist are refused.
+
+### VRM avatars
+
+A `.vrm` file is a model whose file also says who made it and who may use it, which node is which humanoid bone, and the
+expressions of its face; its spring bones swing on every instance. `AvatarInfo` gives all that as JSON text, empty until
+the model has loaded and for a model that is not a VRM avatar; `SetExpression` sets an expression of an instance; and
+`HumanoidClip` plays a VRM animation (`.vrma`) on it. [VRM avatars](../assets/vrm-avatars.mdx) describes each.
+
+```csharp title="Show who made the avatar, then smile"
+string info = Models.AvatarInfo(avatarId);
+if (info.Length > 0)
+{
+    using JsonDocument avatar = JsonDocument.Parse(info);
+    Log(avatar.RootElement.GetProperty("meta").GetProperty("name").GetString());
+    pet.Models.SetExpression("happy", 1);
+}
+```
 
 A host without a renderer, such as a headless run, returns `Entity.None` every time. `Instantiate` throws an `EngineCallException` for an id that names no asset, for an asset that is not a model, and for a model that could not be loaded; the log says why. It runs on the main thread.

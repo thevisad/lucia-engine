@@ -38,7 +38,7 @@ SharedPtr<AnimationClip> MakeClip()
     track.keys[0].hasSegmentInterpOverride = true;
     track.keys[0].segmentInterp = AnimInterp::CubicSpline;
     track.keys[1].inTangent[0] = 4.0f;
-    clip->SetChannelsAndDurationForTest({track}, 1.0f);
+    clip->SetChannelsAndDuration({track}, 1.0f);
     return clip;
 }
 

@@ -54,7 +54,9 @@ set(ENGINE_SOURCES
     Source/Assets/ModelAssetLoadFbx.cpp
     Source/Assets/GltfAccessorUnpack.cpp
     Source/Assets/GltfAllocationBudget.cpp
+    Source/Assets/GltfSkinUnion.cpp
     Source/Assets/ModelAssetLoadGltf.cpp
+    Source/Assets/ModelAssetLoadVrm.cpp
     Source/Assets/ModelAssetLoadBlend.cpp
     Source/Assets/SparseMorphTarget.cpp
     Source/Assets/MeshLODGenerator.cpp
@@ -3832,10 +3834,11 @@ endif()
 	    ge_stage_runtime_dependencies(FbxAxisConversionTests)
 	    add_test(NAME FbxAxisConversionTests COMMAND $<TARGET_FILE:FbxAxisConversionTests>)
 
-	    # glTF import refusals (cgltf_validate, extensionsRequired, short external buffers) and the
-	    # animation channel paths the glTF clip path keeps; every document is built in the test.
+	    # glTF import refusals (cgltf_validate, extensionsRequired, short external buffers), the
+	    # animation channel paths the glTF clip path keeps, and VRM avatars; every document is built in the test.
 	    add_executable(GltfImportTests
 	        Tests/GltfImportTests.cpp
+	        Tests/VrmImportTests.cpp
 	        )
 	    target_link_libraries(GltfImportTests PRIVATE
 	        Engine

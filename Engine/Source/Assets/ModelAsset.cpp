@@ -1086,6 +1086,8 @@ bool ModelAsset::AdoptReloadedPayload(Asset& staged) {
     std::swap(m_ImpostorSwitchCoverage, other->m_ImpostorSwitchCoverage);
     std::swap(m_AnimationNames, other->m_AnimationNames);
     std::swap(m_EmbeddedClipGuids, other->m_EmbeddedClipGuids);
+    std::swap(m_VrmAvatar, other->m_VrmAvatar);
+    std::swap(m_VrmAnimationHumanoid, other->m_VrmAnimationHumanoid);
     std::swap(m_PendingRuntimeClips, other->m_PendingRuntimeClips);
     std::swap(m_SubassetDeriveKeys, other->m_SubassetDeriveKeys);
     std::swap(m_BoneLOD, other->m_BoneLOD);
@@ -1138,6 +1140,8 @@ void ModelAsset::Unload() {
     m_HasAnimations = false;
     m_AnimationNames.clear();
     m_EmbeddedClipGuids.clear();
+    m_VrmAvatar.reset();
+    m_VrmAnimationHumanoid.reset();
     m_PendingRuntimeClips.clear();
     m_SubassetDeriveKeys.clear();
     // Keep m_SkeletonId. Reload() unloads and reloads this same instance;
@@ -1278,7 +1282,8 @@ ModelFormat ModelAsset::DetermineFormat(const String& extension) {
     if (extension == ".obj") return ModelFormat::OBJ;
     if (extension == ".fbx") return ModelFormat::FBX;
     if (extension == ".gltf") return ModelFormat::GLTF;
-    if (extension == ".glb") return ModelFormat::GLB;
+    // A VRM avatar (.vrm) and a VRM animation (.vrma) are glTF binaries.
+    if (extension == ".glb" || extension == ".vrm" || extension == ".vrma") return ModelFormat::GLB;
     if (extension == ".blend") return ModelFormat::BLEND;
     return ModelFormat::Unknown;
 }

@@ -10,13 +10,14 @@
 #include "Mathematics/Vector4.h"
 
 #include <cstdint>
+#include <string>
 #include <string_view>
 
 namespace GameEngine::Scene::Script
 {
 
 /// Puts an instance of the model `model` into the world at its origin and returns the instance's root entity. `model`
-/// is a glTF or GLB asset's id, as Assets.Find gives it. The root is the model itself for a single mesh its node does
+/// is a glTF, GLB or VRM asset's id, as Assets.Find gives it. The root is the model itself for a single mesh its node does
 /// not move, else a parent with a child for each mesh, skinned as the file is; an animated model's root carries the
 /// Animator that plays its clips by name. The first call starts loading the model, and every call returns no entity
 /// until it has loaded and, for its first instance, until the pipelines of all its meshes are built (at most 30 s),
@@ -51,5 +52,46 @@ std::int32_t TurnBone(ECS::World& world, ECS::EntityHandle root, std::string_vie
 /// that does not exist are refused.
 // @ge-script @ge-context
 std::int32_t SetMaterialColor(ECS::World& world, ECS::EntityHandle root, std::string_view material, Mathematics::Vector4 color);
+
+/// What the VRM avatar `model` (a .vrm asset's id, as Assets.Find gives it) says about itself, as JSON text:
+/// {"specVersion": "1.0" or "0.x", "front": "+Z" or "-Z" (the way the model faces: VRM 0.x avatars face -Z),
+/// "meta": {"name", "version", "authors": [...], "copyrightInformation", "contactInformation", "references": [...],
+/// "licenseUrl", "licenseName" (VRM 0.x only), "otherLicenseUrl", "avatarPermission" ("onlyAuthor",
+/// "onlySeparatelyLicensedPerson" or "everyone"), "commercialUsage" ("personalNonProfit", "personalProfit" or
+/// "corporation"), "allowExcessivelyViolentUsage", "allowExcessivelySexualUsage", "allowPoliticalOrReligiousUsage",
+/// "allowAntisocialOrHateUsage", "creditNotation", "allowRedistribution", "modification"}, "humanBones": {"head":
+/// {"node": "<the bone's name, as TurnBone takes it>", "position": [x, y, z] (at rest)}, ...} with VRM 1.0's bone names,
+/// "expressions": [{"name", "preset", "binary"}, ...], "lookAt": {"type": "bone" or "expression", "offsetFromHead":
+/// [x, y, z]}, "springs": the number of swinging joints, "bounds": {"min": [x, y, z], "max": [x, y, z]} of its meshes at
+/// rest}, positions in metres in the model's axes. A VRM 0.x avatar's meta, bones and expressions are given in VRM
+/// 1.0's terms. The model's licence is
+/// its author's: show it to whoever uses the avatar. Empty text until the model has loaded (the first call starts
+/// loading it), and for a model that is not a VRM avatar. An id that names no asset or an asset that is not a model is
+/// refused.
+// @ge-script
+std::string AvatarInfo(std::string_view model);
+
+/// Sets the expression `expression` of the VRM avatar instance under `root` (an instance Instantiate made of a .vrm
+/// model) to `weight`, 0 (off) to 1, and moves its face: the morph targets and material colors its expressions bind.
+/// Names are VRM 1.0's presets (happy, angry, sad, relaxed, surprised, aa, ih, ou, ee, oh, blink, blinkLeft,
+/// blinkRight, lookUp, lookDown, lookLeft, lookRight, neutral) or the avatar's own expressions. The weights mix as VRM
+/// says: a binary expression is on from 0.5, and an expression that overrides blink, look-at or the mouth keeps those
+/// shut while it is on. A material color is every instance's, as SetMaterialColor's is. Each expression holds its weight
+/// until it is set again. Returns how many morph targets and colors the expression binds: 0 when the avatar has no
+/// expression of that name (a VRM 0.x avatar has no surprised) or the instance is not of a VRM avatar. A weight that is
+/// not finite, an empty name and an entity that does not exist are refused.
+// @ge-script @ge-context
+std::int32_t SetExpression(ECS::World& world, ECS::EntityHandle root, std::string_view expression, float weight);
+
+/// Makes the humanoid clip `clip` (a VRM animation, .vrma, by its asset id) playable on the VRM avatar `model` and
+/// returns the id of the clip that plays it: give it to the AnimatorApi (PlayState or CrossFadeSeconds) of an instance
+/// of the model. Each bone of the clip moves the avatar's bone of the same humanoid name by the same turn from its rest,
+/// whatever way the two skeletons' bones lie; the hips' motion is scaled by the ratio of the avatar's hips height to the
+/// clip's. Bones the avatar does not have are left out, and the avatar's other bones (hair, a skirt) keep their rest or
+/// swing. The first call starts loading both and every call returns empty text until both have loaded: call it again
+/// on a later frame. The same pair gives the same id. Ids that name no asset, a model that is not a VRM avatar and a
+/// clip that is not a VRM animation are refused.
+// @ge-script
+std::string HumanoidClip(std::string_view model, std::string_view clip);
 
 } // namespace GameEngine::Scene::Script

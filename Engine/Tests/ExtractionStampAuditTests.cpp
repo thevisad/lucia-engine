@@ -101,7 +101,7 @@ uint32 RegisterLoopingClip()
 
     const GUID clipGuid = GUID::Generate();
     auto clip = MakeShared<AnimationClip>(clipGuid, std::filesystem::path("Synthetic://StampAudit"));
-    clip->SetChannelsAndDurationForTest(std::vector<AnimChannel>{ch}, 1.0f);
+    clip->SetChannelsAndDuration(std::vector<AnimChannel>{ch}, 1.0f);
     if (!Engine::Renderer::TestHooks::SetClipCacheForTest(clipGuid, clip))
         return 0;
     return Engine::Renderer::ClipStore::Instance().GetIndexIfPresent(clipGuid);

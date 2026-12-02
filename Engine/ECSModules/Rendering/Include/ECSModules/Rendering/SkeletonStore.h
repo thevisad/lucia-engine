@@ -11,6 +11,12 @@
 #include <vector>
 #include <memory>
 
+namespace GameEngine::Animation
+{
+class SpringBoneSimulation;
+class VrmConstraints;
+}
+
 namespace GameEngine { namespace Engine { namespace Renderer {
 
 // Phase 0b shim: SkeletonData was moved to GameEngine::Animation. The legacy
@@ -67,6 +73,20 @@ struct SkeletonRuntimeState {
     // version changes with them, so an idle frame's palette is recomputed.
     std::vector<Animation::BoneTurn> BoneTurns;
     uint32 BoneTurnVersion = 0;
+
+    // The spring bones of a VRM avatar's instance (hair, ears, a skirt), swung by AnimationSystem after the clip and the
+    // turns; null for a model without them. ModelEntityFactory makes one per instance.
+    std::shared_ptr<Animation::SpringBoneSimulation> Springs;
+    // The node constraints of a VRM avatar's instance (helper bones that follow the humanoid), applied by AnimationSystem
+    // after the turns and before the springs; null for a model without them.
+    std::shared_ptr<const Animation::VrmConstraints> Constraints;
+
+    // The weight of each of the VRM avatar's expressions (Models.SetExpression), by its index in VrmAvatar::Expressions;
+    // empty until one is set.
+    std::vector<float> ExpressionWeights;
+
+    // Whether AnimationSystem poses this runtime when no clip plays: from its rest, with its turns and spring bones.
+    bool PosedWithoutClip() const { return !BoneTurns.empty() || Springs != nullptr; }
 
     // The graph owns this pose even when AnimatorRef has no clip.
     bool GraphPoseActive = false;

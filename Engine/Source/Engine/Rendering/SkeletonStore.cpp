@@ -239,6 +239,12 @@ void SkeletonStore::ReleaseRuntime(uint32 runtimeId)
     entry.State.PrevAtlasPaletteValid = false;
     entry.State.AtlasPaletteWrittenThisFrame = false;
     entry.State.Source = {};
+    // The next occupant is another instance: none of this one's turns, swing or expressions.
+    entry.State.BoneTurns.clear();
+    ++entry.State.BoneTurnVersion;
+    entry.State.Springs.reset();
+    entry.State.Constraints.reset();
+    entry.State.ExpressionWeights.clear();
     m_FreeRuntimeIds.push_back(runtimeId);
     m_PaletteBonesEpoch.fetch_add(1, std::memory_order_release);
 }

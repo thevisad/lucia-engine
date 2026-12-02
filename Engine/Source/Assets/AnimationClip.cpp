@@ -5,6 +5,7 @@
 #include "AnimationClipSchema.h"
 #include "AssetCore/SharedFileRead.h"
 #include "Assets/AssetDecodeInputFiles.h"
+#include "Assets/ModelAsset.h"
 #include "Logger/Logger.h"
 #include "Mathematics/Interpolation.h"
 #include "Serialization/JsonRead.h"
@@ -45,6 +46,14 @@ namespace GameEngine
 
 namespace
 {
+
+// A glTF text or binary file, a VRM avatar or animation among them.
+bool IsGltfPath(const std::filesystem::path& path)
+{
+    const ModelFormat format = ModelAsset::FormatFromPath(path);
+    return format == ModelFormat::GLTF || format == ModelFormat::GLB;
+}
+
 #if defined(GE_HAVE_UFBX)
 namespace UfbxAnim
 {
@@ -532,7 +541,7 @@ bool AnimationClip::LoadSourceData(std::span<const uint8> input)
     {
         success = LoadEditableData(data);
     }
-    else if (extension == ".gltf" || extension == ".glb")
+    else if (IsGltfPath(GetPath()))
     {
 #if defined(GE_HAVE_CGLTF)
         const GltfDocument gltf = OpenGltfDocument(data, GetPath());
@@ -1194,7 +1203,7 @@ void AnimationClip::CopyFrom(const AnimationClip& other)
     SetState(other.GetState());
 }
 
-void AnimationClip::SetChannelsAndDurationForTest(const std::vector<AnimChannel>& channels, float32 duration)
+void AnimationClip::SetChannelsAndDuration(const std::vector<AnimChannel>& channels, float32 duration)
 {
     auto runtime = AnimationClipData::Build(channels);
     if (!runtime)
@@ -1709,7 +1718,7 @@ std::vector<std::string> AnimationClip::EnumerateAnimationNames() const
     }
 
 #if defined(GE_HAVE_CGLTF)
-    if ((extension == ".gltf" || extension == ".glb") && m_CachedFileData.Size() != 0)
+    if (IsGltfPath(GetPath()) && m_CachedFileData.Size() != 0)
     {
         cgltf_options options{};
         cgltf_data* gltf = nullptr;

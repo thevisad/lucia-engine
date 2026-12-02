@@ -78,7 +78,7 @@ TEST(HumanoidRigEditClipBake, AppliesPerBoneRotationsAtRequestedTime)
         spine.keys.push_back(k1);
         channels.push_back(spine);
 
-        clip.SetChannelsAndDurationForTest(channels, 1.0f);
+        clip.SetChannelsAndDuration(channels, 1.0f);
     }
 
     SkeletonData skel;
@@ -113,7 +113,7 @@ TEST(HumanoidRigEditClipBake, SnapsToIdentityWhenWithinEpsilon)
         k.rotation[3] = std::cos(halfRad);
         hips.keys.push_back(k);
         channels.push_back(hips);
-        clip.SetChannelsAndDurationForTest(channels, 0.0f);
+        clip.SetChannelsAndDuration(channels, 0.0f);
     }
 
     SkeletonData skel;

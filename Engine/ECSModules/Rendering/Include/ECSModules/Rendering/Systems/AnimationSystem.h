@@ -72,6 +72,11 @@ private:
         uint64 PreviousClipRevision = 0u;
         uint32 BoneTurnVersion = 0u;
         bool HasBoneTurns = false;
+        // Spring bones swing on top of the clip and the turns (SkeletonRuntimeState::Springs), in the world where the
+        // model is; SpringsSwing while they move or the model moved since their last step.
+        bool HasSprings = false;
+        bool SpringsSwing = false;
+        glm::mat4 ModelToWorld{1.0f};
     };
 
     std::vector<WorkItem> m_WorkItems;

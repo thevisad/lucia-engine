@@ -22,7 +22,7 @@ class AssetManager;
 struct MeshClusterLODManifest;
 class ModelBoneLOD;
 struct ModelAssetFbxTestAccess;
-namespace Animation { struct SkeletonData; class AnimationClip; }
+namespace Animation { struct SkeletonData; class AnimationClip; struct VrmAvatar; struct VrmAnimationHumanoid; }
 struct AssetDecodeInput;
 
 /**
@@ -514,7 +514,7 @@ public:
      * @brief Test hook: install synthesized meshes without a file load and
      * mark the asset Loaded. Enables in-memory fixtures for systems that
      * resolve meshes through a ModelAsset (the morph deep-path harness) —
-     * the AnimationClip::SetChannelsAndDurationForTest precedent.
+     * the AnimationClip::SetChannelsAndDuration precedent.
      */
     void SetMeshesForTest(Vector<Mesh> meshes)
     {
@@ -666,6 +666,16 @@ public:
     /// refer to standalone .anim/.fbx clip assets — no special "embedded vs
     /// external" branching at runtime.
     const Vector<GUID>& GetEmbeddedClipGuids() const { return m_EmbeddedClipGuids; }
+
+    /// The VRM avatar the file describes (a .vrm file: VRMC_vrm, or VRM 0.x's VRM extension), or null for a model
+    /// that is not one: its meta, humanoid bones, expressions, look-at and spring bones (Animation/Vrm/VrmAvatar.h).
+    const std::shared_ptr<const Animation::VrmAvatar>& GetVrmAvatar() const { return m_VrmAvatar; }
+
+    /// The humanoid of a VRM animation (a .vrma file, VRMC_vrm_animation), or null for a model that is not one.
+    const std::shared_ptr<const Animation::VrmAnimationHumanoid>& GetVrmAnimationHumanoid() const
+    {
+        return m_VrmAnimationHumanoid;
+    }
 
     /// Compute the stable derived GUID for the Nth embedded animation of this
     /// model. Used by the loader at registration time and by editor tools
@@ -833,6 +843,8 @@ private:
     float m_ImpostorSwitchCoverage = 0.0f;
     Vector<String> m_AnimationNames;
     Vector<GUID> m_EmbeddedClipGuids;
+    std::shared_ptr<const Animation::VrmAvatar> m_VrmAvatar;
+    std::shared_ptr<const Animation::VrmAnimationHumanoid> m_VrmAnimationHumanoid;
     Vector<std::pair<GUID, std::shared_ptr<Animation::AnimationClip>>> m_PendingRuntimeClips;
     // Derive keys of every subasset identity this load minted from the model's
     // GUID (embedded clips, mint order). Cleared per load in LoadFromData;
