@@ -51,10 +51,10 @@ A wake word is a folder of the game's own, described by its `wake_word.json`:
 }
 ```
 
-The models are those of openWakeWord's design, in ONNX: a mel spectrogram of each 80 ms of audio, Google's speech embedding of the last 0.775 s of it, and a small classifier, trained for the word, that reads the last embeddings (`[1, embeddings, 96]`, `embedding_step_ms` apart) and scores the word from 0 to 1. The word is heard each time the score rises to `threshold`. The first two models serve every word; only the classifier is the word's own, so one character's name is one small file. Each file's `bytes` is checked when the part loads.
+The models are those of openWakeWord's design, in ONNX: a mel spectrogram of each 80 ms of audio, Google's speech embedding of the last 0.775 s of it, and a small classifier, trained for the word, that reads the last embeddings (`[1, embeddings, 96]`, `embedding_step_ms` apart) and scores the word from 0 to 1. The word is heard each time the score rises to `threshold`, and not again within a second. The first two models serve every word; only the classifier is the word's own, so one character's name is one small file. Each file's `bytes` is checked when the part loads.
 
 ## What it costs
 
-Listening takes about one or two percent of one processor core: a mel spectrogram every 80 ms, and an embedding and a score every `embedding_step_ms`. While all the audio the classifier would read is quiet (a microphone in a silent room), it makes no embedding and no score, and listening costs a tenth of that. `WakeWordInfo` says how many seconds of audio it listened to and how many seconds of work that took.
+Listening takes about one or two percent of one processor core: a mel spectrogram every 80 ms, and an embedding and a score every `embedding_step_ms` (at 160 ms a little over half what it takes at 80 ms). While all the audio the classifier would read is quiet (a microphone in a silent room), it makes no embedding and no score, and listening costs a tenth of that. `WakeWordInfo` says how many seconds of audio it listened to and how many seconds of work that took.
 
 Give it the audio after echo cancellation, so that the game's own voice does not say the word for the player. The microphone is the player's: open it only after they asked for what needs it, and show that it is on. See [Streamed audio and the microphone](streamed-audio-and-microphone.mdx).
