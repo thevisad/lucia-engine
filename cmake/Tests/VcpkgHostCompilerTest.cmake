@@ -11,8 +11,9 @@
 #
 # Covered: a re-configure with another c++ first on PATH (what xcodebuild does
 # to a configure it re-runs) hands both children the compilers the first
-# configure resolved; and a CXX exported at the first configure is the one
-# held afterwards, also when a re-configure no longer exports it.
+# configure resolved; a CXX exported at the first configure is the one
+# held afterwards, also when a re-configure no longer exports it; and an
+# Android triplet exports no CC or CXX to the toolchain's install.
 if(NOT DEFINED SCRIPT OR NOT DEFINED WORK)
     message(FATAL_ERROR "VcpkgHostCompilerTest.cmake: SCRIPT and WORK are required")
 endif()
@@ -53,6 +54,7 @@ file(WRITE "${WORK}/holder/CMakeLists.txt" "
 cmake_minimum_required(VERSION 3.25)
 include(\"${SCRIPT}\")
 ge_vcpkg_hold_host_compilers()
+file(WRITE \"\${CMAKE_BINARY_DIR}/held.txt\" \"\$ENV{CC};\$ENV{CXX}\")
 project(VcpkgHostCompilerTest NONE)
 foreach(child IN ITEMS inherited explicit)
     file(REMOVE_RECURSE \"\${CMAKE_BINARY_DIR}/\${child}\")
@@ -72,12 +74,13 @@ execute_process(
 ")
 
 # configure(<build dir> <env arguments...>) — configures the holder project in
-# ${build} under `cmake -E env <env arguments>`, and reports what each child
-# detected as "<cc>;<c++>" in inherited and explicit.
+# ${build} under `cmake -E env <env arguments>`, with ${holderArgs} on its command
+# line, and reports what each child detected as "<cc>;<c++>" in inherited and
+# explicit, and the CC and CXX the module exported as "<CC>;<CXX>" in held.
 function(configure build)
     execute_process(
         COMMAND ${CMAKE_COMMAND} -E env --unset=CC --unset=CXX ${ARGN}
-                ${CMAKE_COMMAND} -S "${WORK}/holder" -B "${build}"
+                ${CMAKE_COMMAND} -S "${WORK}/holder" -B "${build}" ${holderArgs}
         RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
     if(NOT rc EQUAL 0)
         message(FATAL_ERROR "configuring ${build} failed (${rc}):\n${out}${err}")
@@ -86,6 +89,8 @@ function(configure build)
     set(inherited "${found}" PARENT_SCOPE)
     file(READ "${build}/explicit.txt" found)
     set(explicit "${found}" PARENT_SCOPE)
+    file(READ "${build}/held.txt" found)
+    set(held "${found}" PARENT_SCOPE)
 endfunction()
 
 function(expect case found expected)
@@ -113,5 +118,10 @@ expect("first configure with CC and CXX exported" "${inherited}" "${exportedPair
 configure("${WORK}/exported-at-first" "${xcodePath}")
 expect("re-configure without CC and CXX, the toolchain's install" "${inherited}" "${exportedPair}")
 expect("re-configure without CC and CXX, the run after project()" "${explicit}" "${exportedPair}")
+
+set(holderArgs -DVCPKG_TARGET_TRIPLET=x64-android)
+configure("${WORK}/android")
+expect("Android triplet, the CC and CXX the toolchain's install inherits" "${held}" ";")
+unset(holderArgs)
 
 message(STATUS "VcpkgHostCompilerTest: all cases passed")

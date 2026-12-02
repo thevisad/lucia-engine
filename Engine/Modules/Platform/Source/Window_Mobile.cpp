@@ -2,6 +2,9 @@
 #include "Logger/Logger.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace GameEngine::Platform
@@ -206,8 +209,18 @@ void Window::PushGlobalCrosshairCursor() {}
 void Window::PopGlobalCursor() {}
 void Window::SetCursor(CursorType) {}
 void Window::ResetCursor() {}
-void Window::LockCursor(LockedCursorMotion) {}
-void Window::UnlockCursor() {}
-void Window::SetCursorLocked(bool locked) { m_CursorLocked = SDL_SetWindowRelativeMouseMode(Native(m_MobileHandle), locked) && locked; }
+// A mouse or trackpad attached to the device: relative motion while the cursor is locked.
+void Window::LockCursor(LockedCursorMotion) { m_CursorLocked = SDL_SetWindowRelativeMouseMode(Native(m_MobileHandle), true); }
+void Window::UnlockCursor()
+{
+    SDL_SetWindowRelativeMouseMode(Native(m_MobileHandle), false);
+    m_CursorLocked = false;
+}
 void Window::SetFullscreen(bool) {}
+// A phone's window fills the screen and is never composited over other apps, so it has no input mask to apply.
+void Window::SetInputMask(WindowInputMask mask) { m_InputMask = std::move(mask); }
+bool Window::IsFramebufferTransparent() const { return false; }
+bool Window::SupportsLayeredPresentation() { return false; }
+bool Window::PresentLayered(const std::uint8_t*, std::uint32_t, std::uint32_t, std::size_t) { return false; }
+bool Window::WaitForCompositor() { return false; }
 }

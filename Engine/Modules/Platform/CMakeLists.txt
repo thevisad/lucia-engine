@@ -13,7 +13,6 @@ set(PLATFORM_SOURCES
 if(NOT EMSCRIPTEN AND NOT GE_MOBILE)
 	list(APPEND PLATFORM_SOURCES
 		Source/Window.cpp
-		Source/DesktopWindows.cpp
 		Source/Display/Display.cpp
 		Source/Clipboard.cpp
 		Source/ControllerFeedback.cpp
@@ -27,6 +26,9 @@ list(APPEND PLATFORM_SOURCES Source/ContextMenu/ContextMenuBuilder.cpp)
 
 # A window's input mask and its rectangles: pure geometry, every platform.
 list(APPEND PLATFORM_SOURCES Source/WindowInputMask.cpp)
+
+# Other applications' windows: the system's list on the desktop, none on the web and on phones.
+list(APPEND PLATFORM_SOURCES Source/DesktopWindows.cpp)
 
 # The request-header rule both HttpClient backends apply.
 list(APPEND PLATFORM_SOURCES Source/HttpHeaderRules.cpp)

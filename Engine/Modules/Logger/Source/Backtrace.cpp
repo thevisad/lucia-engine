@@ -13,7 +13,11 @@
 #if defined(__APPLE__) || defined(__linux__)
 #include <cxxabi.h>
 #include <dlfcn.h>
+#if defined(__ANDROID__)
+#include <unwind.h>
+#else
 #include <execinfo.h>
+#endif
 #elif defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -30,6 +34,39 @@ namespace
 {
 
 #if defined(__APPLE__) || defined(__linux__)
+
+#if defined(__ANDROID__)
+// Bionic has backtrace() only from API 33; the unwinder is there on every API level.
+struct UnwindFrames
+{
+    void** Next;
+    void** End;
+};
+
+_Unwind_Reason_Code CollectUnwindFrame(_Unwind_Context* context, void* frames)
+{
+    auto* collected = static_cast<UnwindFrames*>(frames);
+    const std::uintptr_t pc = _Unwind_GetIP(context);
+    if (pc == 0)
+        return _URC_NO_REASON;
+    if (collected->Next == collected->End)
+        return _URC_END_OF_STACK;
+    *collected->Next++ = reinterpret_cast<void*>(pc);
+    return _URC_NO_REASON;
+}
+
+int CaptureAddresses(void** addresses, int count)
+{
+    UnwindFrames frames{addresses, addresses + count};
+    _Unwind_Backtrace(CollectUnwindFrame, &frames);
+    return static_cast<int>(frames.Next - addresses);
+}
+#else
+int CaptureAddresses(void** addresses, int count)
+{
+    return ::backtrace(addresses, count);
+}
+#endif
 
 // backtrace_symbols lines on Apple look like:
 //   "3   Editor                              0x0000000100001234 _ZN9GameEngine3BarEv + 36"
@@ -162,7 +199,7 @@ std::vector<BacktraceFrame> CaptureBacktrace(int maxFrames, int skipFrames)
     // Add 2 extra slots so we can reliably skip CaptureBacktrace itself.
     const int alloc = std::min(maxFrames + skipFrames + 2, 256);
     void* addrs[256];
-    int captured = ::backtrace(addrs, alloc);
+    int captured = CaptureAddresses(addrs, alloc);
     if (captured <= 0)
         return out;
 
@@ -173,7 +210,12 @@ std::vector<BacktraceFrame> CaptureBacktrace(int maxFrames, int skipFrames)
     if (count <= 0)
         return out;
 
+#if defined(__ANDROID__)
+    // Bionic has no backtrace_symbols: dladdr below names the module and the symbol.
+    char** symbols = nullptr;
+#else
     char** symbols = ::backtrace_symbols(addrs + start, count);
+#endif
     out.reserve(static_cast<size_t>(count));
     for (int i = 0; i < count; ++i)
     {
@@ -198,6 +240,8 @@ std::vector<BacktraceFrame> CaptureBacktrace(int maxFrames, int skipFrames)
             {
                 const char* base = std::strrchr(info.dli_fname, '/');
                 f.Module = base ? std::string(base + 1) : std::string(info.dli_fname);
+                if (f.Symbol.empty() && info.dli_sname)
+                    f.Symbol = DemangleIfCxx(info.dli_sname);
             }
         }
 

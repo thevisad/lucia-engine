@@ -204,6 +204,18 @@ struct GlfwVulkanLoaderBootstrap
 };
 static GlfwVulkanLoaderBootstrap s_GlfwVulkanLoaderBootstrap;
 #endif
+
+// The surface of a window the Platform module made: an SDL window on Android and iOS, a GLFW window elsewhere.
+VkResult CreateWindowSystemSurface(VkInstance instance, void* windowHandle, VkSurfaceKHR* surface)
+{
+#if defined(GE_PLATFORM_MOBILE)
+    return SDL_Vulkan_CreateSurface(static_cast<SDL_Window*>(windowHandle), instance, nullptr, surface)
+               ? VK_SUCCESS
+               : VK_ERROR_INITIALIZATION_FAILED;
+#else
+    return glfwCreateWindowSurface(instance, static_cast<GLFWwindow*>(windowHandle), nullptr, surface);
+#endif
+}
 } // namespace
 
 // Ensure portability-related macros are available even when building against
@@ -2435,7 +2447,7 @@ bool VulkanDevice::SelectPhysicalDevice()
     const bool wantCompositedAlpha = m_InitDesc.transparentWindowTargets && m_InitDesc.compatibleWindow;
     VkSurfaceKHR probe = VK_NULL_HANDLE;
     if (wantCompositedAlpha &&
-        glfwCreateWindowSurface(m_Instance, static_cast<GLFWwindow*>(m_InitDesc.compatibleWindow), nullptr, &probe) != VK_SUCCESS)
+        CreateWindowSystemSurface(m_Instance, m_InitDesc.compatibleWindow, &probe) != VK_SUCCESS)
         probe = VK_NULL_HANDLE;
     std::vector<PhysicalDeviceCandidate> candidates(devices.size());
     std::vector<std::string> deviceNames(devices.size());
@@ -11505,21 +11517,12 @@ bool VulkanDevice::CreateSurface(void* windowHandle)
         return false;
     }
 
-    // Create surface from GLFW window
-#if !defined(GE_PLATFORM_MOBILE)
-    GLFWwindow* glfwWindow = static_cast<GLFWwindow*>(windowHandle);
-#endif
-
-    // Prefer GLFW path; if it fails, attempt direct Win32 surface creation as a fallback
-#if defined(GE_PLATFORM_MOBILE)
-    VkResult result = SDL_Vulkan_CreateSurface(static_cast<SDL_Window*>(windowHandle), m_Instance, nullptr, &m_Surface) ? VK_SUCCESS : VK_ERROR_INITIALIZATION_FAILED;
-#else
-    VkResult result = glfwCreateWindowSurface(m_Instance, glfwWindow, nullptr, &m_Surface);
-#endif
+    // Prefer the window system's surface; on Windows a failure falls back to a direct Win32 surface.
+    VkResult result = CreateWindowSystemSurface(m_Instance, windowHandle, &m_Surface);
 #if defined(_WIN32)
     if (result != VK_SUCCESS)
     {
-        HWND hwnd = glfwGetWin32Window(glfwWindow);
+        HWND hwnd = glfwGetWin32Window(static_cast<GLFWwindow*>(windowHandle));
         HINSTANCE hinstance = GetModuleHandle(NULL);
         VkWin32SurfaceCreateInfoKHR sci{};
         sci.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
@@ -11803,7 +11806,11 @@ void VulkanDevice::ApplySwapchainPlanProperties(const SwapchainCreatePlan& plan)
 bool VulkanDevice::AdoptSwapchain(VkSwapchainKHR swapchain, const SwapchainCreatePlan& plan)
 {
     m_Swapchain = swapchain;
+#if !defined(__ANDROID__)
+    // On Android the platform's Vulkan loader owns the swapchain, not the driver: a driver that reads the
+    // handle as one of its own objects (Mesa's common SetDebugUtilsObjectNameEXT) corrupts the heap.
     SetVkObjectName(VK_OBJECT_TYPE_SWAPCHAIN_KHR, reinterpret_cast<uint64_t>(m_Swapchain), "window_swapchain");
+#endif
     ApplySwapchainPlanProperties(plan);
     const VkSurfaceFormatKHR& surfaceFormat = plan.surfaceFormat;
     const VkPresentModeKHR presentMode = plan.createInfo.presentMode;

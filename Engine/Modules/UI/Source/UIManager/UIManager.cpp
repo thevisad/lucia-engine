@@ -39,7 +39,6 @@
 
 #include "Rendering/Text/FontAtlas.h"
 #include "Rendering/Text/TextLayout.h"
-#include <GLFW/glfw3.h>
 #include <cstdio>
 #include <cstring>
 

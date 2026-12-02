@@ -44,8 +44,13 @@ endfunction()
 # Exports the held pair as CC and CXX into this configure's environment, which
 # every vcpkg process it starts inherits: the toolchain's manifest install at
 # project() and a first configure's own install. Call before either can run.
+#
+# An Android triplet holds nothing: its packages build with the NDK's clang,
+# which vcpkg takes from the chain-loaded NDK toolchain, and a CC or CXX in the
+# environment would be the build machine's compiler, which OpenSSL's Configure
+# then builds the Android libraries with.
 function(ge_vcpkg_hold_host_compilers)
-    if(CMAKE_HOST_WIN32)
+    if(CMAKE_HOST_WIN32 OR VCPKG_TARGET_TRIPLET MATCHES "-android$")
         return()
     endif()
     z_ge_vcpkg_record_host_compiler(GE_VCPKG_HOST_C_COMPILER CC cc)

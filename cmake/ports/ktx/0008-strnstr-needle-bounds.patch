@@ -1,0 +1,27 @@
+--- a/lib/writer2.c
++++ b/lib/writer2.c
+@@ -76,18 +76,15 @@
+ {
+     size_t i;
+     size_t needleLen;
+-    const char* needleEnd;
+ 
+-    // strnlen is not part of the C standard and does not compile on some platforms, 
+-    // use case is covered by memchr.
+-    needleEnd = (char *)memchr(needle, 0, len);
+-    if (needleEnd == needle)
++    // strnlen is not part of the C standard and does not compile on some platforms.
++    // The needle can be shorter than len: count up to its NUL, never past it.
++    needleLen = 0;
++    while (needleLen < len && needle[needleLen] != '\0')
++        needleLen++;
++    if (needleLen == 0)
+         return (char *)haystack;
+ 
+-    needleLen = len;
+-    if (needleEnd != NULL)
+-        needleLen = needleEnd - needle;
+-
+     for (i = 0; i <= len - needleLen; i++)
+     {
+         if (haystack[0] == needle[0]

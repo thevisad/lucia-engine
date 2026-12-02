@@ -11,12 +11,14 @@
 #include <atomic>
 #include <cassert>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <functional>
 #include <iostream>
 #include <mutex>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 #if defined(_WIN32) || defined(_WIN64)
@@ -36,6 +38,18 @@ namespace Logger
 
 namespace
 {
+#if !defined(_WIN32) && !defined(_WIN64)
+// pthread_t is a pointer on macOS and an integer on glibc and bionic.
+template <typename Thread>
+std::uintptr_t ThreadNumber(Thread thread)
+{
+    if constexpr (std::is_pointer_v<Thread>)
+        return reinterpret_cast<std::uintptr_t>(thread);
+    else
+        return static_cast<std::uintptr_t>(thread);
+}
+#endif
+
 // Set once at startup by RedirectToSharedState; nullptr = this module owns its
 // own state (the standalone / single-module case). Atomic: a test that shares the engine's Logger copy
 // sets it again, to the same state, while the drain thread reads it.
@@ -869,7 +883,7 @@ const char* Log::GetCachedThreadId()
 #if defined(_WIN32) || defined(_WIN64)
         std::snprintf(buffer, sizeof(buffer), "%lu", static_cast<unsigned long>(GetCurrentThreadId()));
 #else
-        std::snprintf(buffer, sizeof(buffer), "%lu", static_cast<unsigned long>(reinterpret_cast<uintptr_t>(pthread_self())));
+        std::snprintf(buffer, sizeof(buffer), "%lu", static_cast<unsigned long>(ThreadNumber(pthread_self())));
 #endif
         initialized = true;
     }

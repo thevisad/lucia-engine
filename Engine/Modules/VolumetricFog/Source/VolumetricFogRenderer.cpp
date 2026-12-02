@@ -25,6 +25,7 @@
 #include "Types/ColorUtils.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -578,6 +579,12 @@ bool VolumetricFogRenderer::CreateJitterAtlasTexture()
         }
     }
 
+    // Each coordinate with its neighbours one voxel back and one ahead, wrapping at the atlas edge. A table, not a
+    // modulo in the loop below: clang 21 (Android NDK r29) vectorizes that modulo into reads past the end of `base`.
+    std::array<std::array<uint32_t, 3>, kJitterAtlasSize> around{};
+    for (uint32_t i = 0; i < atlasSize; ++i)
+        around[i] = {(i + atlasSize - 1) % atlasSize, i, (i + 1) % atlasSize};
+
     std::vector<uint8_t> voxels(atlasSize * atlasSize * atlasSize, 0u);
     for (uint32_t z = 0; z < atlasSize; ++z)
     {
@@ -586,17 +593,12 @@ bool VolumetricFogRenderer::CreateJitterAtlasTexture()
             for (uint32_t x = 0; x < atlasSize; ++x)
             {
                 float neighborhood = 0.0f;
-                for (int dz = -1; dz <= 1; ++dz)
+                for (uint32_t dz = 0; dz < 3; ++dz)
                 {
-                    for (int dy = -1; dy <= 1; ++dy)
+                    for (uint32_t dy = 0; dy < 3; ++dy)
                     {
-                        for (int dx = -1; dx <= 1; ++dx)
-                        {
-                            const uint32_t sx = static_cast<uint32_t>((static_cast<int>(x) + dx + static_cast<int>(atlasSize)) % static_cast<int>(atlasSize));
-                            const uint32_t sy = static_cast<uint32_t>((static_cast<int>(y) + dy + static_cast<int>(atlasSize)) % static_cast<int>(atlasSize));
-                            const uint32_t sz = static_cast<uint32_t>((static_cast<int>(z) + dz + static_cast<int>(atlasSize)) % static_cast<int>(atlasSize));
-                            neighborhood += base[indexOf(sx, sy, sz)];
-                        }
+                        for (uint32_t dx = 0; dx < 3; ++dx)
+                            neighborhood += base[indexOf(around[x][dx], around[y][dy], around[z][dz])];
                     }
                 }
                 neighborhood *= 1.0f / 27.0f;

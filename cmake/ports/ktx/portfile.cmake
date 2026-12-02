@@ -12,6 +12,7 @@ vcpkg_from_github(
         0006-fix-ios-install.patch
         ktxread-libtool.diff
         0007-optional-js-bindings.patch
+        0008-strnstr-needle-bounds.patch
 )
 file(GLOB third_party "${SOURCE_PATH}/external/*" "${SOURCE_PATH}/external/basisu/zstd" "${SOURCE_PATH}/other_include/*")
 list(FILTER third_party EXCLUDE REGEX "/(astc-encoder|basisu|dfdutils|etcdec|imageio|glm|lodepng|SDL_gesture)\$")
