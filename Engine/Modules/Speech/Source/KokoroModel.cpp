@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <optional>
 #include <thread>
 
 namespace GameEngine::Speech
@@ -18,6 +19,7 @@ namespace GameEngine::Speech
 namespace
 {
 constexpr std::size_t kStyleSize = 256;
+constexpr std::string_view kDefaultLanguage = "en-us";
 
 // The path of a file entry, when the file is there with its size.
 bool ReadEntry(const nlohmann::json& entry, const std::filesystem::path& folder, std::string& path, std::string& error)
@@ -43,6 +45,43 @@ bool ReadEntry(const nlohmann::json& entry, const std::filesystem::path& folder,
     path = (folder / named).string();
     return true;
 }
+
+const nlohmann::json& Field(const nlohmann::json& object, const char* name)
+{
+    static const nlohmann::json none;
+    return object.contains(name) ? object[name] : none;
+}
+
+std::optional<Reading> ReadingOf(std::string_view code)
+{
+    if (code == "en" || code.starts_with("en-"))
+        return Reading::English;
+    if (code == "ja")
+        return Reading::Japanese;
+    if (code == "zh")
+        return Reading::Mandarin;
+    return std::nullopt;
+}
+
+// A language's style and lexicons, from the voice itself or from an entry of its "languages".
+bool ReadLanguage(const std::string& code, const nlohmann::json& described, const std::filesystem::path& folder, VoiceLanguage& language,
+                  std::string& error)
+{
+    language.code = code;
+    language.reading = *ReadingOf(code);
+    if (!ReadEntry(Field(described, "style"), folder, language.style, error))
+        return false;
+    const nlohmann::json& lexicons = Field(described, "lexicon");
+    if (!lexicons.is_array() || lexicons.empty())
+    {
+        error = "it names no lexicon";
+        return false;
+    }
+    for (const nlohmann::json& lexicon : lexicons)
+        if (!ReadEntry(lexicon, folder, language.lexicons.emplace_back(), error))
+            return false;
+    return true;
+}
 } // namespace
 
 bool VoicePart::Read(const std::string& path, std::string& error)
@@ -65,19 +104,35 @@ bool VoicePart::Read(const std::string& path, std::string& error)
     sampleRate = voice.value("sample_rate", sampleRate);
     frameHop = voice.value("frame_hop", frameHop);
     speed = voice.value("speed", speed);
-    const nlohmann::json none;
-    const auto entry = [&](const char* name) -> const nlohmann::json& { return voice.contains(name) ? voice[name] : none; };
-    if (!ReadEntry(entry("model"), folder, model, error) || !ReadEntry(entry("style"), folder, style, error) ||
-        !ReadEntry(entry("vocab"), folder, vocabulary, error))
+    if (!ReadEntry(Field(voice, "model"), folder, model, error) || !ReadEntry(Field(voice, "vocab"), folder, vocabulary, error))
         return false;
-    if (!entry("lexicon").is_array() || entry("lexicon").empty())
+    languages.clear();
+    const std::string own = voice.value("language", std::string(kDefaultLanguage));
+    if (!ReadingOf(own))
     {
-        error = std::format("{} names no lexicon", path);
+        error = std::format("{}: the voice's language {} is not one the engine reads", path, own);
         return false;
     }
-    for (const nlohmann::json& lexicon : entry("lexicon"))
-        if (!ReadEntry(lexicon, folder, lexicons.emplace_back(), error))
+    if (!ReadLanguage(own, voice, folder, languages.emplace_back(), error))
+    {
+        error = std::format("{}: {}", path, error);
+        return false;
+    }
+    // Languages this engine does not read are left for one that does.
+    const nlohmann::json& more = Field(voice, "languages");
+    if (!more.is_object())
+        return true;
+    for (const auto& [code, described] : more.items())
+    {
+        const bool known = std::any_of(languages.begin(), languages.end(), [&](const VoiceLanguage& language) { return language.code == code; });
+        if (known || !ReadingOf(code))
+            continue;
+        if (!described.is_object() || !ReadLanguage(code, described, folder, languages.emplace_back(), error))
+        {
+            error = std::format("{}: the language {}: {}", path, code, error.empty() ? "is not described" : error);
             return false;
+        }
+    }
     return true;
 }
 
@@ -133,21 +188,25 @@ bool KokoroModel::ReadFiles(const VoicePart& part, std::string& error)
     for (const auto& [symbol, id] : read.items())
         if (const std::u32string points = FromUtf8(symbol); points.size() == 1 && id.is_number_integer())
             m_Vocabulary.emplace(points[0], id.get<std::int64_t>());
-
-    std::ifstream style(part.style, std::ios::binary | std::ios::ate);
-    const std::streamoff bytes = style.tellg();
-    if (bytes <= 0 || static_cast<std::size_t>(bytes) % (kStyleSize * sizeof(float)) != 0)
-    {
-        error = std::format("{} is not a style", part.style);
-        return false;
-    }
-    m_Style.resize(static_cast<std::size_t>(bytes) / sizeof(float));
-    style.seekg(0);
-    style.read(reinterpret_cast<char*>(m_Style.data()), bytes);
-    return style.good();
+    return true;
 }
 
-bool KokoroModel::Make(std::u32string_view phonemes, float speed, MadeSpeech& made, std::string& error)
+bool KokoroModel::ReadStyle(const std::string& path, std::vector<float>& style, std::string& error)
+{
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    const std::streamoff bytes = file.tellg();
+    if (bytes <= 0 || static_cast<std::size_t>(bytes) % (kStyleSize * sizeof(float)) != 0)
+    {
+        error = std::format("{} is not a style", path);
+        return false;
+    }
+    style.resize(static_cast<std::size_t>(bytes) / sizeof(float));
+    file.seekg(0);
+    file.read(reinterpret_cast<char*>(style.data()), bytes);
+    return file.good();
+}
+
+bool KokoroModel::Make(std::u32string_view phonemes, std::span<const float> style, float speed, MadeSpeech& made, std::string& error)
 {
     const OrtApi& api = m_Runtime.Api();
     std::vector<std::int64_t> ids{0};
@@ -167,8 +226,14 @@ bool KokoroModel::Make(std::u32string_view phonemes, float speed, MadeSpeech& ma
         return true;
 
     // The style's row is the one for so many phonemes.
-    const std::size_t rows = m_Style.size() / kStyleSize;
-    float* row = m_Style.data() + std::min(made.phonemes.size() - 1, rows - 1) * kStyleSize;
+    const std::size_t rows = style.size() / kStyleSize;
+    if (rows == 0)
+    {
+        error = "the style is empty";
+        return false;
+    }
+    // ONNX Runtime takes the input as writable; it does not write it.
+    float* row = const_cast<float*>(style.data()) + std::min(made.phonemes.size() - 1, rows - 1) * kStyleSize;
     const std::array<std::int64_t, 2> idsShape = {1, static_cast<std::int64_t>(ids.size())};
     const std::array<std::int64_t, 2> styleShape = {1, static_cast<std::int64_t>(kStyleSize)};
     const std::array<std::int64_t, 1> speedShape = {1};

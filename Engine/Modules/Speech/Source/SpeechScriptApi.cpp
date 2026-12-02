@@ -79,6 +79,12 @@ std::string VoiceInfo(std::uint64_t voice)
     return found ? found->Info() : std::string();
 }
 
+bool SetVoiceLanguage(std::uint64_t voice, std::string_view language)
+{
+    const std::shared_ptr<Voice> found = Open().Find(voice);
+    return found && found->SetLanguage(language);
+}
+
 std::string Pronounce(std::uint64_t voice, std::string_view text)
 {
     const std::shared_ptr<Voice> found = Open().Find(voice);

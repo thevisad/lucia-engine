@@ -17,16 +17,51 @@ constexpr std::array<std::string_view, 22> kJoining = {"and",  "but",   "or",   
                                                        "when", "while", "if",     "then", "with",    "for",  "to",    "in",
                                                        "on",   "at",    "from",   "before", "after", "until"};
 
-std::vector<std::string_view> Words(std::string_view text)
+// Japanese and Chinese marks: the ends of sentences, of clauses, and the closing quotes that may follow them.
+constexpr std::array<std::string_view, 3> kWideSentenceEnds = {"。", "！", "？"};
+constexpr std::array<std::string_view, 4> kWideClauseEnds = {"、", "，", "；", "："};
+constexpr std::array<std::string_view, 4> kWideClosings = {"」", "』", "）", "”"};
+
+// A word, and whether white space follows it: Japanese and Chinese have none between words, so a sentence or clause of
+// theirs is a word, which ends after its mark.
+struct Word
 {
-    std::vector<std::string_view> words;
+    std::string_view text;
+    bool spaced = false;
+};
+
+template <std::size_t Count>
+std::size_t MarkAt(std::string_view text, std::size_t at, const std::array<std::string_view, Count>& marks)
+{
+    for (const std::string_view mark : marks)
+        if (text.substr(at).starts_with(mark))
+            return mark.size();
+    return 0;
+}
+
+std::vector<Word> Words(std::string_view text)
+{
+    std::vector<Word> words;
     for (std::size_t at = 0; at < text.size();)
     {
         const std::size_t from = text.find_first_not_of(" \t\r\n", at);
         if (from == std::string_view::npos)
             break;
-        const std::size_t to = std::min(text.find_first_of(" \t\r\n", from), text.size());
-        words.push_back(text.substr(from, to - from));
+        std::size_t to = std::min(text.find_first_of(" \t\r\n", from), text.size());
+        for (std::size_t inside = from; inside < to; ++inside)
+        {
+            std::size_t mark = MarkAt(text, inside, kWideSentenceEnds);
+            mark = mark > 0 ? mark : MarkAt(text, inside, kWideClauseEnds);
+            if (mark == 0)
+                continue;
+            std::size_t end = inside + mark;
+            while (end < to && MarkAt(text, end, kWideClosings) > 0)
+                end += MarkAt(text, end, kWideClosings);
+            if (end < to)
+                to = end;
+            break;
+        }
+        words.push_back({text.substr(from, to - from), to < text.size() && text.find_first_of(" \t\r\n", to) == to});
         at = to;
     }
     return words;
@@ -34,8 +69,20 @@ std::vector<std::string_view> Words(std::string_view text)
 
 bool EndsSentence(std::string_view word)
 {
-    while (!word.empty() && (word.back() == '"' || word.back() == '\'' || word.back() == ')'))
-        word.remove_suffix(1);
+    // Quotes and brackets that close after the mark.
+    for (;;)
+    {
+        const auto closing =
+            std::find_if(kWideClosings.begin(), kWideClosings.end(), [&](std::string_view mark) { return word.ends_with(mark); });
+        if (closing != kWideClosings.end())
+            word.remove_suffix(closing->size());
+        else if (!word.empty() && (word.back() == '"' || word.back() == '\'' || word.back() == ')'))
+            word.remove_suffix(1);
+        else
+            break;
+    }
+    if (std::any_of(kWideSentenceEnds.begin(), kWideSentenceEnds.end(), [&](std::string_view mark) { return word.ends_with(mark); }))
+        return true;
     if (word.empty() || (word.back() != '.' && word.back() != '!' && word.back() != '?' && !word.ends_with("…")))
         return false;
     // Mr., e.g., U.S.
@@ -47,7 +94,8 @@ bool EndsSentence(std::string_view word)
 
 bool EndsClause(std::string_view word)
 {
-    return word.ends_with(',') || word.ends_with(';') || word.ends_with(':') || word.ends_with("—");
+    return word.ends_with(',') || word.ends_with(';') || word.ends_with(':') || word.ends_with("—") ||
+           std::any_of(kWideClauseEnds.begin(), kWideClauseEnds.end(), [&](std::string_view mark) { return word.ends_with(mark); });
 }
 
 bool Joins(std::string_view word)
@@ -55,28 +103,28 @@ bool Joins(std::string_view word)
     return std::find(kJoining.begin(), kJoining.end(), word) != kJoining.end();
 }
 
-std::string Joined(const std::vector<std::string_view>& words, std::size_t from, std::size_t to)
+std::string Joined(const std::vector<Word>& words, std::size_t from, std::size_t to)
 {
     std::string text;
     for (std::size_t index = from; index < to; ++index)
     {
-        if (!text.empty())
+        if (index > from && words[index - 1].spaced)
             text += ' ';
-        text += words[index];
+        text += words[index].text;
     }
     return text;
 }
 
 // Where the first piece of words [from, to) ends.
-std::size_t FirstEnd(const std::vector<std::string_view>& words, std::size_t from, std::size_t to)
+std::size_t FirstEnd(const std::vector<Word>& words, std::size_t from, std::size_t to)
 {
     if (to - from <= kFirstWords)
         return to;
     for (std::size_t index = from + kFirstWords; index-- > from + kFewestWords - 1;)
-        if (EndsClause(words[index]))
+        if (EndsClause(words[index].text))
             return index + 1;
     for (std::size_t index = from + kFirstWords; index > from + kFewestWords; --index)
-        if (Joins(words[index]))
+        if (Joins(words[index].text))
             return index;
     return from + kFirstWords;
 }
@@ -84,7 +132,7 @@ std::size_t FirstEnd(const std::vector<std::string_view>& words, std::size_t fro
 
 std::vector<std::string> SpeechPieces(std::string_view text)
 {
-    const std::vector<std::string_view> words = Words(text);
+    const std::vector<Word> words = Words(text);
     std::vector<std::string> pieces;
     for (std::size_t from = 0; from < words.size();)
     {
@@ -92,9 +140,9 @@ std::vector<std::string> SpeechPieces(std::string_view text)
         std::size_t characters = 0;
         while (to < words.size())
         {
-            characters += words[to].size() + 1;
+            characters += words[to].text.size() + 1;
             ++to;
-            if (EndsSentence(words[to - 1]) || characters > kMostCharacters)
+            if (EndsSentence(words[to - 1].text) || characters > kMostCharacters)
                 break;
         }
         if (pieces.empty())

@@ -1,8 +1,10 @@
 #include "Speech/Voice.h"
 
 #include "EnglishPhonemes.h"
+#include "JapanesePhonemes.h"
 #include "KokoroModel.h"
 #include "Logger/Logger.h"
+#include "MandarinPhonemes.h"
 #include "OnnxRuntime.h"
 #include "PhonemeText.h"
 #include "SpeechPieces.h"
@@ -18,8 +20,10 @@
 #include <format>
 #include <mutex>
 #include <thread>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace GameEngine::Speech
@@ -35,6 +39,8 @@ constexpr std::int64_t kKeptLeadFrames = 1;
 constexpr double kSlowestGpu = 0.7;
 // The first run of each length makes the GPU's programs: these make them before the first real line.
 constexpr const char* kWarmUps[] = {"Hi!", "Hi there, how are you?", "Let me think about that for a little while, all right?"};
+// In the queue, not a speech: load the language the voice speaks now.
+constexpr std::uint64_t kLoadLanguage = 0;
 
 std::int16_t ToSample(float value)
 {
@@ -44,10 +50,35 @@ std::int16_t ToSample(float value)
 
 struct Voice::Implementation
 {
+    // A language of the voice, read the first time it is wanted, by whichever thread wants it.
+    struct Language
+    {
+        VoiceLanguage files;
+        std::once_flag once;
+        bool ready = false;
+        std::string error;
+        std::vector<float> style;
+        std::variant<std::monostate, EnglishPhonemes, JapanesePhonemes, MandarinPhonemes> phonemes;
+
+        std::u32string Read(std::string_view text) const
+        {
+            return std::visit(
+                [&](const auto& reader)
+                {
+                    if constexpr (std::is_same_v<std::decay_t<decltype(reader)>, std::monostate>)
+                        return std::u32string();
+                    else
+                        return reader.Read(text);
+                },
+                phonemes);
+        }
+    };
+
     struct Speech
     {
         std::string text;
         float speed = 1.0f;
+        std::size_t language = 0;
         Script::SpeechState state = Script::SpeechState::Queued;
         std::string error;
         std::vector<std::int16_t> samples;
@@ -85,14 +116,16 @@ struct Voice::Implementation
     bool ending = false;
     Script::VoiceState state = Script::VoiceState::Loading;
     std::string error;
-    std::string info;
     std::deque<std::uint64_t> queue;
     std::unordered_map<std::uint64_t, Speech> speeches;
+    // The language a speech is said in when it is queued.
+    std::size_t language = 0;
 
     // Read by any thread once the voice is ready, and not changed after.
-    EnglishPhonemes phonemes;
     VoicePart part;
+    std::vector<std::unique_ptr<Language>> languages;
     std::unique_ptr<KokoroModel> model;
+    bool onGpu = false;
     std::thread worker;
 
     void Start()
@@ -130,14 +163,51 @@ struct Voice::Implementation
         queue.clear();
     }
 
+    // The language at `index`, read on the first call; null, with why, when it cannot be read.
+    const Language* Loaded(std::size_t index, std::string& why) const
+    {
+        Language& language = *languages[index];
+        std::call_once(language.once, [&] { language.ready = ReadLanguage(language); });
+        if (!language.ready)
+            why = language.error;
+        return language.ready ? &language : nullptr;
+    }
+
+    static bool ReadLanguage(Language& language)
+    {
+        std::string& why = language.error;
+        if (!KokoroModel::ReadStyle(language.files.style, language.style, why))
+            return false;
+        const std::vector<std::string>& lexicons = language.files.lexicons;
+        switch (language.files.reading)
+        {
+        case Reading::English:
+        {
+            EnglishPhonemes& english = language.phonemes.emplace<EnglishPhonemes>();
+            for (const std::string& lexicon : lexicons)
+                // misaki's gold lexicon is the sure one, and so are the voice's own names; silver comes after them.
+                if (!english.AddLexicon(lexicon, lexicon.find("silver") == std::string::npos, why))
+                    return false;
+            return true;
+        }
+        case Reading::Japanese: return language.phonemes.emplace<JapanesePhonemes>().Load(lexicons, why);
+        case Reading::Mandarin: return language.phonemes.emplace<MandarinPhonemes>().Load(lexicons, why);
+        }
+        return false;
+    }
+
     bool Load(std::string& why)
     {
         if (!part.Read(partPath, why))
             return false;
-        for (std::size_t index = 0; index < part.lexicons.size(); ++index)
-            // misaki's gold lexicon is the sure one, and so are the voice's own names; silver comes after them.
-            if (!phonemes.AddLexicon(part.lexicons[index], part.lexicons[index].find("silver") == std::string::npos, why))
-                return false;
+        for (const VoiceLanguage& files : part.languages)
+        {
+            languages.push_back(std::make_unique<Language>());
+            languages.back()->files = files;
+        }
+        const Language* own = Loaded(0, why);
+        if (own == nullptr)
+            return false;
         const OnnxRuntime* runtime = OnnxRuntime::Load(why);
         if (runtime == nullptr)
             return false;
@@ -145,26 +215,30 @@ struct Voice::Implementation
         static const int registered = std::atexit(&Implementation::StopAll);
         static_cast<void>(registered);
         const bool gpu = device == Script::SpeechDevice::Automatic && runtime->Gpu() != nullptr;
-        if (gpu && !Try(*runtime, true, why))
+        if (gpu && !Try(*runtime, *own, true, why))
         {
             Logger::Log::Warning("Speech: not on the GPU: {}", why);
             model.reset();
         }
-        return model || Try(*runtime, false, why);
+        if (!model && !Try(*runtime, *own, false, why))
+            return false;
+        onGpu = model->OnGpu();
+        return true;
     }
 
-    bool Try(const OnnxRuntime& runtime, bool gpu, std::string& why)
+    // The GPU's programs are made for lengths of text, so the warm-ups are English whatever the voice's own language.
+    bool Try(const OnnxRuntime& runtime, const Language& own, bool gpu, std::string& why)
     {
         model = KokoroModel::Open(runtime, part, gpu, why);
         MadeSpeech made;
         for (const char* text : kWarmUps)
-            if (model && !model->Make(phonemes.Read(text), part.speed, made, why))
+            if (model && !model->Make(own.Read(text), own.style, part.speed, made, why))
                 model.reset();
         if (!model || !gpu)
             return model != nullptr;
         // A GPU without a driver for this is drawn in software, far slower than the processor.
         const auto began = std::chrono::steady_clock::now();
-        if (!model->Make(phonemes.Read(kWarmUps[1]), part.speed, made, why))
+        if (!model->Make(own.Read(kWarmUps[1]), own.style, part.speed, made, why))
             return false;
         const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
         const double heard = static_cast<double>(made.samples.size()) / part.sampleRate;
@@ -184,18 +258,17 @@ struct Voice::Implementation
             return;
         }
         const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
-        Logger::Log::Info("Speech: the voice '{}' is ready on the {} after {:.1f} s", part.id, model->OnGpu() ? "GPU" : "processor", seconds);
+        Logger::Log::Info("Speech: the voice '{}' is ready on the {} after {:.1f} s", part.id, onGpu ? "GPU" : "processor", seconds);
         {
             std::lock_guard guard(lock);
             state = Script::VoiceState::Ready;
-            info = nlohmann::json({{"id", part.id}, {"sample_rate", part.sampleRate}, {"device", model->OnGpu() ? "GPU" : "processor"}})
-                       .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
         }
         for (;;)
         {
             std::uint64_t id = 0;
             std::string text;
             float speed = 1.0f;
+            std::size_t spoken = 0;
             {
                 std::unique_lock guard(lock);
                 woken.wait(guard, [&] { return ending || !queue.empty(); });
@@ -203,15 +276,34 @@ struct Voice::Implementation
                     return;
                 id = queue.front();
                 queue.pop_front();
+                spoken = language;
                 const auto at = speeches.find(id);
-                if (at == speeches.end() || at->second.state != Script::SpeechState::Queued)
+                if (id != kLoadLanguage && (at == speeches.end() || at->second.state != Script::SpeechState::Queued))
                     continue;
-                at->second.state = Script::SpeechState::Making;
-                text = at->second.text;
-                speed = at->second.speed;
+                if (id != kLoadLanguage)
+                {
+                    at->second.state = Script::SpeechState::Making;
+                    text = at->second.text;
+                    speed = at->second.speed;
+                    spoken = at->second.language;
+                }
             }
-            Make(id, text, speed);
+            if (id == kLoadLanguage)
+                LoadLanguage(spoken);
+            else
+                Make(id, text, speed, spoken);
         }
+    }
+
+    void LoadLanguage(std::size_t index)
+    {
+        std::string why;
+        const auto began = std::chrono::steady_clock::now();
+        if (Loaded(index, why) == nullptr)
+            Logger::Log::Warning("Speech: the voice '{}' cannot speak {}: {}", part.id, languages[index]->files.code, why);
+        else
+            Logger::Log::Info("Speech: the voice '{}' speaks {} after {:.1f} s", part.id, languages[index]->files.code,
+                              std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count());
     }
 
     // Whether the speech is still wanted.
@@ -222,13 +314,30 @@ struct Voice::Implementation
         return !ending && at != speeches.end() && at->second.state == Script::SpeechState::Making;
     }
 
-    void Make(std::uint64_t id, const std::string& text, float speed)
+    void FailSpeech(std::uint64_t id, const std::string& why)
+    {
+        Logger::Log::Warning("Speech: {}", why);
+        std::lock_guard guard(lock);
+        if (const auto at = speeches.find(id); at != speeches.end() && at->second.state == Script::SpeechState::Making)
+        {
+            at->second.state = Script::SpeechState::Failed;
+            at->second.error = why;
+        }
+    }
+
+    void Make(std::uint64_t id, const std::string& text, float speed, std::size_t spoken)
     {
         MadeSpeech made;
         std::string why;
+        const Language* reader = Loaded(spoken, why);
+        if (reader == nullptr)
+        {
+            FailSpeech(id, std::format("the voice cannot speak {}: {}", languages[spoken]->files.code, why));
+            return;
+        }
         for (const std::string& piece : SpeechPieces(text))
         {
-            std::u32string rest = phonemes.Read(piece);
+            std::u32string rest = reader->Read(piece);
             while (!rest.empty())
             {
                 if (!Wanted(id))
@@ -240,15 +349,9 @@ struct Voice::Implementation
                     const std::size_t space = now.substr(0, KokoroModel::kMostPhonemes).rfind(U' ');
                     now = now.substr(0, space == std::u32string_view::npos ? KokoroModel::kMostPhonemes : space + 1);
                 }
-                if (!model->Make(now, part.speed * speed, made, why))
+                if (!model->Make(now, reader->style, part.speed * speed, made, why))
                 {
-                    Logger::Log::Warning("Speech: {}", why);
-                    std::lock_guard guard(lock);
-                    if (const auto at = speeches.find(id); at != speeches.end() && at->second.state == Script::SpeechState::Making)
-                    {
-                        at->second.state = Script::SpeechState::Failed;
-                        at->second.error = why;
-                    }
+                    FailSpeech(id, why);
                     return;
                 }
                 Publish(id, made);
@@ -324,16 +427,50 @@ std::string Voice::Error() const
 std::string Voice::Info() const
 {
     std::lock_guard guard(m_Implementation->lock);
-    return m_Implementation->info;
+    if (m_Implementation->state != Script::VoiceState::Ready)
+        return {};
+    nlohmann::json languages = nlohmann::json::array();
+    for (const VoiceLanguage& language : m_Implementation->part.languages)
+        languages.push_back(language.code);
+    return nlohmann::json({{"id", m_Implementation->part.id},
+                           {"sample_rate", m_Implementation->part.sampleRate},
+                           {"device", m_Implementation->onGpu ? "GPU" : "processor"},
+                           {"language", m_Implementation->part.languages[m_Implementation->language].code},
+                           {"languages", languages}})
+        .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+}
+
+bool Voice::SetLanguage(std::string_view language)
+{
+    {
+        std::lock_guard guard(m_Implementation->lock);
+        const std::vector<VoiceLanguage>& languages = m_Implementation->part.languages;
+        const auto at = std::find_if(languages.begin(), languages.end(), [&](const VoiceLanguage& one) { return one.code == language; });
+        if (m_Implementation->state != Script::VoiceState::Ready || at == languages.end())
+            return false;
+        m_Implementation->language = static_cast<std::size_t>(at - languages.begin());
+        m_Implementation->queue.push_back(kLoadLanguage);
+    }
+    m_Implementation->woken.notify_all();
+    return true;
 }
 
 std::string Voice::Pronounce(std::string_view text) const
 {
-    if (State() != Script::VoiceState::Ready)
+    std::size_t language = 0;
+    {
+        std::lock_guard guard(m_Implementation->lock);
+        if (m_Implementation->state != Script::VoiceState::Ready)
+            return {};
+        language = m_Implementation->language;
+    }
+    std::string why;
+    const Implementation::Language* reader = m_Implementation->Loaded(language, why);
+    if (reader == nullptr)
         return {};
     std::string sounds;
     for (const std::string& piece : SpeechPieces(text))
-        sounds += (sounds.empty() ? "" : " ") + ToUtf8(m_Implementation->phonemes.Read(piece));
+        sounds += (sounds.empty() ? "" : " ") + ToUtf8(reader->Read(piece));
     return sounds;
 }
 
@@ -343,6 +480,7 @@ void Voice::Say(std::uint64_t speech, std::string_view text, float speed)
         std::lock_guard guard(m_Implementation->lock);
         Implementation::Speech& made = m_Implementation->speeches[speech];
         made.text = std::string(text);
+        made.language = m_Implementation->language;
         made.speed = std::isfinite(speed) && speed > 0.0f ? std::clamp(speed, kSlowest, kFastest) : 1.0f;
         if (m_Implementation->state == Script::VoiceState::Failed)
         {

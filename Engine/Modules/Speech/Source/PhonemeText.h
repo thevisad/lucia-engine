@@ -2,6 +2,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace GameEngine::Speech
 {
@@ -21,5 +22,14 @@ std::u32string Upper(std::u32string_view text);
 /// The first letter large, the others small.
 std::u32string Capitalized(std::u32string_view text);
 bool IsDigits(std::u32string_view text);
+/// White space as Unicode has it: the characters Python's str.isspace takes, which misaki's rules trim and join.
+bool IsSpace(char32_t c);
+
+/// A whole file's bytes.
+bool ReadFile(const std::string& path, std::string& bytes);
+/// The lines of a text that are not empty, without the carriage returns and spaces at their ends.
+std::vector<std::string_view> TextLines(std::string_view text);
+/// The path among `files` whose file name is `name`, or null.
+const std::string* FileNamed(const std::vector<std::string>& files, std::string_view name);
 
 } // namespace GameEngine::Speech

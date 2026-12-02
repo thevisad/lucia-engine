@@ -23,6 +23,8 @@ class Voice
     Script::VoiceState State() const;
     std::string Error() const;
     std::string Info() const;
+    /// Says what comes next in another language the part names; false for one it does not, or before the voice is ready.
+    bool SetLanguage(std::string_view language);
     std::string Pronounce(std::string_view text) const;
 
     /// Queues a text under an id of the caller's.

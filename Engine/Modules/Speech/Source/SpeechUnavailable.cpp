@@ -24,6 +24,11 @@ std::string VoiceInfo(std::uint64_t)
     return {};
 }
 
+bool SetVoiceLanguage(std::uint64_t, std::string_view)
+{
+    return false;
+}
+
 std::string Pronounce(std::uint64_t, std::string_view)
 {
     return {};

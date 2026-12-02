@@ -1,6 +1,10 @@
 #include "PhonemeText.h"
 
+#include "Types/StringUtils.h"
+
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 
 namespace GameEngine::Speech
 {
@@ -137,6 +141,42 @@ std::u32string Capitalized(std::u32string_view text)
 bool IsDigits(std::u32string_view text)
 {
     return !text.empty() && std::all_of(text.begin(), text.end(), IsDigit);
+}
+
+bool IsSpace(char32_t c)
+{
+    return (c >= 0x09 && c <= 0x0D) || (c >= 0x1C && c <= 0x20) || c == 0x85 || c == 0xA0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200A) ||
+           c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000;
+}
+
+bool ReadFile(const std::string& path, std::string& bytes)
+{
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    const std::streamoff size = file.tellg();
+    if (!file || size < 0)
+        return false;
+    bytes.resize(static_cast<std::size_t>(size));
+    file.seekg(0);
+    return static_cast<bool>(file.read(bytes.data(), size));
+}
+
+std::vector<std::string_view> TextLines(std::string_view text)
+{
+    std::vector<std::string_view> lines;
+    for (std::string_view line : Split(text, '\n'))
+    {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
+            line.remove_suffix(1);
+        if (!line.empty())
+            lines.push_back(line);
+    }
+    return lines;
+}
+
+const std::string* FileNamed(const std::vector<std::string>& files, std::string_view name)
+{
+    const auto at = std::find_if(files.begin(), files.end(), [&](const std::string& file) { return std::filesystem::path(file).filename() == name; });
+    return at == files.end() ? nullptr : &*at;
 }
 
 } // namespace GameEngine::Speech
