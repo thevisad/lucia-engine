@@ -1,0 +1,226 @@
+{
+  "format": 1,
+  "name": "WakeWord",
+  "hash": "0x2ec5f10b18fed0e2",
+  "constants": [],
+  "enums": [
+    {
+      "id": "WakeWord.WakeWordState",
+      "name": "WakeWordState",
+      "cpp": "GameEngine::Speech::Script::WakeWordState",
+      "header": "Speech/WakeWordScriptApi.h",
+      "line": 19,
+      "doc": "Where a wake word is: loading on its worker, listening, or failed (WakeWordError says why).",
+      "underlying": "Int32",
+      "values": [
+        {
+          "name": "Loading",
+          "value": 0
+        },
+        {
+          "name": "Ready",
+          "value": 1
+        },
+        {
+          "name": "Failed",
+          "value": -1
+        }
+      ]
+    }
+  ],
+  "events": [],
+  "functions": [
+    {
+      "id": "WakeWord.CloseWakeWord",
+      "name": "CloseWakeWord",
+      "cpp": "GameEngine::Speech::Script::CloseWakeWord",
+      "header": "Speech/WakeWordScriptApi.h",
+      "line": 70,
+      "doc": "Closes the wake word: its memory is freed once its worker stops.",
+      "thread": "any",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "wakeWord",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "WakeWord.GetWakeWordState",
+      "name": "GetWakeWordState",
+      "cpp": "GameEngine::Speech::Script::GetWakeWordState",
+      "header": "Speech/WakeWordScriptApi.h",
+      "line": 42,
+      "doc": "Where the wake word is; Failed for an id that is not open.",
+      "thread": "any",
+      "returns": {
+        "kind": "Enum",
+        "type": "WakeWord.WakeWordState"
+      },
+      "params": [
+        {
+          "name": "wakeWord",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "WakeWord.ListenForWakeWord",
+      "name": "ListenForWakeWord",
+      "cpp": "GameEngine::Speech::Script::ListenForWakeWord",
+      "header": "Speech/WakeWordScriptApi.h",
+      "line": 57,
+      "doc": "Gives the wake word the next audio to listen to (16 kHz mono, 16-bit; copied). Audio is listened to in order and dropped as it is: the models hold the last two seconds of what they make of it, and nothing else is kept. Audio given while the wake word loads, and audio more than four seconds behind, is dropped unheard.",
+      "thread": "any",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "wakeWord",
+          "kind": "UInt64"
+        },
+        {
+          "name": "samples",
+          "kind": "Span",
+          "element": {
+            "kind": "Int16"
+          }
+        }
+      ]
+    },
+    {
+      "id": "WakeWord.OpenWakeWord",
+      "name": "OpenWakeWord",
+      "cpp": "GameEngine::Speech::Script::OpenWakeWord",
+      "header": "Speech/WakeWordScriptApi.h",
+      "line": 38,
+      "doc": "Starts loading the wake word whose description is the wake_word.json at `partPath` (its models, with their sizes, beside it), and returns its id at once. Returns 0 when the file does not exist.",
+      "thread": "any",
+      "returns": {
+        "kind": "UInt64"
+      },
+      "params": [
+        {
+          "name": "partPath",
+          "kind": "String"
+        }
+      ]
+    },
+    {
+      "id": "WakeWord.ReadWakeWordHeard",
+      "name": "ReadWakeWordHeard",
+      "cpp": "GameEngine::Speech::Script::ReadWakeWordHeard",
+      "header": "Speech/WakeWordScriptApi.h",
+      "line": 66,
+      "doc": "The times the word was heard from the one at `from` on, oldest first. Returns how many there are from there so far.",
+      "thread": "any",
+      "returns": {
+        "kind": "Int32"
+      },
+      "params": [
+        {
+          "name": "wakeWord",
+          "kind": "UInt64"
+        },
+        {
+          "name": "from",
+          "kind": "Int32"
+        },
+        {
+          "name": "heard",
+          "kind": "Span",
+          "element": {
+            "kind": "Record",
+            "type": "WakeWord.WakeWordHeard"
+          },
+          "out": true
+        }
+      ]
+    },
+    {
+      "id": "WakeWord.ResetWakeWord",
+      "name": "ResetWakeWord",
+      "cpp": "GameEngine::Speech::Script::ResetWakeWord",
+      "header": "Speech/WakeWordScriptApi.h",
+      "line": 62,
+      "doc": "Forgets what the wake word heard: the next audio is taken to come after silence. Call it where the audio given to it has a gap.",
+      "thread": "any",
+      "returns": {
+        "kind": "Void"
+      },
+      "params": [
+        {
+          "name": "wakeWord",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "WakeWord.WakeWordError",
+      "name": "WakeWordError",
+      "cpp": "GameEngine::Speech::Script::WakeWordError",
+      "header": "Speech/WakeWordScriptApi.h",
+      "line": 46,
+      "doc": "Why the wake word failed, or empty.",
+      "thread": "any",
+      "returns": {
+        "kind": "String"
+      },
+      "params": [
+        {
+          "name": "wakeWord",
+          "kind": "UInt64"
+        }
+      ]
+    },
+    {
+      "id": "WakeWord.WakeWordInfo",
+      "name": "WakeWordInfo",
+      "cpp": "GameEngine::Speech::Script::WakeWordInfo",
+      "header": "Speech/WakeWordScriptApi.h",
+      "line": 51,
+      "doc": "The wake word, as JSON: {\"id\", \"words\", \"threshold\", \"listened_seconds\", \"work_seconds\"}. Work over listened is the share of one processor core that listening takes.",
+      "thread": "any",
+      "returns": {
+        "kind": "String"
+      },
+      "params": [
+        {
+          "name": "wakeWord",
+          "kind": "UInt64"
+        }
+      ]
+    }
+  ],
+  "handles": [],
+  "records": [
+    {
+      "id": "WakeWord.WakeWordHeard",
+      "name": "WakeWordHeard",
+      "cpp": "GameEngine::Speech::Script::WakeWordHeard",
+      "header": "Speech/WakeWordScriptApi.h",
+      "line": 29,
+      "doc": "A time the word was heard: the sample at which it was heard, counted in the audio given to the wake word since it opened, and how sure its model is, from its threshold to 1.",
+      "size": 16,
+      "align": 8,
+      "fields": [
+        {
+          "name": "sample",
+          "kind": "UInt64",
+          "offset": 0,
+          "default": "0"
+        },
+        {
+          "name": "score",
+          "kind": "Float",
+          "offset": 8,
+          "default": "0"
+        }
+      ]
+    }
+  ]
+}

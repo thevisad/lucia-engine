@@ -1,5 +1,6 @@
 #include "KokoroModel.h"
 
+#include "PartFile.h"
 #include "PhonemeText.h"
 
 #include <nlohmann/json.hpp>
@@ -20,31 +21,6 @@ namespace
 {
 constexpr std::size_t kStyleSize = 256;
 constexpr std::string_view kDefaultLanguage = "en-us";
-
-// The path of a file entry, when the file is there with its size.
-bool ReadEntry(const nlohmann::json& entry, const std::filesystem::path& folder, std::string& path, std::string& error)
-{
-    if (!entry.is_object() || !entry.contains("path") || !entry["path"].is_string())
-    {
-        error = "a file entry names no path";
-        return false;
-    }
-    const std::filesystem::path named(entry["path"].get<std::string>());
-    if (named.is_absolute() || std::any_of(named.begin(), named.end(), [](const auto& part) { return part == ".."; }))
-    {
-        error = std::format("{} leaves the voice's folder", named.string());
-        return false;
-    }
-    std::error_code ec;
-    const std::uintmax_t size = std::filesystem::file_size(folder / named, ec);
-    if (ec || (entry.contains("bytes") && entry["bytes"].is_number_unsigned() && entry["bytes"].get<std::uintmax_t>() != size))
-    {
-        error = std::format("{} is {}", (folder / named).string(), ec ? "not there" : "not the size it should be");
-        return false;
-    }
-    path = (folder / named).string();
-    return true;
-}
 
 const nlohmann::json& Field(const nlohmann::json& object, const char* name)
 {
@@ -69,7 +45,7 @@ bool ReadLanguage(const std::string& code, const nlohmann::json& described, cons
 {
     language.code = code;
     language.reading = *ReadingOf(code);
-    if (!ReadEntry(Field(described, "style"), folder, language.style, error))
+    if (!ReadPartFile(Field(described, "style"), folder, language.style, error))
         return false;
     const nlohmann::json& lexicons = Field(described, "lexicon");
     if (!lexicons.is_array() || lexicons.empty())
@@ -78,7 +54,7 @@ bool ReadLanguage(const std::string& code, const nlohmann::json& described, cons
         return false;
     }
     for (const nlohmann::json& lexicon : lexicons)
-        if (!ReadEntry(lexicon, folder, language.lexicons.emplace_back(), error))
+        if (!ReadPartFile(lexicon, folder, language.lexicons.emplace_back(), error))
             return false;
     return true;
 }
@@ -104,7 +80,7 @@ bool VoicePart::Read(const std::string& path, std::string& error)
     sampleRate = voice.value("sample_rate", sampleRate);
     frameHop = voice.value("frame_hop", frameHop);
     speed = voice.value("speed", speed);
-    if (!ReadEntry(Field(voice, "model"), folder, model, error) || !ReadEntry(Field(voice, "vocab"), folder, vocabulary, error))
+    if (!ReadPartFile(Field(voice, "model"), folder, model, error) || !ReadPartFile(Field(voice, "vocab"), folder, vocabulary, error))
         return false;
     languages.clear();
     const std::string own = voice.value("language", std::string(kDefaultLanguage));

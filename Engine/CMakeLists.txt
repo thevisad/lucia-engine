@@ -3410,6 +3410,28 @@ endif()
 			        WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 			endif()
 
+			# Engine tests: the WakeWord script API (a word the computer listens for) through its generated table. The tests
+			# that listen run with LUCIA_TEST_WAKE_WORD set to a wake_word.json and LUCIA_TEST_VOICE to a voice that says
+			# the word, and are skipped without them.
+			if(TARGET GameEngine.Native AND (GTest_FOUND OR TARGET GTest::gtest))
+			    add_executable(WakeWordScriptApiTests
+			        Tests/WakeWordScriptApiTests.cpp
+			        ${CMAKE_SOURCE_DIR}/Tests/EngineShutdownTestEnvironment.cpp
+			        )
+			    target_link_libraries(WakeWordScriptApiTests PRIVATE Engine GameEngine.Native GTest::gtest GTest::gtest_main)
+			    set_target_properties(WakeWordScriptApiTests PROPERTIES
+			        CXX_STANDARD 20
+			        CXX_STANDARD_REQUIRED ON
+			        FOLDER "Engine/Tests"
+			    )
+			    ge_set_output_tests(WakeWordScriptApiTests)
+			    ge_stage_runtime_dependencies(WakeWordScriptApiTests)
+			    ge_stage_loaded_libraries(WakeWordScriptApiTests)
+			    add_test(NAME WakeWordScriptApiTests COMMAND $<TARGET_FILE:WakeWordScriptApiTests>)
+			    set_tests_properties(WakeWordScriptApiTests PROPERTIES
+			        WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+			endif()
+
 			# Engine tests: the Transcription script API (speech to text) through its generated table. The tests that recognize
 			# run with LUCIA_TEST_WHISPER set to a whisper.cpp model and LUCIA_TEST_VOICE to a voice that speaks to it, and are
 			# skipped without them.
