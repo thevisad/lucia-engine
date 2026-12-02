@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "Models",
-  "hash": "0x9c00c57254d0f117",
+  "hash": "0x63073ea87480acc5",
   "constants": [],
   "enums": [],
   "events": [],
@@ -11,7 +11,7 @@
       "name": "AvatarInfo",
       "cpp": "GameEngine::Scene::Script::AvatarInfo",
       "header": "Scene/ModelsScriptApi.h",
-      "line": 72,
+      "line": 108,
       "doc": "What the VRM avatar `model` (a .vrm asset's id, as Assets.Find gives it) says about itself, as JSON text: {\"specVersion\": \"1.0\" or \"0.x\", \"front\": \"+Z\" or \"-Z\" (the way the model faces: VRM 0.x avatars face -Z), \"meta\": {\"name\", \"version\", \"authors\": [...], \"copyrightInformation\", \"contactInformation\", \"references\": [...], \"licenseUrl\", \"licenseName\" (VRM 0.x only), \"otherLicenseUrl\", \"avatarPermission\" (\"onlyAuthor\", \"onlySeparatelyLicensedPerson\" or \"everyone\"), \"commercialUsage\" (\"personalNonProfit\", \"personalProfit\" or \"corporation\"), \"allowExcessivelyViolentUsage\", \"allowExcessivelySexualUsage\", \"allowPoliticalOrReligiousUsage\", \"allowAntisocialOrHateUsage\", \"creditNotation\", \"allowRedistribution\", \"modification\"}, \"humanBones\": {\"head\": {\"node\": \"<the bone's name, as TurnBone takes it>\", \"position\": [x, y, z] (at rest)}, ...} with VRM 1.0's bone names, \"expressions\": [{\"name\", \"preset\", \"binary\"}, ...], \"lookAt\": {\"type\": \"bone\" or \"expression\", \"offsetFromHead\": [x, y, z]}, \"springs\": the number of swinging joints, \"bounds\": {\"min\": [x, y, z], \"max\": [x, y, z]} of its meshes at rest}, positions in metres in the model's axes. A VRM 0.x avatar's meta, bones and expressions are given in VRM 1.0's terms. The model's licence is its author's: show it to whoever uses the avatar. Empty text until the model has loaded (the first call starts loading it), and for a model that is not a VRM avatar. An id that names no asset or an asset that is not a model is refused.",
       "thread": "main",
       "returns": {
@@ -29,7 +29,7 @@
       "name": "HumanoidClip",
       "cpp": "GameEngine::Scene::Script::HumanoidClip",
       "header": "Scene/ModelsScriptApi.h",
-      "line": 95,
+      "line": 131,
       "doc": "Makes the humanoid clip `clip` (a VRM animation, .vrma, by its asset id) playable on the VRM avatar `model` and returns the id of the clip that plays it: give it to the AnimatorApi (PlayState or CrossFadeSeconds) of an instance of the model. Each bone of the clip moves the avatar's bone of the same humanoid name by the same turn from its rest, whatever way the two skeletons' bones lie; the hips' motion is scaled by the ratio of the avatar's hips height to the clip's. Bones the avatar does not have are left out, and the avatar's other bones (hair, a skirt) keep their rest or swing. The first call starts loading both and every call returns empty text until both have loaded: call it again on a later frame. The same pair gives the same id. Ids that name no asset, a model that is not a VRM avatar and a clip that is not a VRM animation are refused.",
       "thread": "main",
       "returns": {
@@ -70,8 +70,8 @@
       "name": "SetExpression",
       "cpp": "GameEngine::Scene::Script::SetExpression",
       "header": "Scene/ModelsScriptApi.h",
-      "line": 84,
-      "doc": "Sets the expression `expression` of the VRM avatar instance under `root` (an instance Instantiate made of a .vrm model) to `weight`, 0 (off) to 1, and moves its face: the morph targets and material colors its expressions bind. Names are VRM 1.0's presets (happy, angry, sad, relaxed, surprised, aa, ih, ou, ee, oh, blink, blinkLeft, blinkRight, lookUp, lookDown, lookLeft, lookRight, neutral) or the avatar's own expressions. The weights mix as VRM says: a binary expression is on from 0.5, and an expression that overrides blink, look-at or the mouth keeps those shut while it is on. A material color is every instance's, as SetMaterialColor's is. Each expression holds its weight until it is set again. Returns how many morph targets and colors the expression binds: 0 when the avatar has no expression of that name (a VRM 0.x avatar has no surprised) or the instance is not of a VRM avatar. A weight that is not finite, an empty name and an entity that does not exist are refused.",
+      "line": 120,
+      "doc": "Sets the expression `expression` of the VRM avatar instance under `root` (an instance Instantiate made of a .vrm model) to `weight`, 0 (off) to 1, and moves its face: the morph targets and material colors its expressions bind. Names are VRM 1.0's presets (happy, angry, sad, relaxed, surprised, aa, ih, ou, ee, oh, blink, blinkLeft, blinkRight, lookUp, lookDown, lookLeft, lookRight, neutral) or the avatar's own expressions. The weights mix as VRM says: a binary expression is on from 0.5, and an expression that overrides blink, look-at or the mouth keeps those shut while it is on. A material color is the instance's own, as SetMaterialColor's is. Each expression holds its weight until it is set again. Returns how many morph targets and colors the expression binds: 0 when the avatar has no expression of that name (a VRM 0.x avatar has no surprised) or the instance is not of a VRM avatar. A weight that is not finite, an empty name and an entity that does not exist are refused.",
       "thread": "main",
       "context": "ECS::World",
       "returns": {
@@ -93,12 +93,39 @@
       ]
     },
     {
+      "id": "Models.SetMaterialAsset",
+      "name": "SetMaterialAsset",
+      "cpp": "GameEngine::Scene::Script::SetMaterialAsset",
+      "header": "Scene/ModelsScriptApi.h",
+      "line": 90,
+      "doc": "Draws the meshes of the instance under `root` that the model's file gives the material named `material` with the material file at `path` instead: a .material, relative to the project's asset root or as \"alias:path\" in a folder Assets.Mount mounted, as Assets.Find takes it. The material's surface shader, and each of its textures given by a path alone, are read beside the .material, so a package ships them together. The first call starts loading the material and building its shaders for the meshes, and every call returns 0 until they are built and its textures are bound, while the meshes keep drawing with what they draw: call it again on a later frame. Then returns how many meshes of the instance the model gives that material, all drawn with the material file. Values a script then sets with SetMaterialFloat and the like are the instance's own; a mesh moved to the material file drops the values the instance had set on its material before. An empty name or path, a name no mesh of the instance has, a path that names no asset or an asset that is not a material, a material whose shader does not build, and an entity that does not exist are refused.",
+      "thread": "main",
+      "context": "ECS::World",
+      "returns": {
+        "kind": "Int32"
+      },
+      "params": [
+        {
+          "name": "root",
+          "kind": "Entity"
+        },
+        {
+          "name": "material",
+          "kind": "String"
+        },
+        {
+          "name": "path",
+          "kind": "String"
+        }
+      ]
+    },
+    {
       "id": "Models.SetMaterialColor",
       "name": "SetMaterialColor",
       "cpp": "GameEngine::Scene::Script::SetMaterialColor",
       "header": "Scene/ModelsScriptApi.h",
       "line": 54,
-      "doc": "Sets the base color factor of the material named `material` (as the model's file names it) that `root` or a mesh under it is drawn with: a blush that comes and goes by its alpha, a light that changes color. Red, green, blue and alpha, the color linear, multiply the material's texture; the alpha fades a material whose alpha mode is BLEND. It holds until it is set again. Every instance of the model shares the material. Returns how many materials it set: 0 when no mesh there is drawn with one of that name, and in a host without a renderer. A color that is not finite, an empty name and an entity that does not exist are refused.",
+      "doc": "Sets the base color factor of the material named `material` (as the model's file names it) that `root` or a mesh under it is drawn with: a blush that comes and goes by its alpha, a light that changes color. Red, green, blue and alpha, the color linear, multiply the material's texture; the alpha fades a material whose alpha mode is BLEND. It holds until it is set again. The color is the instance's own, as SetMaterialFloat's values are. Returns how many materials it set: 0 when no mesh there is drawn with one of that name, and in a host without a renderer. A color that is not finite, an empty name, a material that has no baseColor property and an entity that does not exist are refused.",
       "thread": "main",
       "context": "ECS::World",
       "returns": {
@@ -115,6 +142,68 @@
         },
         {
           "name": "color",
+          "kind": "Vec4"
+        }
+      ]
+    },
+    {
+      "id": "Models.SetMaterialFloat",
+      "name": "SetMaterialFloat",
+      "cpp": "GameEngine::Scene::Script::SetMaterialFloat",
+      "header": "Scene/ModelsScriptApi.h",
+      "line": 65,
+      "doc": "Sets the float property `property` of the material named `material` (as the model's file names it) that `root` or a mesh under it is drawn with, and returns how many materials it set: 0 when no mesh there is drawn with one of that name, and in a host without a renderer. The property is one the material's surface shader declares with `// @property float`, or a fixed one of a surface that declares none, such as roughness. The value is the instance's own: the first value a script sets on an instance gives the instance a copy of the material, which its meshes then draw with, and every other instance keeps the material it had. It holds until it is set again; setting a value is cheap enough for every frame. A value that is not finite, an empty name, a property the material does not have or that is not a float, and an entity that does not exist are refused.",
+      "thread": "main",
+      "context": "ECS::World",
+      "returns": {
+        "kind": "Int32"
+      },
+      "params": [
+        {
+          "name": "root",
+          "kind": "Entity"
+        },
+        {
+          "name": "material",
+          "kind": "String"
+        },
+        {
+          "name": "property",
+          "kind": "String"
+        },
+        {
+          "name": "value",
+          "kind": "Float"
+        }
+      ]
+    },
+    {
+      "id": "Models.SetMaterialVector",
+      "name": "SetMaterialVector",
+      "cpp": "GameEngine::Scene::Script::SetMaterialVector",
+      "header": "Scene/ModelsScriptApi.h",
+      "line": 75,
+      "doc": "Sets the vector or color property `property` of the material named `material` (as the model's file names it) that `root` or a mesh under it is drawn with, as SetMaterialFloat sets a float, and returns how many materials it set. The property is one the material's surface shader declares with `// @property vec2`, `vec3`, `vec4` or `color`, or a fixed one of a surface that declares none, such as baseColor; it takes as many of x, y, z and w as it has, and a color is linear. A value that is not finite, an empty name, a property the material does not have or that is not a vector or a color, and an entity that does not exist are refused.",
+      "thread": "main",
+      "context": "ECS::World",
+      "returns": {
+        "kind": "Int32"
+      },
+      "params": [
+        {
+          "name": "root",
+          "kind": "Entity"
+        },
+        {
+          "name": "material",
+          "kind": "String"
+        },
+        {
+          "name": "property",
+          "kind": "String"
+        },
+        {
+          "name": "value",
           "kind": "Vec4"
         }
       ]

@@ -2956,6 +2956,64 @@ TEST_F(MaterialPipelineCompilationTest, PublishGate_VariantMissEnqueuesAsync_Dra
     EXPECT_FALSE(variants.HasPipelineBuildsInFlight(*mat)) << "the publish ends the in-flight window";
 }
 
+// A material copy (MaterialSystem::AcquireMaterialCopy) is a material of its own, with a MaterialParams row of its own,
+// made from its source: the source's values, compile inputs and pipeline. At the next frame begin it takes every variant
+// its source has published, so it draws from its first frame on rather than skipping its draws while it compiles its
+// own. It lives while it has a user, and the last user's release unregisters it and frees its row.
+TEST_F(MaterialPipelineCompilationTest, AMaterialCopyHasItsOwnRowAndDrawsWithItsSourcesVariants)
+{
+    MaterialDocument doc{};
+    doc.materialName = "CopiedPBR";
+    doc.lightingModel = "StandardPBR";
+    doc.surfaceShader = "Surfaces/standard_pbr.glsl";
+    doc.properties["roughness"] = 0.5f;
+
+    const GUID guid = GUID::Generate();
+    MaterialSystem& materials = m_rs->Materials();
+    Material* source = materials.RegisterMaterialFromDocument(guid, doc);
+    ASSERT_NE(source, nullptr);
+    ASSERT_TRUE(source->GetGraphicsPipelineId().IsValid());
+    auto& variants = materials.Variants();
+    const auto key = variants.EnqueueColorVariantCompileForTesting(
+        *source, VertexAttributeFlags::StandardMesh, PrimitiveTopology::TriangleList,
+        MaterialKeyword::ForwardPlus | MaterialKeyword::Instanced, /*sampleCount=*/1u, FrontFace::CounterClockwise);
+    variants.SubmitPendingVariantCompiles();
+    variants.ApplyPendingVariantPublishes();
+    ASSERT_TRUE(variants.HasColorVariantForTesting(key));
+
+    const GUID copyGuid = GUID::Generate();
+    const size_t before = materials.Registry().GetMaterialCount();
+    Material* copy = materials.AcquireMaterialCopy(guid, copyGuid);
+    ASSERT_NE(copy, nullptr);
+    EXPECT_NE(copy, source);
+    EXPECT_EQ(materials.Registry().Find(copyGuid), copy);
+    EXPECT_EQ(copy->GetGuid(), copyGuid);
+    EXPECT_EQ(copy->GetName(), source->GetName());
+    EXPECT_NE(copy->GetGpuSceneMaterialIndex(), Material::kInvalidSSBOIndex);
+    EXPECT_NE(copy->GetGpuSceneMaterialIndex(), source->GetGpuSceneMaterialIndex()) << "a row of its own";
+    EXPECT_EQ(copy->GetGraphicsPipelineId().Value, source->GetGraphicsPipelineId().Value) << "the source's pipeline, not a compile";
+    EXPECT_FLOAT_EQ(copy->GetFloat("roughness"_sid), 0.5f) << "the source's values";
+    copy->SetFloat("roughness"_sid, 0.9f);
+    EXPECT_FLOAT_EQ(source->GetFloat("roughness"_sid), 0.5f) << "a value written to the copy stays on the copy";
+
+    PipelineVariantCache::InstancedVariantKey copyKey = key;
+    copyKey.material = copy;
+    EXPECT_FALSE(variants.HasColorVariantForTesting(copyKey));
+    materials.BeginFrame();
+    EXPECT_TRUE(variants.HasColorVariantForTesting(copyKey)) << "the copy draws with the source's published variant";
+    EXPECT_FALSE(variants.HasPipelineBuildsInFlight(*copy)) << "nothing compiles for the copy";
+
+    EXPECT_EQ(materials.AcquireMaterialCopy(guid, copyGuid), copy) << "a second user shares the copy";
+    EXPECT_EQ(materials.Registry().GetMaterialCount(), before + 1);
+    materials.ReleaseMaterialCopy(copyGuid);
+    EXPECT_EQ(materials.Registry().Find(copyGuid), copy) << "the copy stays while it has a user";
+    materials.ReleaseMaterialCopy(copyGuid);
+    EXPECT_EQ(materials.Registry().Find(copyGuid), nullptr) << "the last user's release unregisters the copy";
+    EXPECT_EQ(materials.Registry().GetMaterialCount(), before);
+    materials.ReleaseMaterialCopy(copyGuid);
+    EXPECT_EQ(materials.Registry().Find(guid), source) << "a release of a copy that is gone changes nothing";
+}
+
 namespace
 {
 namespace RG = GameEngine::Rendering::RenderGraph;

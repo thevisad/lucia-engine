@@ -730,6 +730,26 @@ void PipelineVariantCache::DrainPendingEvictions()
     }
 }
 
+void PipelineVariantCache::ShareVariants(const Material& source, const Material& copy)
+{
+    std::unique_lock lock(m_CacheMutex);
+    for (VariantCacheMap* cache : {&m_InstancedVariantCache, &m_DepthInstancedVariantCache})
+    {
+        std::vector<std::pair<InstancedVariantKey, InstancedVariantEntry>> shared;
+        for (const auto& [key, entry] : *cache)
+        {
+            if (key.material != &source)
+                continue;
+            InstancedVariantKey copyKey = key;
+            copyKey.material = &copy;
+            shared.emplace_back(copyKey, entry);
+        }
+        // New keys only: no L1 slot can hold one, so the epoch stays.
+        for (auto& [key, entry] : shared)
+            cache->try_emplace(key, std::move(entry));
+    }
+}
+
 void PipelineVariantCache::EnqueueVariantCompile(const InstancedVariantKey& key, bool isDepth)
 {
     // Record-worker cold-miss handoff. Dedupe against the in-flight set: a key

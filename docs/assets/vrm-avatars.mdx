@@ -32,7 +32,7 @@ Each joint's tip springs back toward the bone's rest direction (its stiffness), 
 
 ## Expressions
 
-`entity.Models.SetExpression(name, weight)` sets one expression of an instance, 0 (off) to 1, and moves the morph targets and colors its expressions bind. The weights mix as VRM says: a binary expression is on from 0.5, and an expression that overrides blink, look-at or the mouth blocks those (they count 0 while it is on) or blends them (they are scaled by one minus its weight). A morph target's weight is the sum of its binds, at most 1. Each expression holds its weight until it is set again. A color bind changes the material of every instance of the model.
+`entity.Models.SetExpression(name, weight)` sets one expression of an instance, 0 (off) to 1, and moves the morph targets and colors its expressions bind. The weights mix as VRM says: a binary expression is on from 0.5, and an expression that overrides blink, look-at or the mouth blocks those (they count 0 while it is on) or blends them (they are scaled by one minus its weight). A morph target's weight is the sum of its binds, at most 1. Each expression holds its weight until it is set again. A color bind changes the instance's own copy of the material, as `SetMaterialColor` does ([material values that change](../scripting/assets-from-scripts.mdx#material-values-that-change)).
 
 ```csharp title="Blink, smile and say 'ah'"
 pet.Models.SetExpression("blink", 1);

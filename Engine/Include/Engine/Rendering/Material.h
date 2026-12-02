@@ -142,6 +142,9 @@ class MaterialRegistry;
 class Material
 {
   public:
+    Material(Material&&) = default;
+    Material& operator=(Material&&) = default;
+
     // --- Identity ---
 
     const GUID& GetGuid() const { return m_Guid; }
@@ -552,6 +555,10 @@ class Material
     friend class TextureService;
 
     Material() = default;
+    // A copy has the values, textures, compile inputs and pipelines of its source
+    // (MaterialRegistry::RegisterCopy gives it an identity of its own).
+    Material(const Material&) = default;
+    Material& operator=(const Material&) = delete;
 
     // --- Internal: called by MaterialRegistry ---
 
@@ -699,8 +706,7 @@ class Material
 
     // Per-flags interned-id cache. Lazily filled by
     // `GetGraphicsPipelineIdForFlags`. Invalidated when `m_Version`
-    // changes (shader recompile) — see `MaterialRegistry`. Mutex is
-    // heap-allocated so `Material` remains movable (std::mutex is not).
+    // changes (shader recompile) — see `MaterialRegistry`.
     struct VariantKeyHash
     {
         size_t operator()(Rendering::VertexAttributeFlags f) const noexcept
@@ -708,7 +714,16 @@ class Material
             return std::hash<uint32_t>{}(static_cast<uint32_t>(f));
         }
     };
-    mutable std::unique_ptr<std::mutex> m_PerFlagsIdMutex = std::make_unique<std::mutex>();
+    // The lock of m_PerFlagsId. A copied or moved Material gets a lock of its own,
+    // so Material stays movable and copyable (std::mutex is neither).
+    struct OwnMutex
+    {
+        std::mutex Mutex;
+        OwnMutex() = default;
+        OwnMutex(const OwnMutex&) {}
+        OwnMutex& operator=(const OwnMutex&) { return *this; }
+    };
+    mutable OwnMutex m_PerFlagsIdMutex;
     mutable std::unordered_map<Rendering::VertexAttributeFlags,
                                Rendering::GraphicsPipelineId,
                                VariantKeyHash> m_PerFlagsId;

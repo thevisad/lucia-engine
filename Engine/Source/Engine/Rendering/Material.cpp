@@ -654,7 +654,7 @@ Rendering::GraphicsPipelineId Material::GetGraphicsPipelineIdForFlags(
         return {};
 
     {
-        std::lock_guard lock(*m_PerFlagsIdMutex);
+        std::lock_guard lock(m_PerFlagsIdMutex.Mutex);
         if (auto it = m_PerFlagsId.find(flags); it != m_PerFlagsId.end())
             return it->second;
     }
@@ -670,7 +670,7 @@ Rendering::GraphicsPipelineId Material::GetGraphicsPipelineIdForFlags(
         device->InternGraphicsPipeline(std::move(variant));
 
     {
-        std::lock_guard lock(*m_PerFlagsIdMutex);
+        std::lock_guard lock(m_PerFlagsIdMutex.Mutex);
         m_PerFlagsId.emplace(flags, variantId);
     }
     return variantId;

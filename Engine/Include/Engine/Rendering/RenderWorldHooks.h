@@ -3,6 +3,7 @@
 namespace GameEngine::Components
 {
 struct Animator;
+struct InstanceMaterial;
 struct MeshGPUData;
 struct SkeletonRef;
 } // namespace GameEngine::Components
@@ -28,10 +29,15 @@ void ReleaseSkeletonRuntime(Components::SkeletonRef& skeleton);
 /// type, so both go through this one.
 void ReleaseAnimatorRuntime(Components::Animator& animator);
 
+/// Releases the material copy an InstanceMaterial names: one user less of it
+/// (MaterialSystem::ReleaseMaterialCopy). Nothing without a renderer.
+void ReleaseInstanceMaterial(Components::InstanceMaterial& material);
+
 /// Registers the above as World OnRemove hooks. Every world that can
 /// provision these resources needs this — the primary world and the thumbnail
 /// and preview worlds alike, which draw their instances from the same shared
-/// GPUScene, SkeletonStore, AnimationGraphStore and AnimationEventCollectorStore.
+/// GPUScene, SkeletonStore, AnimationGraphStore, AnimationEventCollectorStore
+/// and material registry.
 void RegisterRenderWorldHooks(ECS::World& world);
 
 } // namespace GameEngine::Engine::Renderer

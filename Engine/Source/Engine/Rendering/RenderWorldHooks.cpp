@@ -4,10 +4,12 @@
 #include "Animation/AnimationGraph/AnimationGraphStore.h"
 #include "Components/Animation/Animator.h"
 #include "Components/Animation/SkeletonRef.h"
+#include "Components/Rendering/InstanceMaterial.h"
 #include "Components/Rendering/MeshGPUData.h"
 #include "Core/Engine.h"
 #include "ECS/Entity.h"
 #include "ECSModules/Rendering/SkeletonStore.h"
+#include "Engine/Rendering/MaterialSystem.h"
 #include "Engine/Rendering/RenderServices.h"
 #include "Rendering/Core/GPUScene.h"
 #include "Logger/Logger.h"
@@ -91,11 +93,19 @@ void ReleaseAnimatorRuntime(Components::Animator& animator)
     animator.pendingGraphParamCount = 0;
 }
 
+void ReleaseInstanceMaterial(Components::InstanceMaterial& material)
+{
+    if (auto* renderServices = EngineCore::GetInstance().GetRenderServices())
+        renderServices->Materials().ReleaseMaterialCopy(material.Copy.ToGuid());
+    material.Copy.Clear();
+}
+
 void RegisterRenderWorldHooks(ECS::World& world)
 {
     world.RegisterOnRemove<Components::MeshGPUData>(&ReleaseMeshGpuInstance);
     world.RegisterOnRemove<Components::SkeletonRef>(&ReleaseSkeletonRuntime);
     world.RegisterOnRemove<Components::Animator>(&ReleaseAnimatorRuntime);
+    world.RegisterOnRemove<Components::InstanceMaterial>(&ReleaseInstanceMaterial);
     world.RegisterOnSet<Components::Animator>(&ClampAnimatorPlaybackInputs);
 }
 

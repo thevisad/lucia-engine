@@ -419,6 +419,13 @@ class TextureService
     // as the MaterialRegistry pre-unregister callback).
     void OnMaterialUnregistered(const GUID& matGuid);
 
+    // Track the slots of the material copy `copyGuid` as those of `sourceGuid`
+    // are tracked (MaterialRegistry::RegisterCopy): a load the source waits on
+    // binds on the copy too, and a texture reload, a model's embedded-image
+    // reload and a mip stream step rebind the copy's slots as they do the
+    // source's.
+    void TrackMaterialCopy(const GUID& sourceGuid, const GUID& copyGuid);
+
     // ── Resolve .cube LUTs ────────────────────────────────────────────────
     // Resolve the LUT GPU textures + domain metadata for a post-process state.
     // Returns false only if the device is missing; out is always usable
