@@ -629,17 +629,26 @@ TEST_F(ModelsWithRenderer, AVrmAvatarsInstanceSwingsItsSpringsAndSetsItsExpressi
             springs = springs || (runtime && runtime->Springs);
         });
     EXPECT_TRUE(springs) << "the instance's skeleton has its spring bones";
-    // With no clip playing, the instance is posed from its rest with its springs: its skin palette is made.
+    // With no clip playing, the instance is posed from its rest with its springs, and a bone turned on it moves its skin.
+    const auto palette = [&]
+    {
+        std::vector<float> matrices;
+        EngineCore::GetInstance().GetPrimaryWorld()->Query<ECS::Read<Components::SkeletonRef>>().Each(
+            [&](const Components::SkeletonRef& reference)
+            {
+                if (const auto* runtime = Engine::Renderer::SkeletonStore::Instance().GetRuntime(reference.runtimeId))
+                    matrices = runtime->CompactSkinMatrices;
+            });
+        return matrices;
+    };
     for (int frame = 0; frame < 3; ++frame)
         m_Application->Tick();
-    bool posed = false;
-    EngineCore::GetInstance().GetPrimaryWorld()->Query<ECS::Read<Components::SkeletonRef>>().Each(
-        [&](const Components::SkeletonRef& reference)
-        {
-            const auto* runtime = Engine::Renderer::SkeletonStore::Instance().GetRuntime(reference.runtimeId);
-            posed = posed || (runtime && runtime->PosedWithoutClip() && !runtime->CompactSkinMatrices.empty());
-        });
-    EXPECT_TRUE(posed) << "the springs' pose is skinned without a clip";
+    const std::vector<float> rest = palette();
+    EXPECT_TRUE(std::ranges::any_of(rest, [](float value) { return value != 0.0f; })) << "the rest pose is skinned";
+    EXPECT_EQ(ScriptTurnBone(*root, "Head", {0.0f, 0.7071068f, 0.0f, 0.7071068f}).Entity, 1u);
+    for (int frame = 0; frame < 3; ++frame)
+        m_Application->Tick();
+    EXPECT_NE(palette(), rest) << "a bone turned on an avatar with no clip moves its skin";
 
     const auto faceWeight = [&]
     {
